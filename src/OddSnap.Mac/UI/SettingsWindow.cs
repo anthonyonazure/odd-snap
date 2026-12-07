@@ -485,9 +485,10 @@ internal sealed class SettingsWindow : Window
             (AiChatProvider.GoogleLens, "Google Lens"),
         };
         var current = _draft.ImageUploadSettings.AiChatProvider == AiChatProvider.ClaudeOpus ? AiChatProvider.Claude : _draft.ImageUploadSettings.AiChatProvider;
-        var hosts = UploadFields.Destinations.Where(d => d is not UploadDestination.None).Select(d => (d, UploadFields.Label(d))).ToList();
+        var hosts = UploadFields.Destinations.Where(d => d is not UploadDestination.None)
+            .Select(d => (d, d == UploadDestination.TempHosts ? "Ask each time, then a temporary public host" : UploadFields.Label(d))).ToList();
         return Ui.Column(8,
-            Choice("AI redirect", "From the capture card's More menu. ChatGPT, Claude and Gemini open with the capture on the clipboard to paste; Google Lens uploads it to a temporary host first, as on Windows.",
+            Choice("AI redirect", "From the capture card's More menu. ChatGPT, Claude and Gemini open with the capture on the clipboard to paste. Google Lens needs the capture online: it uploads to the host chosen below and nowhere else, or asks first before using a temporary public host.",
                 providers, current, v => Change(s => s.ImageUploadSettings.AiChatProvider = v)),
             Choice("Google Lens upload host", null, hosts, UploadService.NormalizeAiChatUploadDestination(_draft.ImageUploadSettings.AiChatUploadDestination),
                 v => Change(s => s.ImageUploadSettings.AiChatUploadDestination = v)));

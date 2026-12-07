@@ -82,7 +82,8 @@ internal sealed partial class AppController
             return;
         }
 
-        _history.AddOcr(text);
+        if (_settings.SaveHistory)
+            _history.AddOcr(text);
         if (_settings.CopyRecognizedText)
             new MacPasteboard().WriteText(text);
         var window = new OcrResultWindow(this, text);
@@ -134,14 +135,22 @@ internal sealed partial class AppController
                 return;
             }
 
-            foreach (var (text, format) in codes)
-                _history.AddCode(text, format);
+            if (_settings.SaveHistory)
+            {
+                foreach (var (text, format) in codes)
+                    _history.AddCode(text, format);
+            }
+
             var joined = string.Join(Environment.NewLine, codes.Select(c => c.Text));
             new MacPasteboard().WriteText(joined);
             var first = codes[0].Text;
-            var isLink = Uri.TryCreate(first, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+            var isLink = IsWebLink(first);
             ToastWindow.Show(L.T("Code copied"), first, actionLabel: isLink ? L.T("Open link") : null, action: isLink ? () => MacShell.Open(first) : null);
         });
+
+    /// <summary>Only http and https links are ever opened; anything else could launch an app or a file.</summary>
+    internal static bool IsWebLink(string? text) =>
+        Uri.TryCreate(text, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
     internal static List<(string Text, string Format)> ReadCodes(NativeResult result)
     {
@@ -171,7 +180,8 @@ internal sealed partial class AppController
             var hex = result?.String("hex");
             if (hex is null)
                 return;
-            _history.AddColor(hex);
+            if (_settings.SaveHistory)
+                _history.AddColor(hex);
             new MacPasteboard().WriteText(hex);
             ToastWindow.Show(L.T("Color picked"), hex, swatchHex: hex);
         });

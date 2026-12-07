@@ -7,17 +7,16 @@ namespace OddSnap.Mac;
 
 /// <summary>
 /// AI redirects, as in the Windows app: ChatGPT, Claude and Gemini open in the browser with the
-/// capture on the clipboard, ready to paste; Google Lens needs a link, so the capture is uploaded to
-/// a temporary host first and Lens opens on it.
+/// capture on the clipboard, ready to paste; Google Lens needs a link, so the capture is uploaded
+/// first and Lens opens on it. The upload goes only to the host chosen in Settings. When none was
+/// chosen, OddSnap asks before using a temporary public host, and never falls back to a permanent
+/// one such as Catbox.
 /// </summary>
 internal sealed partial class AppController
 {
-    // The Windows app's fallback order for Lens uploads.
-    internal static readonly UploadDestination[] LensFallbackHosts =
-    [
-        UploadDestination.Litterbox, UploadDestination.TmpFiles, UploadDestination.Uguu, UploadDestination.Gofile,
-        UploadDestination.ImgBB, UploadDestination.Imgur, UploadDestination.Catbox,
-    ];
+    /// <summary>Public hosts that delete uploads on their own: Litterbox after 72 hours, the others sooner.</summary>
+    internal static readonly UploadDestination[] LensTemporaryHosts =
+        [UploadDestination.Litterbox, UploadDestination.TmpFiles, UploadDestination.Uguu];
 
     public async Task AskAiAsync(CaptureOutput output)
     {
@@ -32,17 +31,17 @@ internal sealed partial class AppController
 
         if (provider == AiChatProvider.GoogleLens)
         {
-            ToastWindow.Show("Google Lens", L.T("Uploading to a temporary host…"));
-            var (url, error) = await UploadForLensAsync(output.FilePath, settings);
-            if (url is null)
+            if (LensHostChosen(settings))
             {
-                NoticeWindow.Show(L.T("Google Lens upload failed"), error);
+                await SendToLensAsync(output, settings);
                 return;
             }
 
-            _history.SetUpload(output.FilePath, url, "Google Lens", null);
-            MacShell.Open(UploadService.BuildGoogleLensUrl(url));
-            ToastWindow.Show(L.T("Google Lens Ready"), L.T("Opened in your browser."));
+            MacLog.Info("lens", "No Google Lens host chosen; asking before using a temporary public host.");
+            NoticeWindow.Show(L.T("Upload for Google Lens?"),
+                "Google Lens needs the capture online. OddSnap can upload it to a temporary public host: Litterbox, or tmpfiles.org or Uguu if Litterbox is busy. " +
+                "Anyone with the link can see it until the host deletes it, within three days. To skip this question, choose a host in Settings, Uploads, Google Lens upload host.",
+                L.T("Upload"), () => _ = SendToLensAsync(output, settings), dismissLabel: L.T("Cancel"));
             return;
         }
 
@@ -52,21 +51,33 @@ internal sealed partial class AppController
         ToastWindow.Show(L.T("AI Redirect Ready"), string.Format(L.T("Opened {0}. Press ⌘V in the chat box to paste the capture."), name));
     }
 
-    /// <summary>The Lens upload host order: the chosen AI upload host first (unless it is a pool), then the Windows fallbacks.</summary>
-    internal static List<UploadDestination> LensCandidates(UploadSettings settings)
+    private async Task SendToLensAsync(CaptureOutput output, UploadSettings settings)
     {
-        var primary = UploadService.NormalizeAiChatUploadDestination(settings.AiChatUploadDestination);
-        var candidates = new List<UploadDestination>();
-        if (primary is not (UploadDestination.FileIo or UploadDestination.TempHosts))
-            candidates.Add(primary);
-        foreach (var fallback in LensFallbackHosts)
+        ToastWindow.Show("Google Lens", L.T("Uploading…"));
+        var (url, error) = await UploadForLensAsync(output.FilePath, settings);
+        if (url is null)
         {
-            if (!candidates.Contains(fallback))
-                candidates.Add(fallback);
+            NoticeWindow.Show(L.T("Google Lens upload failed"), error);
+            return;
         }
 
-        return candidates;
+        _history.SetUpload(output.FilePath, url, "Google Lens", null);
+        MacShell.Open(UploadService.BuildGoogleLensUrl(url));
+        ToastWindow.Show(L.T("Google Lens Ready"), L.T("Opened in your browser."));
     }
+
+    /// <summary>True when the person picked a specific Lens upload host, rather than leaving the default pool.</summary>
+    internal static bool LensHostChosen(UploadSettings settings) =>
+        UploadService.NormalizeAiChatUploadDestination(settings.AiChatUploadDestination) is not UploadDestination.TempHosts;
+
+    /// <summary>
+    /// Where a Lens upload may go: only the chosen host, or, when none was chosen (and the person
+    /// agreed), the temporary public hosts. The shared pool is never used, because it ends in Catbox.
+    /// </summary>
+    internal static List<UploadDestination> LensCandidates(UploadSettings settings) =>
+        LensHostChosen(settings)
+            ? [UploadService.NormalizeAiChatUploadDestination(settings.AiChatUploadDestination)]
+            : [.. LensTemporaryHosts];
 
     private static async Task<(string? Url, string Error)> UploadForLensAsync(string filePath, UploadSettings settings)
     {

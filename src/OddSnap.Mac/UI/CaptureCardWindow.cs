@@ -83,8 +83,9 @@ internal sealed class CaptureCardWindow : Window
         _uploadButton.IsVisible = uploadTarget is not null;
         _linkButton = Small("Open Link", () =>
         {
-            if (_link is not null)
-                MacShell.Open(_link);
+            // The link comes from the upload host's reply, so it is opened only if it is a web link.
+            if (AppController.IsWebLink(_link))
+                MacShell.Open(_link!);
         });
         _linkButton.IsVisible = false;
         // Tools that work on this capture, as on the Windows card's extra actions.

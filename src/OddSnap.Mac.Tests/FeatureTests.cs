@@ -91,14 +91,38 @@ public sealed class NativeEngineTests
         Assert.Equal([("https://example.com", "VNBarcodeSymbologyQR")], codes);
     }
 
+    [Theory]
+    [InlineData("https://i.imgur.com/a.png", true)]
+    [InlineData("http://example.com/x", true)]
+    [InlineData("file:///Applications/Calculator.app", false)]
+    [InlineData("x-apple.systempreferences:com.apple.preference.security", false)]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData("not a link", false)]
+    [InlineData(null, false)]
+    public void OnlyWebLinksAreOpened(string? link, bool opens) => Assert.Equal(opens, AppController.IsWebLink(link));
+
     [Fact]
-    public void LensTriesTheChosenHostThenTheWindowsFallbacks()
+    public void LensUsesOnlyTheChosenHostAndNeverFallsBack()
     {
-        var settings = new UploadSettings { AiChatUploadDestination = UploadDestination.Catbox };
-        Assert.Equal([UploadDestination.Catbox, UploadDestination.Litterbox, UploadDestination.TmpFiles, UploadDestination.Uguu,
-            UploadDestination.Gofile, UploadDestination.ImgBB, UploadDestination.Imgur], AppController.LensCandidates(settings));
-        settings.AiChatUploadDestination = UploadDestination.TempHosts;
-        Assert.Equal(UploadDestination.Litterbox, AppController.LensCandidates(settings)[0]);
+        var settings = new UploadSettings { AiChatUploadDestination = UploadDestination.Imgur };
+        Assert.True(AppController.LensHostChosen(settings));
+        Assert.Equal([UploadDestination.Imgur], AppController.LensCandidates(settings));
+        settings.AiChatUploadDestination = UploadDestination.Catbox;
+        Assert.Equal([UploadDestination.Catbox], AppController.LensCandidates(settings));
+    }
+
+    [Theory]
+    [InlineData(UploadDestination.TempHosts)]
+    [InlineData(UploadDestination.None)]
+    [InlineData(UploadDestination.AiChat)]
+    public void LensAsksBeforeUsingATemporaryHostNobodyChose(UploadDestination unchosen)
+    {
+        var settings = new UploadSettings { AiChatUploadDestination = unchosen };
+        Assert.False(AppController.LensHostChosen(settings));
+        var candidates = AppController.LensCandidates(settings);
+        Assert.Equal([UploadDestination.Litterbox, UploadDestination.TmpFiles, UploadDestination.Uguu], candidates);
+        Assert.DoesNotContain(UploadDestination.Catbox, candidates);
+        Assert.DoesNotContain(UploadDestination.TempHosts, candidates);
     }
 
     [Theory]

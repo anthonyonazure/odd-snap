@@ -10,7 +10,7 @@ namespace OddSnap.Mac.UI;
 /// <summary>A short message the person needs to see: OK, and optionally one other way forward.</summary>
 internal sealed class NoticeWindow : Window
 {
-    private NoticeWindow(string title, string message, string? actionLabel, Action? action, Action? closed)
+    private NoticeWindow(string title, string message, string? actionLabel, Action? action, Action? closed, string? dismissLabel)
     {
         Title = "OddSnap";
         Width = 380;
@@ -19,8 +19,8 @@ internal sealed class NoticeWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = Ui.AppIcon();
         var buttons = actionLabel is not null && action is not null
-            ? Ui.Row(Ui.Button("OK", Close), Ui.Button(actionLabel, () => { action(); Close(); }, primary: true))
-            : Ui.Row(Ui.Button("OK", Close, primary: true));
+            ? Ui.Row(Ui.Button(dismissLabel ?? "OK", Close), Ui.Button(actionLabel, () => { action(); Close(); }, primary: true))
+            : Ui.Row(Ui.Button(dismissLabel ?? "OK", Close, primary: true));
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
         Content = new StackPanel
         {
@@ -33,9 +33,10 @@ internal sealed class NoticeWindow : Window
     }
 
     /// <param name="closed">Runs when the window closes, after <paramref name="action"/> if that was chosen.</param>
-    public static void Show(string title, string message, string? actionLabel = null, Action? action = null, Action? closed = null)
+    public static void Show(string title, string message, string? actionLabel = null, Action? action = null, Action? closed = null,
+        string? dismissLabel = null)
     {
-        var window = new NoticeWindow(title, message, actionLabel, action, closed);
+        var window = new NoticeWindow(title, message, actionLabel, action, closed, dismissLabel);
         MacShell.ActivateApp();
         window.Show();
         window.Activate();
