@@ -292,6 +292,48 @@ public sealed class StitcherTests
     }
 
     [Fact]
+    public void FramesAreReadOneAtATime()
+    {
+        var (page, frames) = MakePage(width: 120, header: 10, footer: 6, bodyHeight: 900, frameHeight: 200, step: 70);
+        using var whole = ScrollStitcher.Stitch(frames).Image!;
+        var created = new List<SKBitmap>();
+        var mostAlive = 0;
+        SKBitmap Load(int i)
+        {
+            var copy = frames[i].Copy();
+            mostAlive = Math.Max(mostAlive, created.Count(b => b.Handle != IntPtr.Zero) + 1);
+            created.Add(copy);
+            return copy;
+        }
+
+        var result = ScrollStitcher.Stitch(frames.Count, Load, ownsFrames: true);
+        using var image = result.Image!;
+
+        Assert.Equal(1, mostAlive);
+        Assert.All(created, b => Assert.Equal(IntPtr.Zero, b.Handle));
+        Assert.Equal(whole.Height, image.Height);
+        Assert.False(result.Truncated);
+        page.Dispose();
+        frames.ForEach(f => f.Dispose());
+    }
+
+    [Fact]
+    public void AnOverlongPageStopsAtTheSizeLimitAndSaysSo()
+    {
+        var (page, frames) = MakePage(width: 120, header: 0, footer: 0, bodyHeight: 900, frameHeight: 200, step: 70);
+        var limit = 120L * 400;
+
+        var result = ScrollStitcher.Stitch(frames.Count, i => frames[i], ownsFrames: false, maxPixels: limit);
+        using var image = result.Image!;
+
+        Assert.True(result.Truncated);
+        Assert.True(image.Height <= 400);
+        Assert.Contains(result.Notes, n => n.Contains("size limit"));
+        page.Dispose();
+        frames.ForEach(f => f.Dispose());
+    }
+
+    [Fact]
     public void BlankOverlapCannotTellTheShift()
     {
         var blank = Enumerable.Range(0, 50).Select(_ => Enumerable.Repeat((byte)240, 96).ToArray()).ToArray();

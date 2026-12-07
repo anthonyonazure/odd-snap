@@ -3,7 +3,7 @@ using SkiaSharp;
 namespace OddSnap.Mac.Services;
 
 /// <summary>The joined page and what happened to each frame.</summary>
-internal sealed record StitchResult(SKBitmap? Image, int FramesUsed, int FramesSkipped, IReadOnlyList<string> Notes);
+internal sealed record StitchResult(SKBitmap? Image, int FramesUsed, int FramesSkipped, IReadOnlyList<string> Notes, bool Truncated = false);
 
 /// <summary>
 /// Joins the frames of a scrolling capture into one tall image. Each frame is matched with the last
@@ -18,20 +18,57 @@ internal static class ScrollStitcher
     private const double MatchTolerance = 6.0;
     private const double BandTolerance = 2.0;
 
-    public static StitchResult Stitch(IReadOnlyList<SKBitmap> frames)
+    /// <summary>The joined image's size limit, about 480 MB of pixels; a longer page is cut there.</summary>
+    public const long MaxOutputPixels = 120_000_000;
+
+    /// <summary>Joins frames already in memory. The caller keeps ownership of them.</summary>
+    public static StitchResult Stitch(IReadOnlyList<SKBitmap> frames) =>
+        Stitch(frames.Count, i => frames[i], ownsFrames: false);
+
+    /// <summary>
+    /// Joins <paramref name="count"/> frames that <paramref name="load"/> reads one at a time (from
+    /// disk, in the app), so at most one frame is in memory besides the result. Each frame is read
+    /// twice: once to line it up, once to draw it. With <paramref name="ownsFrames"/>, each frame is
+    /// disposed as soon as it has been used. The result stops at <paramref name="maxPixels"/>.
+    /// </summary>
+    public static StitchResult Stitch(int count, Func<int, SKBitmap?> load, bool ownsFrames, long maxPixels = MaxOutputPixels)
     {
         var notes = new List<string>();
-        if (frames.Count == 0)
+        if (count == 0)
             return new StitchResult(null, 0, 0, ["No frames."]);
-        var width = frames[0].Width;
-        var height = frames[0].Height;
-        var rows = frames.Select(f => f.Width == width && f.Height == height ? Signatures(f) : null).ToList();
-        if (frames.Count == 1 || rows[0] is null)
-            return new StitchResult(frames[0].Copy(), 1, frames.Count - 1, notes);
+
+        // Pass 1: only each frame's row signatures are kept.
+        var rows = new List<byte[][]?>(count);
+        int width = 0, height = 0;
+        var colorType = SKColorType.Unknown;
+        var alphaType = SKAlphaType.Unknown;
+        for (var i = 0; i < count; i++)
+        {
+            var frame = load(i);
+            try
+            {
+                if (frame is not null && i == 0)
+                    (width, height, colorType, alphaType) = (frame.Width, frame.Height, frame.ColorType, frame.AlphaType);
+                rows.Add(frame is not null && frame.Width == width && frame.Height == height ? Signatures(frame) : null);
+            }
+            finally
+            {
+                if (ownsFrames)
+                    frame?.Dispose();
+            }
+        }
+
+        if (rows[0] is null)
+            return new StitchResult(null, 0, count, ["The first frame could not be read."]);
+        if (count == 1)
+        {
+            var only = load(0);
+            return new StitchResult(ownsFrames ? only : only?.Copy(), 1, 0, notes);
+        }
 
         // Sticky bands: what stays in place between the first two frames that differ.
         var (top, bottom) = (0, 0);
-        for (var i = 1; i < frames.Count; i++)
+        for (var i = 1; i < count; i++)
         {
             if (rows[i] is null)
                 continue;
@@ -48,7 +85,10 @@ internal static class ScrollStitcher
         var keptIndex = 0;
         var used = 1;
         var skipped = 0;
-        for (var i = 1; i < frames.Count; i++)
+        var truncated = false;
+        var maxRows = width > 0 ? maxPixels / width : 0;
+        var rowsSoFar = (long)(height - bottom);
+        for (var i = 1; i < count; i++)
         {
             if (rows[i] is null)
             {
@@ -71,7 +111,15 @@ internal static class ScrollStitcher
                 continue;
             }
 
+            if (rowsSoFar + shift.Value + bottom > maxRows)
+            {
+                truncated = true;
+                notes.Add($"Stopped at frame {i + 1}: the joined image reached its size limit.");
+                break;
+            }
+
             pieces.Add((i, height - bottom - shift.Value, shift.Value));
+            rowsSoFar += shift.Value;
             keptIndex = i;
             used++;
         }
@@ -79,19 +127,45 @@ internal static class ScrollStitcher
         if (bottom > 0)
             pieces.Add((keptIndex, height - bottom, bottom));
 
+        // Pass 2: draw the pieces, reading each frame once more, in order.
         var total = pieces.Sum(p => p.Count);
-        var output = new SKBitmap(width, total, frames[0].ColorType, frames[0].AlphaType);
+        var output = new SKBitmap();
+        if (!output.TryAllocPixels(new SKImageInfo(width, total, colorType, alphaType)))
+        {
+            output.Dispose();
+            return new StitchResult(null, used, skipped, [.. notes, "Not enough memory for the joined image."], truncated);
+        }
+
         using (var canvas = new SKCanvas(output))
         {
             var y = 0;
-            foreach (var (frame, start, count) in pieces)
+            var loadedIndex = -1;
+            SKBitmap? loaded = null;
+            try
             {
-                canvas.DrawBitmap(frames[frame], new SKRect(0, start, width, start + count), new SKRect(0, y, width, y + count));
-                y += count;
+                foreach (var (frame, start, rowCount) in pieces)
+                {
+                    if (frame != loadedIndex)
+                    {
+                        if (ownsFrames)
+                            loaded?.Dispose();
+                        loaded = load(frame);
+                        loadedIndex = frame;
+                    }
+
+                    if (loaded is not null)
+                        canvas.DrawBitmap(loaded, new SKRect(0, start, width, start + rowCount), new SKRect(0, y, width, y + rowCount));
+                    y += rowCount;
+                }
+            }
+            finally
+            {
+                if (ownsFrames)
+                    loaded?.Dispose();
             }
         }
 
-        return new StitchResult(output, used, skipped, notes);
+        return new StitchResult(output, used, skipped, notes, truncated);
     }
 
     /// <summary>

@@ -356,55 +356,55 @@ internal sealed partial class AppController
 
             var frames = result.Strings("frames");
             var joined = _paths.NewTemporaryCapturePath();
-            var stitch = await Task.Run(() => StitchFrames(frames, joined, result.Number("scale") ?? 2));
-            TryDeleteDirectory(dir);
+            StitchResult? stitch = null;
+            try
+            {
+                stitch = await Task.Run(() => StitchFrames(frames, joined, result.Number("scale") ?? 2));
+            }
+            catch (Exception ex)
+            {
+                MacLog.Error("scroll", ex, "Joining the frames failed.");
+            }
+            finally
+            {
+                TryDeleteDirectory(dir);
+            }
+
             if (stitch is null)
             {
+                TryDelete(joined);
                 NoticeWindow.Show(L.T("Scrolling capture failed"), "The frames could not be joined.");
                 return;
             }
 
-            MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {result.String("stoppedBy")}.");
+            MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {result.String("stoppedBy")}{(stitch.Truncated ? ", cut at the size limit" : "")}.");
             await FinishCaptureAsync(joined, MacShell.FrontmostAppName());
+            if (stitch.Truncated)
+                ToastWindow.Show(L.T("Page cut short"), "The page was longer than OddSnap can join into one picture, so the capture stops part way down.");
         });
 
+    /// <summary>Joins the frame files, reading one at a time, and writes the PNG. Null when nothing could be joined.</summary>
     private static StitchResult? StitchFrames(IReadOnlyList<string> paths, string output, double scale)
     {
-        var bitmaps = new List<SKBitmap>();
-        try
+        if (paths.Count == 0)
+            return null;
+        var result = ScrollStitcher.Stitch(paths.Count, i => SKBitmap.Decode(paths[i]), ownsFrames: true);
+        if (result.Image is null)
+            return null;
+        using (result.Image)
+        using (var image = SKImage.FromBitmap(result.Image))
+        using (var data = image.Encode(SKEncodedImageFormat.Png, 100))
         {
-            foreach (var path in paths)
-            {
-                var bitmap = SKBitmap.Decode(path);
-                if (bitmap is not null)
-                    bitmaps.Add(bitmap);
-            }
-
-            if (bitmaps.Count == 0)
-                return null;
-            var result = ScrollStitcher.Stitch(bitmaps);
-            if (result.Image is null)
-                return null;
-            using (result.Image)
-            using (var image = SKImage.FromBitmap(result.Image))
-            using (var data = image.Encode(SKEncodedImageFormat.Png, 100))
-            {
-                var dpi = 72.0 * Math.Max(1, scale);
-                var ppm = (uint)Math.Round(dpi / 0.0254);
-                var phys = new byte[9];
-                System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(phys, ppm);
-                System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(phys.AsSpan(4), ppm);
-                phys[8] = 1;
-                File.WriteAllBytes(output, PngDensity.WithPhys(data.ToArray(), phys));
-            }
-
-            return result;
+            var dpi = 72.0 * Math.Max(1, scale);
+            var ppm = (uint)Math.Round(dpi / 0.0254);
+            var phys = new byte[9];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(phys, ppm);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(phys.AsSpan(4), ppm);
+            phys[8] = 1;
+            File.WriteAllBytes(output, PngDensity.WithPhys(data.ToArray(), phys));
         }
-        finally
-        {
-            foreach (var bitmap in bitmaps)
-                bitmap.Dispose();
-        }
+
+        return result;
     }
 
     private void ShowAccessibilityHelp()
