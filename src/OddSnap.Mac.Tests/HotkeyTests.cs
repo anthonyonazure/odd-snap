@@ -117,7 +117,9 @@ public sealed class HotkeyTests
         var custom = new HotkeyCombo(0x00, HotkeyModifiers.Control | HotkeyModifiers.Command);
         settings.SetHotkey(HotkeyCatalog.CaptureWindow, custom);
 
-        var copy = JsonSerializer.Deserialize<MacSettings>(JsonSerializer.Serialize(settings, MacSettingsStore.JsonOptions), MacSettingsStore.JsonOptions)!;
+        var json = JsonSerializer.Serialize(settings, MacSettingsStore.JsonOptions);
+        Assert.DoesNotContain("Display", json);
+        var copy = JsonSerializer.Deserialize<MacSettings>(json, MacSettingsStore.JsonOptions)!;
         Assert.Null(copy.GetHotkey(HotkeyCatalog.CaptureArea));
         Assert.Equal(custom, copy.GetHotkey(HotkeyCatalog.CaptureWindow));
         Assert.Equal(HotkeyCatalog.CaptureFullScreen.DefaultCombo, copy.GetHotkey(HotkeyCatalog.CaptureFullScreen));

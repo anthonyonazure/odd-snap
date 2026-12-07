@@ -39,6 +39,7 @@ public sealed record HotkeyCombo(int KeyCode, HotkeyModifiers Modifiers)
     }
 
     /// <summary>The shortcut the way macOS menus show it, for example ⌃⌥4.</summary>
+    [JsonIgnore]
     public string Display
     {
         get

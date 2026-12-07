@@ -18,6 +18,9 @@ internal sealed class HistoryItem
 
     public HistoryEntry Entry { get; }
     public Bitmap? Thumbnail { get; private set; }
+
+    /// <summary>What screen readers announce for the tile.</summary>
+    public override string ToString() => $"{Entry.FileName}, captured {Entry.CapturedAt:g}";
     public event Action? ThumbnailReady;
 
     public void LoadThumbnail()
