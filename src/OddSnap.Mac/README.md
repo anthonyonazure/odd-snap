@@ -1,15 +1,19 @@
 # OddSnap for Mac
 
-A menu bar version of OddSnap for macOS 13 or later, on Apple silicon and Intel Macs. It is
+A menu bar version of OddSnap for macOS 14 or later, on Apple silicon and Intel Macs. It is
 written in C# with [Avalonia](https://avaloniaui.net/) and shares the Windows app's file
 naming, save folders, history database and upload code. Like the rest of OddSnap it is free
 software under GPL-3.0-or-later.
 
 ## What it does
 
-- **Menu bar icon** with Capture Area, Capture Window, Capture Full Screen, a Delay submenu
-  (off, 3, 5 or 10 seconds), History, Open Captures Folder, Settings and About. There is no
-  Dock icon.
+- **Menu bar icon** with Area capture, Capture Window, Fullscreen capture, Scroll capture, Record,
+  a Tools submenu (OCR, Scan QR or barcode, Color picker, Ruler, Sticker, Upscale), a Capture
+  delay submenu (off, 3, 5 or 10 seconds), History, Settings, Check for updates and About. There
+  is no Dock icon.
+- **OddSnap's own overlay**: the screen freezes, then you drag an area or press Space and click a
+  window. A dragged area captures when you let go of the mouse, at once or after a short pause
+  that moving the mouse or pressing a key cancels (Settings, Capture). Esc cancels.
 - **Global shortcuts**, changeable in Settings:
 
   | Action | Default |
@@ -18,7 +22,8 @@ software under GPL-3.0-or-later.
   | Capture Window | Control Option 5 |
   | Capture Full Screen | Control Option 3 |
 
-  They mirror the Mac's own Command Shift 3, 4 and 5, which OddSnap leaves alone. They also
+  The other tools start without a shortcut, as most do on Windows; give them one in Settings.
+  The defaults mirror the Mac's own Command Shift 3, 4 and 5, which OddSnap leaves alone. They also
   stay clear of Control Shift 1 to 4 and Control Command S, which other screenshot tools on the
   same Mac may already use. Every shortcut must include Control or Command, so it can never
   swallow a typed character.
@@ -32,6 +37,20 @@ software under GPL-3.0-or-later.
 - **Uploads** to the same destinations as Windows (Imgur, ImgBB, Catbox, S3, SFTP, WebDAV,
   GitHub, a custom HTTP endpoint and more). The link is copied after each upload. Passwords,
   tokens and API keys are kept in the macOS Keychain, never in the settings file.
+- **Text recognition (OCR)** with Apple's Vision, on the Mac: the text is copied and shown in a
+  window where it can be translated with Apple's on-device translation (macOS 26 and later, with
+  the language packs from System Settings, General, Language & Region, Translation Languages).
+- **QR and barcode scanning**, **colour picker** (with a magnifier) and **ruler**, kept in history.
+- **Stickers** (the subject cut out on the Mac, with optional outline and shadow) and **upscaling**
+  (Apple's on-device super resolution on macOS 26 and later, high-quality resampling otherwise).
+- **Scrolling capture**: choose an area and OddSnap scrolls it and joins the frames into one tall
+  image. It needs the Accessibility switch for OddSnap.
+- **Screen recording** of an area, a window or a whole screen to MP4 (with system audio and the
+  microphone as options) or GIF.
+- **AI redirects** from the capture card's More menu: ChatGPT, Claude, Gemini or Google Lens, as
+  on Windows.
+- **Open at login**, **updates** from this fork's Mac releases, and **interface translations**
+  from the Windows app's language files.
 
 ## Install
 
@@ -76,15 +95,19 @@ request to the running copy:
 OddSnap.app/Contents/MacOS/OddSnap --capture area|window|fullscreen [--delay 5]
 OddSnap.app/Contents/MacOS/OddSnap --settings | --history | --about
 OddSnap.app/Contents/MacOS/OddSnap --edit picture.png | --card picture.png
-OddSnap.app/Contents/MacOS/OddSnap --self-test keychain
+OddSnap.app/Contents/MacOS/OddSnap --tool ocr|scan|picker|ruler|sticker|upscale|scroll|record [--script rect:x,y,w,h]
+OddSnap.app/Contents/MacOS/OddSnap --self-test keychain|probe
 ```
 
 Logs are in `~/Library/Logs/OddSnap`, settings in `~/Library/Application Support/OddSnap`.
 
 ## How it is put together
 
-- `Capture/` takes screenshots through macOS's own `screencapture` tool (which uses
-  ScreenCaptureKit) behind an `ICaptureEngine` interface, then runs the capture pipeline.
+- `Native/` is a small Swift helper (built into `Contents/MacOS/oddsnap-native`) for the parts that
+  need Apple frameworks: ScreenCaptureKit capture and the overlay, Vision, Translation, video and
+  scrolling. OddSnap starts it for one job at a time and reads one JSON answer.
+- `Capture/` runs captures through an `ICaptureEngine` (the helper, or macOS's `screencapture` as
+  a fallback), then the capture pipeline.
 - `Platform/` holds the small macOS bridges, each made through the system frameworks
   directly: Carbon hotkeys (no Accessibility permission needed), the pasteboard, the Keychain,
   the Screen Recording check and Finder actions.
@@ -95,6 +118,9 @@ Logs are in `~/Library/Logs/OddSnap`, settings in `~/Library/Application Support
 
 ## Not ported yet
 
-OCR, scrolling capture, screen recording (GIF and video), the colour picker and ruler,
-stickers and upscaling, AI redirects, translation, the in-app updater, launch at login,
-OddSnap's own selection overlay (the Mac uses macOS's selection for now), and localisation.
+From the Windows app: freeform and centre capture; the overlay's drawing tools (text, step
+numbers, emoji, blur and pixelate, curved arrows, circles, lines, magnifier, eraser, cut out);
+webcam in recordings; WebM and MKV recordings (they need ffmpeg); screenshot styling (shadow,
+border); history search and image indexing; sound packs; Google Translate as a second translation
+engine; and Mac-only interface text in other languages (about a third of the Mac interface is
+translated from the Windows files today).
