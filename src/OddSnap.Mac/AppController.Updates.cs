@@ -161,8 +161,9 @@ internal sealed partial class AppController
     internal static bool IsTranslocated(string bundlePath) =>
         bundlePath.Contains("/AppTranslocation/", StringComparison.Ordinal);
 
+    /// <summary>The bundle's version matches the release's, ignoring a suffix such as "-beta" as the tag does.</summary>
     internal static bool IsSameVersion(string bundleShortVersion, Version releaseVersion) =>
-        Version.TryParse(bundleShortVersion.Trim(), out var version) && UpdateChecker.Normalize(version) == releaseVersion;
+        UpdateChecker.ParseTag(UpdateChecker.TagPrefix + bundleShortVersion.Trim()) == releaseVersion;
 
     private static async Task<byte[]> DownloadSmallAsync(string url, int maxBytes)
     {

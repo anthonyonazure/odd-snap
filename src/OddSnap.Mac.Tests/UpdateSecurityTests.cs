@@ -99,6 +99,7 @@ public sealed class UpdateSecurityTests
         Assert.True(AppController.IsSameVersion("1.2", new Version(1, 2, 0)));
         Assert.False(AppController.IsSameVersion("0.9.3", new Version(0, 9, 4)));
         Assert.False(AppController.IsSameVersion("", new Version(0, 9, 4)));
+        Assert.True(AppController.IsSameVersion("1.2.3-beta", new Version(1, 2, 3)));
         Assert.True(AppController.IsTranslocated("/private/var/folders/x/T/AppTranslocation/ABC/d/OddSnap.app"));
         Assert.False(AppController.IsTranslocated("/Users/me/Applications/OddSnap.app"));
     }
