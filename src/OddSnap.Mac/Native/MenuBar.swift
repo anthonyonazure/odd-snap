@@ -203,12 +203,9 @@ final class MenuBarHost: NSObject, NSMenuDelegate {
         statusItem.menu = state.style == "menu" ? buildMenu(state) : nil
     }
 
+    /// Opens the look through the icon's own click, exactly as a person does.
     private func open() {
-        if model.state.style == "menu" {
-            statusItem.button?.performClick(nil)
-        } else if panel == nil {
-            showPanel()
-        }
+        if panel == nil { statusItem.button?.performClick(nil) }
     }
 
     @objc private func iconClicked(_ sender: Any?) {
@@ -413,6 +410,7 @@ struct PanelView: View {
                     .buttonStyle(.plain)
                     .hoverTile(radius: 12, base: 0.05)
                     .help(entry.title)
+                    .accessibilityLabel(entry.title)
                 }
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
@@ -489,14 +487,16 @@ struct IconBarView: View {
         let state = model.state
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 2) {
-                ForEach(state.entries("capture")) { entry in icon(entry.id, recording: state.recording, tint: entry.id == "record-screen" ? .red : nil) { model.choose(entry.id) } }
+                ForEach(state.entries("capture")) { entry in
+                    icon(entry.id, label: entry.title, recording: state.recording, tint: entry.id == "record-screen" ? .red : nil) { model.choose(entry.id) }
+                }
                 divider
-                ForEach(state.entries("tools")) { entry in icon(entry.id) { model.choose(entry.id) } }
+                ForEach(state.entries("tools")) { entry in icon(entry.id, label: entry.title) { model.choose(entry.id) } }
                 divider
-                icon("delay") { model.nextDelay() }
-                if let history = state.entry("history") { icon(history.id) { model.choose(history.id) } }
-                if let settings = state.entry("settings") { icon(settings.id) { model.choose(settings.id) } }
-                icon("more") { model.showMore(nil) }
+                icon("delay", label: "\(state.label("delay", "Capture Delay")), \(state.delayTitle)") { model.nextDelay() }
+                if let history = state.entry("history") { icon(history.id, label: history.title) { model.choose(history.id) } }
+                if let settings = state.entry("settings") { icon(settings.id, label: settings.title) { model.choose(settings.id) } }
+                icon("more", label: state.label("more", "More")) { model.showMore(nil) }
             }
             .padding(.horizontal, 8).frame(height: 44)
             .background(.regularMaterial, in: Capsule())
@@ -526,7 +526,7 @@ struct IconBarView: View {
 
     private var divider: some View { Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 22).padding(.horizontal, 5) }
 
-    private func icon(_ id: String, recording: Bool = false, tint: Color? = nil, run: @escaping () -> Void) -> some View {
+    private func icon(_ id: String, label: String, recording: Bool = false, tint: Color? = nil, run: @escaping () -> Void) -> some View {
         Button(action: run) {
             Image(systemName: MenuSymbols.name(id, recording: recording)).font(.system(size: 15))
                 .foregroundStyle(tint ?? .primary)
@@ -535,6 +535,7 @@ struct IconBarView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
         .onHover { inside in
             if inside { hovered = id } else if hovered == id { hovered = nil }
         }
