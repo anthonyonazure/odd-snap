@@ -100,6 +100,8 @@ internal sealed partial class AppController
             {
                 if (!result.Cancelled || File.Exists(mp4))
                     NoticeWindow.Show(L.T("Recording failed"), result.Error);
+                // A failed or cancelled recording leaves nothing behind in the cache.
+                TryDelete(mp4);
                 return;
             }
 
@@ -114,6 +116,7 @@ internal sealed partial class AppController
                     "--width", _settings.GifMaxWidth.ToString(CultureInfo.InvariantCulture)]);
                 if (!converted.Ok)
                 {
+                    TryDelete(gif);
                     NoticeWindow.Show(L.T("GIF failed"), converted.Error + " The MP4 was kept.");
                 }
                 else

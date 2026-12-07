@@ -38,10 +38,11 @@ internal sealed partial class AppController
             }
 
             MacLog.Info("lens", "No Google Lens host chosen; asking before using a temporary public host.");
+            var hold = HoldCacheFile(output.FilePath);
             NoticeWindow.Show(L.T("Upload for Google Lens?"),
                 "Google Lens needs the capture online. OddSnap can upload it to a temporary public host: Litterbox, or tmpfiles.org or Uguu if Litterbox is busy. " +
                 "Anyone with the link can see it until the host deletes it, within three days. To skip this question, choose a host in Settings, Uploads, Google Lens upload host.",
-                L.T("Upload"), () => _ = SendToLensAsync(output, settings), dismissLabel: L.T("Cancel"));
+                L.T("Upload"), () => _ = SendToLensAsync(output, settings), closed: hold.Dispose, dismissLabel: L.T("Cancel"));
             return;
         }
 
@@ -53,6 +54,7 @@ internal sealed partial class AppController
 
     private async Task SendToLensAsync(CaptureOutput output, UploadSettings settings)
     {
+        using var hold = HoldCacheFile(output.FilePath);
         ToastWindow.Show("Google Lens", L.T("Uploading…"));
         var (url, error) = await UploadForLensAsync(output.FilePath, settings);
         if (url is null)

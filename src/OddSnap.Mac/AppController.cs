@@ -71,6 +71,10 @@ internal sealed partial class AppController : IDisposable
     public void Start(LaunchCommand command, SingleInstance? instance)
     {
         L.Use(_settings.Language);
+        // Only the copy that owns the single-instance socket gets here, so nothing else is using the cache.
+        var swept = Cache.Sweep(includeUpdates: true);
+        if (swept > 0)
+            MacLog.Info("cache", $"Removed {swept} temporary files left from an earlier run.");
         try
         {
             _history.Load();
@@ -380,8 +384,13 @@ internal sealed partial class AppController : IDisposable
         var manualUpload = _settings.ImageUploadDestination != UploadDestination.None && !_settings.ShouldAutoUpload(hasFile: true)
             ? UploadTargetName(_settings.ImageUploadDestination)
             : null;
+        var hold = HoldCacheFile(output.FilePath);
         _card = new CaptureCardWindow(this, output, _settings.AfterCapture, manualUpload);
-        _card.Closed += (_, _) => _card = null;
+        _card.Closed += (_, _) =>
+        {
+            _card = null;
+            hold.Dispose();
+        };
         _card.ShowNear();
     }
 
@@ -404,6 +413,7 @@ internal sealed partial class AppController : IDisposable
     /// </summary>
     public async Task UploadAsync(CaptureOutput output, CaptureCardWindow? card)
     {
+        using var hold = HoldCacheFile(output.FilePath);
         var destination = _settings.ImageUploadDestination;
         if (destination == UploadDestination.None)
             return;
@@ -454,8 +464,11 @@ internal sealed partial class AppController : IDisposable
 
     public void OpenEditor(CaptureOutput output)
     {
+        // Held before the card closes, so a cache-only capture survives the hand-over.
+        var hold = HoldCacheFile(output.FilePath);
         _card?.Close();
         var editor = new EditorWindow(this, output);
+        editor.Closed += (_, _) => hold.Dispose();
         MacShell.ActivateApp();
         editor.Show();
         editor.Activate();
@@ -674,7 +687,12 @@ internal sealed partial class AppController : IDisposable
 
     // ── Lifetime ────────────────────────────────────────────────────────────────
 
-    public void Quit() => _desktop.Shutdown();
+    public void Quit()
+    {
+        // Update folders stay: an update being installed is copied out of one after this quits.
+        Cache.Sweep(includeUpdates: false);
+        _desktop.Shutdown();
+    }
 
     /// <summary>Starts a fresh copy of OddSnap and quits this one; macOS applies a new Screen Recording grant only after a reopen.</summary>
     public void Relaunch()

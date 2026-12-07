@@ -63,6 +63,7 @@ internal sealed partial class AppController
 
     public async Task RecognizeTextInFileAsync(string imagePath, bool deleteAfter = false)
     {
+        using var hold = HoldCacheFile(imagePath);
         var args = new List<string> { "ocr", "--in", imagePath };
         if (!string.IsNullOrWhiteSpace(_settings.OcrLanguages))
             args.AddRange(["--languages", _settings.OcrLanguages]);
@@ -224,6 +225,7 @@ internal sealed partial class AppController
     {
         Directory.CreateDirectory(_paths.StickerDirectory);
         var output = Path.Combine(_paths.StickerDirectory, $"sticker_{DateTime.Now:yyyyMMdd_HHmmss_fff}.png");
+        using var hold = HoldCacheFile(imagePath);
         var args = StickerArguments(imagePath, output, _settings.StickerAddStroke, _settings.StickerAddShadow, wholePicture);
         MacLog.Info("sticker", $"Making a {(wholePicture ? "whole-picture" : "cut-out")} sticker from {Path.GetFileName(imagePath)}.");
         var result = await _native.RunAsync(args);
@@ -232,8 +234,9 @@ internal sealed partial class AppController
             if (IsNoSubject(result))
             {
                 MacLog.Warn("sticker", "No subject found; offered a whole-picture sticker.");
-                // A selection's temporary picture is kept until the person chooses.
+                // The picture is kept until the person chooses.
                 var chosen = false;
+                var noticeHold = HoldCacheFile(imagePath);
                 NoticeWindow.Show(L.T("No clear subject found"),
                     L.T("Stickers cut out one main object, such as a person, a pet or a product. Landscapes, pages of text and busy scenes usually don't have one. Select closer around the object, or make a sticker of the whole picture."),
                     L.T("Sticker of Whole Picture"),
@@ -244,6 +247,7 @@ internal sealed partial class AppController
                     },
                     closed: () =>
                     {
+                        noticeHold.Dispose();
                         if (deleteSource && !chosen)
                             TryDelete(imagePath);
                     });
@@ -287,6 +291,7 @@ internal sealed partial class AppController
 
     public async Task UpscaleAsync(string imagePath, bool deleteSource = false)
     {
+        using var hold = HoldCacheFile(imagePath);
         var output = _paths.NewTemporaryCapturePath();
         var args = new List<string> { "upscale", "--in", imagePath, "--out", output, "--scale", _settings.UpscaleFactor.ToString(CultureInfo.InvariantCulture) };
         if (_settings.UpscaleAllowModelDownload)
