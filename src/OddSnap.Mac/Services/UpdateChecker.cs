@@ -2,13 +2,13 @@ using System.Text.Json;
 
 namespace OddSnap.Mac.Services;
 
-/// <summary>A Mac release worth offering: its version and the zip for this Mac's chip.</summary>
-internal sealed record MacRelease(Version Version, string Tag, string AssetName, string DownloadUrl, string Notes, string PageUrl);
+/// <summary>A Mac release worth offering: its version, the zip for this Mac's chip and the zip's signature.</summary>
+internal sealed record MacRelease(Version Version, string Tag, string AssetName, string DownloadUrl, string Notes, string PageUrl, string SignatureUrl);
 
 /// <summary>
 /// Finds Mac updates among the releases of Anthony's fork. Only releases tagged "mac-v..." that
-/// carry an OddSnap macOS zip for this chip count, so the original project's Windows releases are
-/// never offered.
+/// carry an OddSnap macOS zip for this chip and its signature (the zip's name plus ".sig") count,
+/// so the original project's Windows releases, and unsigned uploads, are never offered.
 /// </summary>
 internal static class UpdateChecker
 {
@@ -33,13 +33,19 @@ internal static class UpdateChecker
                 continue;
             if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
                 continue;
+            var urls = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var asset in assets.EnumerateArray())
             {
-                var name = Str(asset, "name");
                 var url = Str(asset, "browser_download_url");
-                if (IsMacZip(name, arch) && IsTrustedDownload(url))
+                if (IsTrustedDownload(url))
+                    urls[Str(asset, "name")] = url;
+            }
+
+            foreach (var (name, url) in urls)
+            {
+                if (IsMacZip(name, arch) && urls.TryGetValue(name + UpdateSignature.Suffix, out var signatureUrl))
                 {
-                    best = new MacRelease(version, tag, name, url, Str(release, "body"), Str(release, "html_url"));
+                    best = new MacRelease(version, tag, name, url, Str(release, "body"), Str(release, "html_url"), signatureUrl);
                     break;
                 }
             }

@@ -267,7 +267,9 @@ public sealed class UpdateAndLanguageTests
        "assets":[{"name":"App-OddSnap-Setup-x64.exe","browser_download_url":"https://github.com/anthonyonazure/odd-snap/releases/download/v0.9.5/App-OddSnap-Setup-x64.exe"}]},
       {"tag_name":"mac-v0.9.3","draft":false,"prerelease":false,"body":"Mac notes","html_url":"https://github.com/anthonyonazure/odd-snap/releases/tag/mac-v0.9.3",
        "assets":[{"name":"OddSnap-0.9.3-macos-arm64.zip","browser_download_url":"https://github.com/anthonyonazure/odd-snap/releases/download/mac-v0.9.3/OddSnap-0.9.3-macos-arm64.zip"},
-                 {"name":"OddSnap-0.9.3-macos-x64.zip","browser_download_url":"https://github.com/anthonyonazure/odd-snap/releases/download/mac-v0.9.3/OddSnap-0.9.3-macos-x64.zip"}]},
+                 {"name":"OddSnap-0.9.3-macos-arm64.zip.sig","browser_download_url":"https://github.com/anthonyonazure/odd-snap/releases/download/mac-v0.9.3/OddSnap-0.9.3-macos-arm64.zip.sig"},
+                 {"name":"OddSnap-0.9.3-macos-x64.zip","browser_download_url":"https://github.com/anthonyonazure/odd-snap/releases/download/mac-v0.9.3/OddSnap-0.9.3-macos-x64.zip"},
+                 {"name":"OddSnap-0.9.3-macos-x64.zip.sig","browser_download_url":"https://github.com/anthonyonazure/odd-snap/releases/download/mac-v0.9.3/OddSnap-0.9.3-macos-x64.zip.sig"}]},
       {"tag_name":"mac-v0.9.4","draft":true,"prerelease":false,"assets":[{"name":"OddSnap-0.9.4-macos-arm64.zip","browser_download_url":"https://github.com/anthonyonazure/odd-snap/releases/download/mac-v0.9.4/OddSnap-0.9.4-macos-arm64.zip"}]},
       {"tag_name":"mac-v1.0.0","draft":false,"prerelease":false,"assets":[{"name":"OddSnap-1.0.0-macos-arm64.zip","browser_download_url":"https://evil.example.com/OddSnap-1.0.0-macos-arm64.zip"}]}
     ]

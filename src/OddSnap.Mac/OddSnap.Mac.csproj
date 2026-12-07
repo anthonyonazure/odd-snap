@@ -33,6 +33,8 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
+    <!-- The public half of the key that signs Mac release zips; the updater refuses anything else. -->
+    <EmbeddedResource Include="Packaging\update-signing-key.pem" LogicalName="OddSnap.Mac.UpdateSigningKey" />
   </ItemGroup>
 
   <!-- Platform-neutral source shared with the Windows app. -->
