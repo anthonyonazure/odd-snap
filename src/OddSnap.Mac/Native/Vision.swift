@@ -56,12 +56,23 @@ enum VisionCommands {
         let input = options.required("in")
         let out = options.required("out")
         guard let image = loadImage(input) else { Output.fail("Could not read \(input).") }
-        let request = VNGenerateForegroundInstanceMaskRequest()
-        let handler = VNImageRequestHandler(cgImage: image, options: [:])
         do {
-            try handler.perform([request])
-            guard let result = request.results?.first, !result.allInstances.isEmpty else {
-                Output.fail("No subject was found in the picture.")
+            // A selection often catches a strip of window edge, which can stop Vision finding a
+            // subject; if the whole picture yields nothing, try again with the edges trimmed.
+            var found: (VNInstanceMaskObservation, VNImageRequestHandler)?
+            for inset in [0.0, 0.06] {
+                let dx = Double(image.width) * inset, dy = Double(image.height) * inset
+                guard let candidate = inset == 0 ? image : image.cropping(to: CGRect(x: dx, y: dy, width: Double(image.width) - 2 * dx, height: Double(image.height) - 2 * dy)) else { continue }
+                let request = VNGenerateForegroundInstanceMaskRequest()
+                let handler = VNImageRequestHandler(cgImage: candidate, options: [:])
+                try handler.perform([request])
+                if let result = request.results?.first, !result.allInstances.isEmpty {
+                    found = (result, handler)
+                    break
+                }
+            }
+            guard let (result, handler) = found else {
+                Output.fail("No subject was found in the picture. Select one clear object, such as a person, a pet or a product.")
             }
             let buffer = try result.generateMaskedImage(ofInstances: result.allInstances, from: handler, croppedToInstancesExtent: true)
             var sticker = CIImage(cvPixelBuffer: buffer)
