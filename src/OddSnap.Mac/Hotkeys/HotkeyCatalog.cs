@@ -1,0 +1,75 @@
+namespace OddSnap.Mac.Hotkeys;
+
+/// <summary>One action a global shortcut can start.</summary>
+public sealed record HotkeyAction(string Id, string Title, HotkeyCombo? DefaultCombo);
+
+/// <summary>
+/// The actions that take global shortcuts, declared once: the menu bar menu, the settings
+/// window and the hotkey registration all read this list.
+/// </summary>
+public static class HotkeyCatalog
+{
+    // Defaults use Control Option plus the digit macOS uses for the same capture with Command
+    // Shift, so they are easy to remember. They stay clear of the Mac's own screenshot keys
+    // (Command Shift 3, 4, 5), of Snapcraft's Control Shift 1 to 4 and Control Command S, and
+    // they all hold Control so they never swallow a typed character.
+    public static readonly HotkeyAction CaptureArea = new(
+        "capture-area", "Capture Area", new HotkeyCombo(MacKeyCodes.Digit4, HotkeyModifiers.Control | HotkeyModifiers.Option));
+
+    public static readonly HotkeyAction CaptureWindow = new(
+        "capture-window", "Capture Window", new HotkeyCombo(MacKeyCodes.Digit5, HotkeyModifiers.Control | HotkeyModifiers.Option));
+
+    public static readonly HotkeyAction CaptureFullScreen = new(
+        "capture-full-screen", "Capture Full Screen", new HotkeyCombo(MacKeyCodes.Digit3, HotkeyModifiers.Control | HotkeyModifiers.Option));
+
+    public static IReadOnlyList<HotkeyAction> All { get; } = [CaptureArea, CaptureWindow, CaptureFullScreen];
+
+    public static HotkeyAction? Find(string id) => All.FirstOrDefault(a => a.Id == id);
+
+    /// <summary>
+    /// Whether <paramref name="combo"/> may be given to <paramref name="action"/>, and if not, a
+    /// short sentence saying why. <paramref name="current"/> answers what each action holds now.
+    /// </summary>
+    public static string? Refusal(HotkeyCombo combo, HotkeyAction action, Func<HotkeyAction, HotkeyCombo?> current)
+    {
+        if (!MacKeyCodes.IsKnown(combo.KeyCode))
+            return "OddSnap can't use that key for a shortcut. Pick a letter, digit or function key.";
+        if (!combo.HasRequiredModifier && !MacKeyCodes.IsFunctionKey(combo.KeyCode))
+            return "Add Control or Command, so the shortcut never swallows a typed character.";
+        if (combo.IsSystemScreenshot)
+            return "That shortcut belongs to the Mac's own screenshots. Pick different keys.";
+        var other = All.FirstOrDefault(a => a.Id != action.Id && current(a) == combo);
+        if (other is not null)
+            return $"That shortcut is already used by {other.Title}. Pick different keys.";
+        return null;
+    }
+}
+
+/// <summary>
+/// Runs a hotkey on key release, and only if its press began while nothing was capturing, so
+/// holding the keys through the end of a capture cannot start another one. Firing on release
+/// also means the modifier keys are up before the selection starts, so they cannot change how
+/// the selection behaves.
+/// </summary>
+public sealed class HotkeyGate
+{
+    private readonly HashSet<string> _armed = [];
+
+    /// <summary>Arms the action unless busy (which also drops a stale arm). Returns whether it armed.</summary>
+    public bool Press(string actionId, bool busy)
+    {
+        if (busy)
+        {
+            _armed.Remove(actionId);
+            return false;
+        }
+
+        _armed.Add(actionId);
+        return true;
+    }
+
+    /// <summary>True when this release should run the action.</summary>
+    public bool Release(string actionId) => _armed.Remove(actionId);
+
+    public void Clear() => _armed.Clear();
+}

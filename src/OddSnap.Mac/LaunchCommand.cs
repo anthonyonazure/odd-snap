@@ -1,0 +1,58 @@
+using OddSnap.Mac.Capture;
+
+namespace OddSnap.Mac;
+
+public enum LaunchAction
+{
+    None,
+    Capture,
+    Settings,
+    History,
+    Edit,
+    Card,
+    About,
+    Quit
+}
+
+/// <summary>
+/// What OddSnap was asked to do when it started, or when a second launch handed its arguments to
+/// the running copy. Each window and each capture can be opened this way, in the spirit of the
+/// Windows app's --settings switch, so scripts and checks never need to click the menu bar.
+/// </summary>
+public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind = CaptureKind.Area, string? Path = null)
+{
+    public static readonly LaunchCommand Nothing = new(LaunchAction.None);
+
+    public static LaunchCommand Parse(IReadOnlyList<string> args)
+    {
+        for (var i = 0; i < args.Count; i++)
+        {
+            var arg = args[i].Trim();
+            string? Next() => i + 1 < args.Count ? args[i + 1] : null;
+            switch (arg.ToLowerInvariant())
+            {
+                case "--capture":
+                    return Next()?.ToLowerInvariant() switch
+                    {
+                        "window" => new LaunchCommand(LaunchAction.Capture, CaptureKind.Window),
+                        "fullscreen" or "full-screen" or "screen" => new LaunchCommand(LaunchAction.Capture, CaptureKind.FullScreen),
+                        _ => new LaunchCommand(LaunchAction.Capture, CaptureKind.Area),
+                    };
+                case "--settings":
+                    return new LaunchCommand(LaunchAction.Settings);
+                case "--history":
+                    return new LaunchCommand(LaunchAction.History);
+                case "--about":
+                    return new LaunchCommand(LaunchAction.About);
+                case "--quit":
+                    return new LaunchCommand(LaunchAction.Quit);
+                case "--edit" when Next() is { Length: > 0 } file:
+                    return new LaunchCommand(LaunchAction.Edit, Path: file);
+                case "--card" when Next() is { Length: > 0 } file:
+                    return new LaunchCommand(LaunchAction.Card, Path: file);
+            }
+        }
+
+        return Nothing;
+    }
+}
