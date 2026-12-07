@@ -29,7 +29,7 @@ internal sealed class AppController : IDisposable
     private readonly CapturePipeline _pipeline;
     private readonly ICaptureEngine _engine;
     private readonly IScreenRecordingPermission _permission = new ScreenRecordingPermission();
-    private readonly HotkeyGate _gate = new();
+    private readonly HotkeyPressFilter _pressFilter = new();
     private readonly Dictionary<string, bool> _hotkeyRegistered = [];
     private MacSettings _settings;
     private IGlobalHotkeys? _hotkeys;
@@ -152,7 +152,6 @@ internal sealed class AppController : IDisposable
     public void SuspendHotkeys()
     {
         _hotkeys?.UnregisterAll();
-        _gate.Clear();
     }
 
     public void RegisterHotkeys()
@@ -161,7 +160,6 @@ internal sealed class AppController : IDisposable
         if (_hotkeys is null)
             return;
         _hotkeys.UnregisterAll();
-        _gate.Clear();
         foreach (var action in HotkeyCatalog.All)
         {
             var combo = _settings.GetHotkey(action);
@@ -173,15 +171,19 @@ internal sealed class AppController : IDisposable
 
     private void OnHotkey(string actionId, bool pressed)
     {
-        if (pressed)
+        if (!pressed)
         {
-            _gate.Press(actionId, _busy);
+            MacLog.Info("hotkeys", $"Released {actionId}.");
             return;
         }
 
-        if (!_gate.Release(actionId))
+        if (!_pressFilter.ShouldRun(actionId, _busy, TimeSpan.FromMilliseconds(Environment.TickCount64)))
+        {
+            MacLog.Info("hotkeys", $"Pressed {actionId}; ignored because a capture is already running.");
             return;
+        }
 
+        MacLog.Info("hotkeys", $"Pressed {actionId}.");
         Dispatcher.UIThread.Post(() => RunAction(actionId));
     }
 
@@ -214,6 +216,12 @@ internal sealed class AppController : IDisposable
                 MacLog.Info("capture", $"{kind} capture in {delay} seconds.");
                 await Task.Delay(TimeSpan.FromSeconds(delay));
             }
+
+            // A shortcut fires while its keys are still down. Held Option or Shift would change
+            // how the selection behaves, so wait (briefly) for them to come up first.
+            if (kind != CaptureKind.FullScreen)
+                await Task.Run(() => ModifierKeys.WaitUntilReleased(TimeSpan.FromMilliseconds(1500)));
+            MacLog.Info("capture", $"Starting {kind} capture.");
 
             var frontmost = MacShell.FrontmostAppName();
             var temporary = _paths.NewTemporaryCapturePath();

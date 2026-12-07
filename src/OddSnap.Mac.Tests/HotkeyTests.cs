@@ -78,19 +78,21 @@ public sealed class HotkeyTests
     }
 
     [Fact]
-    public void Gate_FiresOnReleaseOnlyWhenArmedWhileIdle()
+    public void PressFilter_RunsOnThePressUnlessBusyOrDoubled()
     {
-        var gate = new HotkeyGate();
-        Assert.True(gate.Press("capture-area", busy: false));
-        Assert.True(gate.Release("capture-area"));
-        Assert.False(gate.Release("capture-area"));
+        var filter = new HotkeyPressFilter();
+        var t = TimeSpan.FromSeconds(100);
 
-        Assert.False(gate.Press("capture-area", busy: true));
-        Assert.False(gate.Release("capture-area"));
-
-        gate.Press("capture-area", busy: false);
-        gate.Clear();
-        Assert.False(gate.Release("capture-area"));
+        Assert.True(filter.ShouldRun("capture-area", busy: false, t));
+        // The same press arriving twice in a moment is one press.
+        Assert.False(filter.ShouldRun("capture-area", busy: false, t + TimeSpan.FromMilliseconds(100)));
+        // Another shortcut is independent.
+        Assert.True(filter.ShouldRun("capture-window", busy: false, t + TimeSpan.FromMilliseconds(100)));
+        // A later press runs again, even though no release was ever seen.
+        Assert.True(filter.ShouldRun("capture-area", busy: false, t + TimeSpan.FromSeconds(2)));
+        // Nothing starts while a capture is running.
+        Assert.False(filter.ShouldRun("capture-full-screen", busy: true, t + TimeSpan.FromSeconds(3)));
+        Assert.True(filter.ShouldRun("capture-full-screen", busy: false, t + TimeSpan.FromSeconds(4)));
     }
 
     [Fact]

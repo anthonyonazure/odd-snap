@@ -46,30 +46,25 @@ public static class HotkeyCatalog
 }
 
 /// <summary>
-/// Runs a hotkey on key release, and only if its press began while nothing was capturing, so
-/// holding the keys through the end of a capture cannot start another one. Firing on release
-/// also means the modifier keys are up before the selection starts, so they cannot change how
-/// the selection behaves.
+/// Decides whether a shortcut press starts its action. It runs on the press itself, so a
+/// release that never arrives (remote sessions can drop it) cannot swallow the shortcut. A press
+/// is ignored while a capture is already running, or when it repeats the same shortcut within
+/// a fraction of a second (a doubled event).
 /// </summary>
-public sealed class HotkeyGate
+public sealed class HotkeyPressFilter
 {
-    private readonly HashSet<string> _armed = [];
+    public static readonly TimeSpan RepeatWindow = TimeSpan.FromMilliseconds(400);
 
-    /// <summary>Arms the action unless busy (which also drops a stale arm). Returns whether it armed.</summary>
-    public bool Press(string actionId, bool busy)
+    private readonly Dictionary<string, TimeSpan> _lastAccepted = [];
+
+    /// <summary>True when this press should run. <paramref name="now"/> is any steadily increasing clock.</summary>
+    public bool ShouldRun(string actionId, bool busy, TimeSpan now)
     {
         if (busy)
-        {
-            _armed.Remove(actionId);
             return false;
-        }
-
-        _armed.Add(actionId);
+        if (_lastAccepted.TryGetValue(actionId, out var last) && now - last < RepeatWindow)
+            return false;
+        _lastAccepted[actionId] = now;
         return true;
     }
-
-    /// <summary>True when this release should run the action.</summary>
-    public bool Release(string actionId) => _armed.Remove(actionId);
-
-    public void Clear() => _armed.Clear();
 }
