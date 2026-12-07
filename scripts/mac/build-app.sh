@@ -39,7 +39,7 @@ if ! command -v "$DOTNET" >/dev/null 2>&1 && [[ -x "$HOME/.dotnet/dotnet" ]]; th
     DOTNET="$HOME/.dotnet/dotnet"
 fi
 
-VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$PROJECT" | head -n 1)"
+VERSION="${ODDSNAP_VERSION:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$PROJECT" | head -n 1)}"
 BUILD="$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)"
 RID="osx-$ARCH"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/oddsnap-build.XXXXXX")"
@@ -52,6 +52,14 @@ echo "Building OddSnap $VERSION (build $BUILD) for $RID"
 APP="$WORK/OddSnap.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp -R "$WORK/publish/." "$APP/Contents/MacOS/"
+
+# The native helper (ScreenCaptureKit, Vision, Translation, recording) is Swift, built for the
+# same chip as the app. It needs the Xcode command line tools.
+SWIFT_ARCH="arm64"
+[[ "$ARCH" == "x64" ]] && SWIFT_ARCH="x86_64"
+echo "Building the native helper for $SWIFT_ARCH"
+xcrun swiftc -O -parse-as-library -swift-version 5 -target "$SWIFT_ARCH-apple-macos14.0" \
+    -o "$APP/Contents/MacOS/oddsnap-native" "$ROOT"/src/OddSnap.Mac/Native/*.swift
 sed -e "s/@VERSION@/$VERSION/" -e "s/@BUILD@/$BUILD/" "$PACKAGING/Info.plist" > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 
