@@ -33,6 +33,8 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate, @un
     private let stateLock = NSLock()
     private var captureStarted = false
     private var stopRequested = false
+    // Set while an early stop winds the capture down; the recorder's own complaints are then expected.
+    private var cancellingEarly = false
 
     init(options: Options, out: String) {
         self.options = options
@@ -108,6 +110,10 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate, @un
             }
             if stopEarly {
                 // Stopped before anything was recorded: end cleanly and leave no file behind.
+                stateLock.withLock {
+                    cancellingEarly = true
+                    stopping = true
+                }
                 try? await stream.stopCapture()
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 try? FileManager.default.removeItem(atPath: out)
@@ -139,14 +145,26 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate, @un
         }
     }
 
-    func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) { finish() }
+    private var isCancellingEarly: Bool { stateLock.withLock { cancellingEarly } }
+
+    func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
+        if !isCancellingEarly { finish() }
+    }
 
     func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: Error) {
+        // An early stop ends the recording before its first frame, which the recorder reports as
+        // a failure; that is the expected end of a cancel, not something to show.
+        if isCancellingEarly { return }
+        if stopping, let startedAt, Date().timeIntervalSince(startedAt) < 2 {
+            // Stop came just after the start, before a first frame: the same clean cancel.
+            try? FileManager.default.removeItem(atPath: out)
+            Output.cancelled("stopped before anything was recorded")
+        }
         Output.fail("Recording failed: \(error.localizedDescription)")
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        if !stopping { Output.fail("Recording stopped: \(error.localizedDescription)") }
+        if !stopping && !isCancellingEarly { Output.fail("Recording stopped: \(error.localizedDescription)") }
     }
 
     private func finish() {
