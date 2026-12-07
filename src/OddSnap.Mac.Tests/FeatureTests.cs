@@ -71,6 +71,17 @@ public sealed class NativeEngineTests
     }
 
     [Fact]
+    public void StickersTellNoSubjectApartFromFailures()
+    {
+        Assert.Equal(["subject", "--in", "/tmp/i.png", "--out", "/tmp/o.png", "--stroke"],
+            AppController.StickerArguments("/tmp/i.png", "/tmp/o.png", stroke: true, shadow: false, wholePicture: false));
+        Assert.Equal(["subject", "--in", "/tmp/i.png", "--out", "/tmp/o.png", "--shadow", "--whole"],
+            AppController.StickerArguments("/tmp/i.png", "/tmp/o.png", stroke: false, shadow: true, wholePicture: true));
+        Assert.True(AppController.IsNoSubject(NativeResult.Parse("""{"status":"error","error":"No subject","code":"no-subject"}""")!));
+        Assert.False(AppController.IsNoSubject(NativeResult.Parse("""{"status":"error","error":"Could not read /tmp/i.png."}""")!));
+    }
+
+    [Fact]
     public void ToolHelpersFormatResults()
     {
         Assert.Equal("120 × 45 px, 128 px long", AppController.RulerText(120, 45, 128.2));

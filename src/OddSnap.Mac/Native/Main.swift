@@ -102,8 +102,12 @@ enum Output {
         emit(["status": "cancelled", "reason": reason], code: 0)
     }
 
-    static func fail(_ message: String) -> Never {
-        emit(["status": "error", "error": message], code: 1)
+    /// `code` names an expected outcome the app words for itself (for example "no-subject"), so it
+    /// can tell "this picture has nothing to cut out" apart from a real failure.
+    static func fail(_ message: String, code: String? = nil) -> Never {
+        var fields: [String: Any] = ["status": "error", "error": message]
+        if let code { fields["code"] = code }
+        emit(fields, code: 1)
     }
 
     private static func emit(_ fields: [String: Any], code: Int32) -> Never {

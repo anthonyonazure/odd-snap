@@ -52,10 +52,18 @@ enum VisionCommands {
 
     /// Lifts the main subject out of an image onto a transparent background (a sticker), with an
     /// optional white outline (--stroke) and soft shadow (--shadow), as the Windows sticker does.
+    /// --whole skips the cut-out and makes a rounded sticker of the whole picture instead, for
+    /// pictures with no single subject (a landscape, a page of text).
     static func subject(_ options: Options) -> Never {
         let input = options.required("in")
         let out = options.required("out")
         guard let image = loadImage(input) else { Output.fail("Could not read \(input).") }
+        if options.flag("whole") {
+            var sticker = rounded(CIImage(cgImage: image))
+            if options.flag("stroke") { sticker = addStroke(sticker) }
+            if options.flag("shadow") { sticker = addShadow(sticker) }
+            finish(sticker, out: out, options: options, whole: true)
+        }
         do {
             // A selection often catches a strip of window edge, which can stop Vision finding a
             // subject; if the whole picture yields nothing, try again with the edges trimmed.
@@ -72,21 +80,39 @@ enum VisionCommands {
                 }
             }
             guard let (result, handler) = found else {
-                Output.fail("No subject was found in the picture. Select one clear object, such as a person, a pet or a product.")
+                Output.fail("No subject was found in the picture. Select one clear object, such as a person, a pet or a product.", code: "no-subject")
             }
             let buffer = try result.generateMaskedImage(ofInstances: result.allInstances, from: handler, croppedToInstancesExtent: true)
             var sticker = CIImage(cvPixelBuffer: buffer)
             if options.flag("stroke") { sticker = addStroke(sticker) }
             if options.flag("shadow") { sticker = addShadow(sticker) }
-            let context = CIContext()
-            guard let cg = context.createCGImage(sticker, from: sticker.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) else {
-                Output.fail("Could not draw the sticker.")
-            }
-            guard writePNG(cg, to: out, scale: options.double("scale") ?? 1) else { Output.fail("Could not write \(out).") }
-            Output.success(["path": out, "width": cg.width, "height": cg.height])
+            finish(sticker, out: out, options: options, whole: false)
         } catch {
             Output.fail("Sticker cut-out failed: \(error.localizedDescription)")
         }
+    }
+
+    private static func finish(_ sticker: CIImage, out: String, options: Options, whole: Bool) -> Never {
+        let context = CIContext()
+        guard let cg = context.createCGImage(sticker, from: sticker.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) else {
+            Output.fail("Could not draw the sticker.")
+        }
+        guard writePNG(cg, to: out, scale: options.double("scale") ?? 1) else { Output.fail("Could not write \(out).") }
+        Output.success(["path": out, "width": cg.width, "height": cg.height, "whole": whole])
+    }
+
+    /// The whole picture with rounded corners, so the outline and shadow follow a card shape.
+    private static func rounded(_ image: CIImage) -> CIImage {
+        let extent = image.extent
+        let radius = max(8, min(extent.width, extent.height) / 14)
+        let mask = CIFilter.roundedRectangleGenerator()
+        mask.extent = extent
+        mask.radius = Float(radius)
+        mask.color = .white
+        guard let shape = mask.outputImage else { return image }
+        return image.applyingFilter("CIBlendWithAlphaMask", parameters: [
+            kCIInputBackgroundImageKey: CIImage.empty(), kCIInputMaskImageKey: shape])
+            .cropped(to: extent)
     }
 
     private static func addStroke(_ image: CIImage) -> CIImage {

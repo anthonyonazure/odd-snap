@@ -205,25 +205,64 @@ internal sealed partial class AppController
             await MakeStickerAsync(image, deleteSource: true);
         });
 
-    /// <summary>Cuts the subject out on the Mac and keeps it with the history's stickers.</summary>
-    public async Task MakeStickerAsync(string imagePath, bool deleteSource = false)
+    /// <summary>
+    /// Cuts the subject out on the Mac and keeps it with the history's stickers. When Apple's
+    /// cut-out finds no subject (a landscape, a page of text), it says so plainly and offers a
+    /// sticker of the whole picture instead.
+    /// </summary>
+    public async Task MakeStickerAsync(string imagePath, bool deleteSource = false, bool wholePicture = false)
     {
         Directory.CreateDirectory(_paths.StickerDirectory);
         var output = Path.Combine(_paths.StickerDirectory, $"sticker_{DateTime.Now:yyyyMMdd_HHmmss_fff}.png");
-        var args = new List<string> { "subject", "--in", imagePath, "--out", output };
-        if (_settings.StickerAddStroke) args.Add("--stroke");
-        if (_settings.StickerAddShadow) args.Add("--shadow");
+        var args = StickerArguments(imagePath, output, _settings.StickerAddStroke, _settings.StickerAddShadow, wholePicture);
+        MacLog.Info("sticker", $"Making a {(wholePicture ? "whole-picture" : "cut-out")} sticker from {Path.GetFileName(imagePath)}.");
         var result = await _native.RunAsync(args);
-        if (deleteSource)
-            TryDelete(imagePath);
         if (!result.Ok)
         {
+            if (IsNoSubject(result))
+            {
+                MacLog.Warn("sticker", "No subject found; offered a whole-picture sticker.");
+                // A selection's temporary picture is kept until the person chooses.
+                var chosen = false;
+                NoticeWindow.Show(L.T("No clear subject found"),
+                    L.T("Stickers cut out one main object, such as a person, a pet or a product. Landscapes, pages of text and busy scenes usually don't have one. Select closer around the object, or make a sticker of the whole picture."),
+                    L.T("Sticker of Whole Picture"),
+                    () =>
+                    {
+                        chosen = true;
+                        _ = MakeStickerAsync(imagePath, deleteSource, wholePicture: true);
+                    },
+                    closed: () =>
+                    {
+                        if (deleteSource && !chosen)
+                            TryDelete(imagePath);
+                    });
+                return;
+            }
+
+            if (deleteSource)
+                TryDelete(imagePath);
+            MacLog.Warn("sticker", $"Sticker failed: {result.Error}");
             NoticeWindow.Show(L.T("Sticker failed"), result.Error);
             return;
         }
 
+        if (deleteSource)
+            TryDelete(imagePath);
+        MacLog.Info("sticker", $"Made a {result.Number("width")}x{result.Number("height")} sticker.");
         ShowProcessedImage(output, copy: true);
     }
+
+    internal static List<string> StickerArguments(string input, string output, bool stroke, bool shadow, bool wholePicture)
+    {
+        var args = new List<string> { "subject", "--in", input, "--out", output };
+        if (stroke) args.Add("--stroke");
+        if (shadow) args.Add("--shadow");
+        if (wholePicture) args.Add("--whole");
+        return args;
+    }
+
+    internal static bool IsNoSubject(NativeResult result) => result.String("code") == "no-subject";
 
     public Task UpscaleFromSelectionAsync() =>
         RunExclusiveAsync("upscale", waitForKeys: true, delaySeconds: 0, async () =>

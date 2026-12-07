@@ -7,10 +7,10 @@ using OddSnap.Mac.Platform;
 
 namespace OddSnap.Mac.UI;
 
-/// <summary>A short message with one OK button, for errors the person needs to see.</summary>
+/// <summary>A short message the person needs to see: OK, and optionally one other way forward.</summary>
 internal sealed class NoticeWindow : Window
 {
-    private NoticeWindow(string title, string message)
+    private NoticeWindow(string title, string message, string? actionLabel, Action? action, Action? closed)
     {
         Title = "OddSnap";
         Width = 380;
@@ -18,19 +18,24 @@ internal sealed class NoticeWindow : Window
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = Ui.AppIcon();
-        var ok = Ui.Button("OK", Close, primary: true);
-        ok.HorizontalAlignment = HorizontalAlignment.Right;
+        var buttons = actionLabel is not null && action is not null
+            ? Ui.Row(Ui.Button("OK", Close), Ui.Button(actionLabel, () => { action(); Close(); }, primary: true))
+            : Ui.Row(Ui.Button("OK", Close, primary: true));
+        buttons.HorizontalAlignment = HorizontalAlignment.Right;
         Content = new StackPanel
         {
             Margin = new Thickness(20),
             Spacing = 10,
-            Children = { Ui.Title(title), Ui.Text(message), ok },
+            Children = { Ui.Title(title), Ui.Text(message), buttons },
         };
+        if (closed is not null)
+            Closed += (_, _) => closed();
     }
 
-    public static void Show(string title, string message)
+    /// <param name="closed">Runs when the window closes, after <paramref name="action"/> if that was chosen.</param>
+    public static void Show(string title, string message, string? actionLabel = null, Action? action = null, Action? closed = null)
     {
-        var window = new NoticeWindow(title, message);
+        var window = new NoticeWindow(title, message, actionLabel, action, closed);
         MacShell.ActivateApp();
         window.Show();
         window.Activate();
