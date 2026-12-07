@@ -7,10 +7,14 @@ software under GPL-3.0-or-later.
 
 ## What it does
 
-- **Menu bar icon** with Area capture, Capture Window, Fullscreen capture, Scroll capture, Record,
-  a Tools submenu (OCR, Scan QR or barcode, Color picker, Ruler, Sticker, Upscale), a Capture
-  delay submenu (off, 3, 5 or 10 seconds), History, Settings, Check for updates and About. There
-  is no Dock icon.
+- **Menu bar icon** in one of three styles, chosen in Settings, General, Menu style, and switched at
+  once: **Panel** (the default: a rounded panel with big buttons for Area, Window, Full Screen,
+  Scrolling, Record and the capture delay, with the tools below), **Menu** (the standard menu with
+  symbols, Capture and Tools sections, and shortcuts on the right) or **Icon bar** (a slim row of
+  icons, with each one's name shown under the pointer). All three offer the same things: every
+  capture and tool, the capture delay (off, 3, 5 or 10 seconds), History, the captures folder,
+  Settings, Check for updates, About and Quit. The capture card follows the same style. There is
+  no Dock icon.
 - **OddSnap's own overlay**: the screen freezes, then you drag an area or press Space and click a
   window. A dragged area captures when you let go of the mouse, at once or after a short pause
   that moving the mouse or pressing a key cancels (Settings, Capture). Esc cancels.
@@ -97,7 +101,12 @@ OddSnap.app/Contents/MacOS/OddSnap --settings | --history | --about
 OddSnap.app/Contents/MacOS/OddSnap --edit picture.png | --card picture.png
 OddSnap.app/Contents/MacOS/OddSnap --tool ocr|scan|picker|ruler|sticker|upscale|scroll|record [--script rect:x,y,w,h]
 OddSnap.app/Contents/MacOS/OddSnap --self-test keychain|probe
+OddSnap.app/Contents/MacOS/OddSnap --menu                     # open the menu bar look
+OddSnap.app/Contents/MacOS/OddSnap --card picture.png --more  # the card, with its More menu open
 ```
+
+OddSnap leaves its own windows out of its captures. To photograph them (its menus and cards),
+start it with `open --env ODDSNAP_CAPTURE_SELF=1 OddSnap.app` and they are included.
 
 Logs are in `~/Library/Logs/OddSnap`, settings in `~/Library/Application Support/OddSnap`.
 
@@ -105,7 +114,9 @@ Logs are in `~/Library/Logs/OddSnap`, settings in `~/Library/Application Support
 
 - `Native/` is a small Swift helper (built into `Contents/MacOS/oddsnap-native`) for the parts that
   need Apple frameworks: ScreenCaptureKit capture and the overlay, Vision, Translation, video and
-  scrolling. OddSnap starts it for one job at a time and reads one JSON answer.
+  scrolling. OddSnap starts it for one job at a time and reads one JSON answer. One copy runs for as
+  long as OddSnap does and owns the menu bar icon (`menubar`): OddSnap sends it the state as a JSON
+  line and it sends each choice back. If it cannot run, OddSnap shows a plain menu instead.
 - `Capture/` runs captures through an `ICaptureEngine` (the helper, or macOS's `screencapture` as
   a fallback), then the capture pipeline.
 - `Platform/` holds the small macOS bridges, each made through the system frameworks

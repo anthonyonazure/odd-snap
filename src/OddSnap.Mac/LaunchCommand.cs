@@ -13,7 +13,8 @@ public enum LaunchAction
     About,
     Quit,
     Tool,
-    CheckUpdates
+    CheckUpdates,
+    OpenMenu
 }
 
 /// <summary>
@@ -30,6 +31,9 @@ public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind 
 
     /// <summary>The tool for --tool: ocr, scan, picker, ruler, sticker, upscale, scroll or record.</summary>
     public string? ToolName { get; init; }
+
+    /// <summary>With --card, also open the card's More menu (for checks and pictures).</summary>
+    public bool OpenMore { get; init; }
 
     public static LaunchCommand Parse(IReadOnlyList<string> args)
     {
@@ -70,7 +74,9 @@ public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind 
                 case "--edit" when Next() is { Length: > 0 } file:
                     return new LaunchCommand(LaunchAction.Edit, Path: file);
                 case "--card" when Next() is { Length: > 0 } file:
-                    return new LaunchCommand(LaunchAction.Card, Path: file);
+                    return new LaunchCommand(LaunchAction.Card, Path: file) { OpenMore = args.Any(a => a.Equals("--more", StringComparison.OrdinalIgnoreCase)) };
+                case "--menu":
+                    return new LaunchCommand(LaunchAction.OpenMenu);
                 case "--tool" when Next() is { Length: > 0 } tool:
                     return new LaunchCommand(LaunchAction.Tool) { ToolName = tool.ToLowerInvariant() };
                 case "--check-updates":

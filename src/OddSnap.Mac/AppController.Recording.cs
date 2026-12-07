@@ -177,6 +177,7 @@ internal sealed partial class AppController
 
     private void UpdateRecordMenu()
     {
+        SendMenuState();
         if (_recordMenuItem is not null)
             _recordMenuItem.Header = _recording is null ? L.T("Record") : L.T("Stop recording");
     }

@@ -46,6 +46,10 @@ struct OddSnapNative {
             GifCommand.run(options)
         case "scroll-capture":
             ScrollCommand.run(options)
+        case "menubar":
+            MenuBarCommand.run(options)
+        case "symbols":
+            SymbolsCommand.run(options)
         case "version":
             Output.success(["version": "1"])
         default:

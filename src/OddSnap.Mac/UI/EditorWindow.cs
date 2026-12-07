@@ -65,7 +65,7 @@ internal sealed class EditorWindow : Window
         foreach (var (name, color) in Palette)
             colors.Children.Add(Swatch(name, color));
 
-        var widths = new ComboBox
+        var widths = new MacComboBox
         {
             ItemsSource = new[] { "Thin", "Medium", "Thick" },
             SelectedIndex = 1,

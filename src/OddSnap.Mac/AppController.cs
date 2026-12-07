@@ -95,7 +95,8 @@ internal sealed partial class AppController : IDisposable
         }
 
         RegisterHotkeys();
-        CreateTrayIcon();
+        StartMenuBar();
+        _ = PrepareSymbolsAsync();
 
         try
         {
@@ -139,6 +140,11 @@ internal sealed partial class AppController : IDisposable
                 break;
             case LaunchAction.Card when command.Path is not null:
                 ShowCardForFile(command.Path);
+                if (command.OpenMore)
+                    _card?.OpenMore();
+                break;
+            case LaunchAction.OpenMenu:
+                OpenMenuBar();
                 break;
             case LaunchAction.Quit:
                 Quit();
@@ -320,6 +326,7 @@ internal sealed partial class AppController : IDisposable
                 return;
 
             _card?.Close();
+            CloseMenuBarPanel();
             var delay = delaySeconds ?? _settings.CaptureDelaySeconds;
             if (delay > 0)
             {
@@ -587,6 +594,7 @@ internal sealed partial class AppController : IDisposable
     /// </summary>
     private void RefreshTrayMenu()
     {
+        SendMenuState();
         foreach (var action in HotkeyCatalog.All)
         {
             if (_captureMenuItems.TryGetValue(action.Id, out var item))
@@ -689,6 +697,7 @@ internal sealed partial class AppController : IDisposable
 
     public void Quit()
     {
+        _quitting = true;
         // Update folders stay: an update being installed is copied out of one after this quits.
         Cache.Sweep(includeUpdates: false);
         _desktop.Shutdown();

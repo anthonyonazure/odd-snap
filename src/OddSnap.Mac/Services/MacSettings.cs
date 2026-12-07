@@ -20,6 +20,17 @@ public enum MacImageFormat
     Jpeg
 }
 
+/// <summary>
+/// How the menu bar icon opens, and the matching capture card: a rounded panel with big buttons
+/// (the default), the standard menu, or a compact bar of icons.
+/// </summary>
+public enum MacMenuStyle
+{
+    Panel,
+    Menu,
+    IconBar
+}
+
 /// <summary>Recording formats the Mac can write with its own encoders (WebM and MKV need ffmpeg, which the Mac app does not bundle).</summary>
 public enum MacRecordingFormat
 {
@@ -73,6 +84,8 @@ internal sealed class MacSettings
 
     // Screen recording.
     public MacRecordingFormat RecordingFormat { get; set; } = MacRecordingFormat.MP4;
+
+    public MacMenuStyle MenuStyle { get; set; } = MacMenuStyle.Panel;
     public int RecordingFps { get; set; } = 30;
     public bool RecordDesktopAudio { get; set; }
     public bool RecordMicrophone { get; set; }
@@ -135,6 +148,8 @@ internal sealed class MacSettings
         UpscaleFactor = UpscaleFactor >= 4 ? 4 : 2;
         if (!Enum.IsDefined(RecordingFormat))
             RecordingFormat = MacRecordingFormat.MP4;
+        if (!Enum.IsDefined(MenuStyle))
+            MenuStyle = MacMenuStyle.Panel;
         RecordingFps = Math.Clamp(RecordingFps, 5, 60);
         GifFps = Math.Clamp(GifFps, 1, 30);
         GifMaxWidth = Math.Clamp(GifMaxWidth, 240, 3840);

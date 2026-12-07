@@ -24,7 +24,10 @@ enum SCK {
     }
 
     /// OddSnap's own processes (this helper and the app that started it), left out of every capture.
+    /// For pictures of OddSnap itself (its menus and cards), start OddSnap with
+    /// ODDSNAP_CAPTURE_SELF=1 in its environment and they are included.
     static func ownApps(_ content: SCShareableContent) -> [SCRunningApplication] {
+        if ProcessInfo.processInfo.environment["ODDSNAP_CAPTURE_SELF"] == "1" { return [] }
         let ownBundle = Bundle.main.bundleIdentifier
         let pids: Set<pid_t> = [getpid(), getppid()]
         return content.applications.filter { app in

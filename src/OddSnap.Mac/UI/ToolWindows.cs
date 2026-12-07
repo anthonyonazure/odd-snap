@@ -128,7 +128,7 @@ internal sealed class OcrResultWindow : Window
 
         var box = new TextBox { Text = text, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
         var status = Ui.Caption(controller.Settings.CopyRecognizedText ? L.T("Copied to clipboard") : "");
-        var target = new ComboBox
+        var target = new MacComboBox
         {
             ItemsSource = TargetLanguages.Select(L.NativeName).ToList(),
             SelectedIndex = Math.Max(0, Array.IndexOf(TargetLanguages, controller.Settings.TranslateTo.Split('-')[0])),

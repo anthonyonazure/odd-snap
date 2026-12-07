@@ -41,6 +41,10 @@ internal sealed class SettingsWindow : Window
         // General
         panel.Children.Add(Ui.Section(L.T("General")));
         panel.Children.Add(LanguageChoice());
+        panel.Children.Add(Choice(L.T("Menu style"),
+            "How the menu bar icon opens: a panel with big buttons, the standard menu, or a compact bar of icons. The capture card after each capture follows the same style.",
+            [(MacMenuStyle.Panel, L.T("Panel")), (MacMenuStyle.Menu, L.T("Menu")), (MacMenuStyle.IconBar, L.T("Icon bar"))],
+            _draft.MenuStyle, v => Change(s => s.MenuStyle = v)));
         panel.Children.Add(OpenAtLoginToggle());
         panel.Children.Add(Toggle(L.T("Automatically check for updates"), "Once a day, from the Mac releases in anthonyonazure/odd-snap.", _draft.AutoCheckForUpdates, v => Change(s => s.AutoCheckForUpdates = v)));
         panel.Children.Add(Ui.Button(L.T("Check now"), () => _ = controller.CheckForUpdatesAsync(userAsked: true)));
@@ -192,7 +196,7 @@ internal sealed class SettingsWindow : Window
             .ToList();
         if (options.Count == 0)
             options = [new("png", "PNG"), new("jpeg", "JPEG")];
-        var combo = new ComboBox
+        var combo = new MacComboBox
         {
             ItemsSource = options.Select(o => o.Label).ToList(),
             SelectedIndex = Math.Max(0, options.FindIndex(o => o.Value == (_draft.CaptureImageFormat == MacImageFormat.Jpeg ? "jpeg" : "png"))),
@@ -241,7 +245,7 @@ internal sealed class SettingsWindow : Window
     private Control DelayChoice()
     {
         var choices = MacSettings.DelayChoices;
-        var combo = new ComboBox
+        var combo = new MacComboBox
         {
             ItemsSource = choices.Select(c => c == 0 ? "No delay" : $"{c} seconds").ToList(),
             SelectedIndex = Math.Max(0, choices.ToList().IndexOf(_draft.CaptureDelaySeconds)),
@@ -267,7 +271,7 @@ internal sealed class SettingsWindow : Window
             (AfterCaptureAction.PreviewAndCopy, "Copy to the clipboard and show the capture card"),
             (AfterCaptureAction.PreviewOnly, "Show the capture card only"),
         };
-        var combo = new ComboBox
+        var combo = new MacComboBox
         {
             ItemsSource = labels.Select(l => l.Item2).ToList(),
             SelectedIndex = Array.FindIndex(labels, l => l.Item1 == _draft.AfterCapture),
@@ -288,7 +292,7 @@ internal sealed class SettingsWindow : Window
     {
         var definition = Definition("upload_destination");
         var destinations = UploadFields.Destinations;
-        var combo = new ComboBox
+        var combo = new MacComboBox
         {
             ItemsSource = destinations.Select(UploadFields.Label).ToList(),
             SelectedIndex = Math.Max(0, destinations.ToList().IndexOf(_draft.ImageUploadDestination)),
@@ -430,7 +434,7 @@ internal sealed class SettingsWindow : Window
 
     private Control Choice<T>(string label, string? caption, IReadOnlyList<(T Value, string Label)> items, T current, Action<T> onChange)
     {
-        var combo = new ComboBox
+        var combo = new MacComboBox
         {
             ItemsSource = items.Select(i => i.Label).ToList(),
             SelectedIndex = Math.Max(0, items.ToList().FindIndex(i => EqualityComparer<T>.Default.Equals(i.Value, current))),

@@ -73,6 +73,9 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/OddSnap.icns"
 
+# The menu bar glyph, for the native helper that draws the menu bar icon.
+cp "$ROOT/src/OddSnap.Mac/Assets/menubar-template.png" "$APP/Contents/Resources/menubar-template.png"
+
 # Licence travels with the app.
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
 
