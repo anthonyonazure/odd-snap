@@ -509,7 +509,7 @@ internal sealed class AppController : IDisposable
         return menu;
     }
 
-    /// <summary>A Delay submenu like Snapcraft's: the chosen wait applies to every capture until changed.</summary>
+    /// <summary>A Delay submenu: the chosen wait applies to every capture until changed.</summary>
     private NativeMenuItem DelayMenu()
     {
         var submenu = new NativeMenu();

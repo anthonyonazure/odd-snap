@@ -18,8 +18,8 @@ internal interface IScreenRecordingPermission
 }
 
 /// <summary>
-/// Checks the Screen Recording grant on first use of a capture, never at launch, the same way
-/// Snapcraft does: a silent preflight, then the system prompt when it is missing.
+/// Checks the Screen Recording grant on first use of a capture, never at launch: a silent
+/// preflight, then the system prompt when it is missing.
 /// </summary>
 internal sealed partial class ScreenRecordingPermission : IScreenRecordingPermission
 {

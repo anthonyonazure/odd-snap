@@ -39,10 +39,11 @@ public sealed class HotkeyTests
     }
 
     [Fact]
-    public void Defaults_StayClearOfTheMacAndSnapcraft()
+    public void Defaults_StayClearOfTheMacAndOtherScreenshotTools()
     {
-        // Snapcraft's defaults (Control Shift 1 to 4) and its capture menu (Control Command S).
-        var snapcraft = new[]
+        // Shortcuts another screenshot tool on the same Mac may hold: Control Shift 1 to 4 and
+        // Control Command S.
+        var taken = new[]
         {
             new HotkeyCombo(0x12, ControlShift),
             new HotkeyCombo(0x13, ControlShift),
@@ -57,7 +58,7 @@ public sealed class HotkeyTests
         {
             Assert.False(combo.IsSystemScreenshot);
             Assert.True(combo.HasRequiredModifier);
-            Assert.DoesNotContain(combo, snapcraft);
+            Assert.DoesNotContain(combo, taken);
         }
     }
 

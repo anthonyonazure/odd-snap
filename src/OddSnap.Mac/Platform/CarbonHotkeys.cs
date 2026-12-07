@@ -18,8 +18,8 @@ internal interface IGlobalHotkeys : IDisposable
 }
 
 /// <summary>
-/// System-wide shortcuts through Carbon's RegisterEventHotKey, the same mechanism the
-/// KeyboardShortcuts library behind Snapcraft uses. It needs no Accessibility grant and does not
+/// System-wide shortcuts through Carbon's RegisterEventHotKey, the mechanism the widely used
+/// KeyboardShortcuts library relies on. It needs no Accessibility grant and does not
 /// watch other keys. Must be created and called on the main thread.
 /// </summary>
 internal sealed unsafe partial class CarbonHotkeys : IGlobalHotkeys

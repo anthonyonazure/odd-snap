@@ -11,8 +11,8 @@ public static class HotkeyCatalog
 {
     // Defaults use Control Option plus the digit macOS uses for the same capture with Command
     // Shift, so they are easy to remember. They stay clear of the Mac's own screenshot keys
-    // (Command Shift 3, 4, 5), of Snapcraft's Control Shift 1 to 4 and Control Command S, and
-    // they all hold Control so they never swallow a typed character.
+    // (Command Shift 3, 4, 5) and of Control Shift 1 to 4 and Control Command S, which other
+    // screenshot tools use, and they all hold Control so they never swallow a typed character.
     public static readonly HotkeyAction CaptureArea = new(
         "capture-area", "Capture Area", new HotkeyCombo(MacKeyCodes.Digit4, HotkeyModifiers.Control | HotkeyModifiers.Option));
 

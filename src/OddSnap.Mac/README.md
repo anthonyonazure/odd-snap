@@ -19,8 +19,8 @@ software under GPL-3.0-or-later.
   | Capture Full Screen | Control Option 3 |
 
   They mirror the Mac's own Command Shift 3, 4 and 5, which OddSnap leaves alone. They also
-  avoid Snapcraft's shortcuts (Control Shift 1 to 4, Control Command S), so both apps can be
-  installed side by side. Every shortcut must include Control or Command, so it can never
+  stay clear of Control Shift 1 to 4 and Control Command S, which other screenshot tools on the
+  same Mac may already use. Every shortcut must include Control or Command, so it can never
   swallow a typed character.
 - **After each capture**: the image is saved (by default to `~/Pictures/OddSnap`, in monthly
   folders, named by the same template as on Windows), recorded in history, copied to the
