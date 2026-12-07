@@ -1,0 +1,51 @@
+name: Release (macOS)
+
+# Publishes OddSnap for Mac to a GitHub release in this repository. It runs only for tags that
+# start with "mac-v" (for example mac-v0.9.2), so it never starts the Windows release workflow,
+# whose tags start with "v". The Mac app's updater looks for exactly these releases.
+on:
+  push:
+    tags:
+      - 'mac-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    name: Build and publish the Mac release
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Read the version from the tag
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#mac-v}" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        run: dotnet test src/OddSnap.Mac.Tests/OddSnap.Mac.Tests.csproj -c Release
+
+      - name: Package OddSnap.app
+        env:
+          ODDSNAP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          scripts/mac/build-app.sh --arch arm64 --zip
+          scripts/mac/build-app.sh --arch x64 --zip
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" artifacts/mac/OddSnap-*-macos-*.zip \
+            --title "OddSnap for Mac $VERSION" \
+            --notes "OddSnap for Mac $VERSION. Download the arm64 zip for Apple silicon or the x64 zip for Intel Macs. These builds are signed ad hoc: the first time, open them from System Settings, Privacy & Security, Open Anyway."

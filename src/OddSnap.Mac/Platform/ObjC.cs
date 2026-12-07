@@ -38,6 +38,10 @@ internal static partial class ObjC
 
     [LibraryImport(LibObjC, EntryPoint = "objc_msgSend")]
     [return: MarshalAs(UnmanagedType.U1)]
+    public static partial bool SendBool1(IntPtr receiver, IntPtr selector, IntPtr arg1);
+
+    [LibraryImport(LibObjC, EntryPoint = "objc_msgSend")]
+    [return: MarshalAs(UnmanagedType.U1)]
     public static partial bool SendBool3(IntPtr receiver, IntPtr selector, IntPtr arg1, IntPtr arg2, IntPtr arg3);
 
     [LibraryImport(LibObjC, EntryPoint = "objc_msgSend")]

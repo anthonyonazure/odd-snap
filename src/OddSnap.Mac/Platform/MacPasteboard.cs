@@ -7,6 +7,8 @@ internal interface IClipboardWriter
 {
     bool WritePng(byte[] png);
     bool WriteText(string text);
+
+    bool WriteFileUrl(string path) => false;
 }
 
 /// <summary>
@@ -43,6 +45,21 @@ internal sealed class MacPasteboard : IClipboardWriter
             {
                 handle.Free();
             }
+        });
+        return ok;
+    }
+
+    /// <summary>Puts a file itself on the clipboard (as Finder's Copy does), for recordings.</summary>
+    public bool WriteFileUrl(string path)
+    {
+        var ok = false;
+        ObjC.WithAutoreleasePool(() =>
+        {
+            var url = ObjC.Send(ObjC.Class("NSURL"), ObjC.Sel("fileURLWithPath:"), ObjC.NSString(path));
+            var array = ObjC.Send(ObjC.Class("NSArray"), ObjC.Sel("arrayWithObject:"), url);
+            var pasteboard = ObjC.Send(ObjC.Class("NSPasteboard"), ObjC.Sel("generalPasteboard"));
+            ObjC.Send(pasteboard, ObjC.Sel("clearContents"));
+            ok = ObjC.SendBool1(pasteboard, ObjC.Sel("writeObjects:"), array);
         });
         return ok;
     }
