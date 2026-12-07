@@ -185,17 +185,25 @@ internal sealed class MacHistory
         Changed?.Invoke();
     }
 
-    /// <summary>Removes the entry and, when <paramref name="deleteFile"/> is set, moves its file to the Trash.</summary>
-    public void Remove(HistoryEntry entry, bool deleteFile)
+    /// <summary>
+    /// Removes the entry and, when <paramref name="deleteFile"/> is set, moves its file to the Trash.
+    /// If the file can't be moved, the entry stays, so history never loses track of a file that is
+    /// still on disk; returns false then.
+    /// </summary>
+    public bool Remove(HistoryEntry entry, bool deleteFile, Func<string, bool>? moveToTrash = null)
     {
+        if (deleteFile && File.Exists(entry.FilePath) && !(moveToTrash ?? Platform.MacShell.MoveToTrash)(entry.FilePath))
+        {
+            MacLog.Warn("history", "Could not move a capture to the Trash; kept it in history.");
+            return false;
+        }
+
         lock (_gate)
             _entries.RemoveAll(e => string.Equals(e.FilePath, entry.FilePath, StringComparison.Ordinal));
 
-        if (deleteFile && File.Exists(entry.FilePath) && !Platform.MacShell.MoveToTrash(entry.FilePath))
-            MacLog.Warn("history", "Could not move a capture to the Trash.");
-
         Flush([], [entry.FilePath]);
         Changed?.Invoke();
+        return true;
     }
 
     private void Flush(IReadOnlyList<HistoryEntry> upserts, IReadOnlyCollection<string> deletes)

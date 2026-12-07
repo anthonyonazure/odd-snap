@@ -73,7 +73,7 @@ internal sealed class HistoryWindow : Window
             _copyLink,
             Ui.Button("Edit", () => WithSelected(e => _controller.OpenFileInEditor(e.FilePath))),
             Ui.Button("Show in Finder", () => WithSelected(e => MacShell.RevealInFinder(e.FilePath))),
-            Ui.Button("Move to Trash", () => WithSelected(e => _controller.History.Remove(e, deleteFile: true))));
+            Ui.Button("Move to Trash", () => WithSelected(MoveToTrash)));
 
         var openFolder = Ui.Button("Open Folder", _controller.OpenCapturesFolder);
         var top = new DockPanel { Margin = new Thickness(12, 10), LastChildFill = false };
@@ -96,7 +96,7 @@ internal sealed class HistoryWindow : Window
         _list.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Back && e.KeyModifiers.HasFlag(KeyModifiers.Meta))
-                WithSelected(entry => _controller.History.Remove(entry, deleteFile: true));
+                WithSelected(MoveToTrash);
             else if (e.Key == Key.C && e.KeyModifiers.HasFlag(KeyModifiers.Meta))
                 WithSelected(CopyEntry);
         };
@@ -159,6 +159,12 @@ internal sealed class HistoryWindow : Window
     {
         _selectionActions.IsEnabled = _list.SelectedItem is HistoryItem;
         _copyLink.IsVisible = _list.SelectedItem is HistoryItem { Entry.UploadUrl: { Length: > 0 } };
+    }
+
+    private void MoveToTrash(HistoryEntry entry)
+    {
+        if (!_controller.History.Remove(entry, deleteFile: true))
+            NoticeWindow.Show("Couldn't move to the Trash", $"macOS wouldn't move {Path.GetFileName(entry.FilePath)} to the Trash, so it is still on disk and still in history.");
     }
 
     private void WithSelected(Action<HistoryEntry> action)

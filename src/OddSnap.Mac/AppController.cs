@@ -35,6 +35,7 @@ internal sealed partial class AppController : IDisposable
     private MacSettings _settings;
     private IGlobalHotkeys? _hotkeys;
     private TrayIcon? _tray;
+    private string _lastSecretFailures = "";
     private readonly Dictionary<string, NativeMenuItem> _captureMenuItems = [];
     private readonly Dictionary<int, NativeMenuItem> _delayMenuItems = [];
     private NativeMenuItem? _recordMenuItem;
@@ -149,7 +150,16 @@ internal sealed partial class AppController : IDisposable
         _settings = updated;
         try
         {
-            _store.Save(_settings);
+            var failed = _store.Save(_settings);
+            var summary = string.Join(", ", failed);
+            if (failed.Count > 0 && summary != _lastSecretFailures)
+            {
+                MacLog.Warn("settings", $"The Keychain refused {summary}.");
+                NoticeWindow.Show(L.T("Couldn't save to the Keychain"),
+                    $"macOS refused to update {summary} in the Keychain. The change isn't saved: next time OddSnap opens it will use what the Keychain holds. Try again, or check Keychain Access.");
+            }
+
+            _lastSecretFailures = summary;
         }
         catch (Exception ex)
         {

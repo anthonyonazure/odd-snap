@@ -93,13 +93,27 @@ internal sealed class CapturePipeline
         if (!ImageFiles.TryReadPngSize(editedPng, out var width, out var height))
             throw new InvalidDataException("The edited image is not a readable PNG.");
 
-        var format = Path.GetExtension(original.FilePath).Equals(".jpg", StringComparison.OrdinalIgnoreCase)
-            ? MacImageFormat.Jpeg
-            : MacImageFormat.Png;
-        ImageFiles.Write(editedPng, original.FilePath, format, settings.JpegQuality);
-        _history?.Update(original.FilePath, width, height);
+        var (target, format) = EditedTarget(original.FilePath);
+        ImageFiles.Write(editedPng, target, format, settings.JpegQuality);
+        if (target == original.FilePath)
+            _history?.Update(original.FilePath, width, height);
         var copied = copy && _clipboard.WritePng(editedPng);
-        return original with { Png = editedPng, Width = width, Height = height, Copied = copied || original.Copied };
+        return original with { FilePath = target, Png = editedPng, Width = width, Height = height, Copied = copied || original.Copied };
+    }
+
+    /// <summary>
+    /// Where an edit is written: over a PNG or JPEG in its own format, or, for any other format
+    /// (HEIC, TIFF, GIF and so on), to a new PNG beside the original, which is left untouched.
+    /// </summary>
+    internal static (string Path, MacImageFormat Format) EditedTarget(string original)
+    {
+        var extension = Path.GetExtension(original).ToLowerInvariant();
+        return extension switch
+        {
+            ".png" => (original, MacImageFormat.Png),
+            ".jpg" or ".jpeg" => (original, MacImageFormat.Jpeg),
+            _ => (CaptureSavePath.GetAvailablePath(Path.ChangeExtension(original, ".png")), MacImageFormat.Png),
+        };
     }
 
     /// <summary>Colons show as slashes in Finder, so they become dashes in file names.</summary>

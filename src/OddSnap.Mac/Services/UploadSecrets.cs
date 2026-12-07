@@ -33,6 +33,8 @@ internal static class UploadSecrets
         new(nameof(UploadSettings.S3AccessKey), s => s.S3AccessKey, (s, v) => s.S3AccessKey = v),
         new(nameof(UploadSettings.S3SecretKey), s => s.S3SecretKey, (s, v) => s.S3SecretKey = v),
         new(nameof(UploadSettings.CustomHeaders), s => s.CustomHeaders, (s, v) => s.CustomHeaders = v),
+        // A custom endpoint's address often carries its token (a webhook URL), so it is a secret too.
+        new(nameof(UploadSettings.CustomUploadUrl), s => s.CustomUploadUrl, (s, v) => s.CustomUploadUrl = v),
     ];
 
     public static bool IsSecret(string propertyName) => Fields.Any(f => f.Name == propertyName);

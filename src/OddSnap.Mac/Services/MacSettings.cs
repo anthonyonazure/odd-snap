@@ -171,6 +171,9 @@ internal sealed class MacSettingsStore
     private readonly ISecretStore _secrets;
     private readonly Dictionary<string, string> _savedSecrets = [];
 
+    // Secrets found in the settings file that the Keychain does not hold yet.
+    private readonly Dictionary<string, string> _fileSecrets = [];
+
     public MacSettingsStore(MacPaths paths, ISecretStore secrets)
     {
         _paths = paths;
@@ -196,30 +199,52 @@ internal sealed class MacSettingsStore
         settings.Normalize(_paths);
         var migrated = LoadSecrets(settings.ImageUploadSettings);
         if (migrated)
-            Save(settings);
+        {
+            var failed = Save(settings);
+            if (failed.Count > 0)
+                MacLog.Warn("settings", $"Could not move {string.Join(", ", failed)} to the Keychain; left in the settings file for now.");
+        }
+
         return settings;
     }
 
-    /// <summary>Writes settings.json without any secret, and each changed secret to the Keychain.</summary>
-    public void Save(MacSettings settings)
+    /// <summary>
+    /// Writes settings.json without any secret, and each changed secret to the Keychain. Returns the
+    /// names of secrets the Keychain refused. A secret that was found in the file stays in the file
+    /// until the Keychain holds it, so a refused move never loses it.
+    /// </summary>
+    public IReadOnlyList<string> Save(MacSettings settings)
     {
+        var failed = new List<string>();
         foreach (var field in UploadSecrets.Fields)
         {
             var value = field.Get(settings.ImageUploadSettings) ?? "";
             if (_savedSecrets.TryGetValue(field.Account, out var saved) ? saved == value : value.Length == 0)
                 continue;
             if (_secrets.Set(field.Account, value))
+            {
                 _savedSecrets[field.Account] = value;
+                _fileSecrets.Remove(field.Account);
+            }
+            else
+            {
+                failed.Add(field.Name);
+            }
         }
 
         var forFile = settings.Clone();
         foreach (var field in UploadSecrets.Fields)
-            field.Set(forFile.ImageUploadSettings, "");
+        {
+            var keepInFile = _fileSecrets.TryGetValue(field.Account, out var fromFile) && fromFile == (field.Get(settings.ImageUploadSettings) ?? "");
+            if (!keepInFile)
+                field.Set(forFile.ImageUploadSettings, "");
+        }
 
         Directory.CreateDirectory(_paths.DataDirectory);
         var temp = _paths.SettingsPath + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(forFile, JsonOptions));
         File.Move(temp, _paths.SettingsPath, overwrite: true);
+        return failed;
     }
 
     /// <summary>
@@ -234,6 +259,7 @@ internal sealed class MacSettingsStore
             var inFile = field.Get(upload) ?? "";
             if (inFile.Length > 0)
             {
+                _fileSecrets[field.Account] = inFile;
                 migrated = true;
                 continue;
             }

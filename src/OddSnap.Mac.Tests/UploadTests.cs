@@ -64,6 +64,58 @@ public sealed class UploadTests
     }
 
     [Fact]
+    public void AMoveTheKeychainRefuses_LeavesTheSecretInTheFile()
+    {
+        using var home = new TempHome();
+        Directory.CreateDirectory(home.Paths.DataDirectory);
+        File.WriteAllText(home.Paths.SettingsPath, """{ "ImageUploadSettings": { "FtpPassword": "hand-typed", "CustomUploadUrl": "https://hooks.example.com/t/placeholder" } }""");
+
+        var settings = new MacSettingsStore(home.Paths, new RefusingSecretStore()).Load();
+
+        Assert.Equal("hand-typed", settings.ImageUploadSettings.FtpPassword);
+        var json = File.ReadAllText(home.Paths.SettingsPath);
+        Assert.Contains("hand-typed", json);
+        Assert.Contains("hooks.example.com", json);
+    }
+
+    [Fact]
+    public void ANewSecretTheKeychainRefuses_IsReportedAndNotWrittenToTheFile()
+    {
+        using var home = new TempHome();
+        var store = new MacSettingsStore(home.Paths, new RefusingSecretStore());
+        var settings = store.Load();
+        settings.ImageUploadSettings.ImgBBApiKey = "placeholder";
+
+        var failed = store.Save(settings);
+
+        Assert.Equal(["ImgBBApiKey"], failed);
+        Assert.DoesNotContain("placeholder", File.ReadAllText(home.Paths.SettingsPath));
+    }
+
+    [Fact]
+    public void ACustomUploadAddress_IsKeptInTheKeychain()
+    {
+        using var home = new TempHome();
+        var secrets = new InMemorySecretStore();
+        var store = new MacSettingsStore(home.Paths, secrets);
+        var settings = store.Load();
+        settings.ImageUploadSettings.CustomUploadUrl = "https://hooks.example.com/t/placeholder";
+
+        Assert.Empty(store.Save(settings));
+
+        Assert.DoesNotContain("hooks.example.com", File.ReadAllText(home.Paths.SettingsPath));
+        Assert.Equal("https://hooks.example.com/t/placeholder", secrets.Get("ImageUpload.CustomUploadUrl"));
+        Assert.Equal("https://hooks.example.com/t/placeholder", new MacSettingsStore(home.Paths, secrets).Load().ImageUploadSettings.CustomUploadUrl);
+    }
+
+    private sealed class RefusingSecretStore : ISecretStore
+    {
+        public string? Get(string name) => null;
+
+        public bool Set(string name, string? value) => false;
+    }
+
+    [Fact]
     public void EverySecretLookingSetting_IsTreatedAsASecret()
     {
         // Guards against the shared UploadSettings gaining a key the Mac would write to disk.

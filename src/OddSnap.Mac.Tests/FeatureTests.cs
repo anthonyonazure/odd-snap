@@ -164,6 +164,22 @@ public sealed class NativeEngineTests
         Assert.Equal("#336699", Assert.Single(reloaded.ColorEntries).Hex);
         Assert.Equal("QR", Assert.Single(reloaded.CodeEntries).Format);
     }
+
+    [Fact]
+    public void AFileTheTrashRefusesStaysInHistory()
+    {
+        using var home = new TempHome();
+        var history = new MacHistory(home.Paths);
+        history.Load();
+        var file = Path.Combine(home.Root, "shot.png");
+        File.WriteAllBytes(file, TestImages.Png(3, 3));
+        var entry = history.Add(file, 3, 3, DateTime.Now)!;
+
+        Assert.False(history.Remove(entry, deleteFile: true, moveToTrash: _ => false));
+        Assert.Single(history.Entries);
+        Assert.True(history.Remove(entry, deleteFile: true, moveToTrash: _ => true));
+        Assert.Empty(history.Entries);
+    }
 }
 
 public sealed class StitcherTests

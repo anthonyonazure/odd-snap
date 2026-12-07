@@ -185,4 +185,22 @@ public sealed class PipelineTests
         Assert.Equal("Copied to the clipboard, saved as shot.png.", CaptureCardWindow.StatusText(output, AfterCaptureAction.PreviewAndCopy));
         Assert.Equal("Not copied (preview only).", CaptureCardWindow.StatusText(output with { Copied = false, SavedToFolder = false }, AfterCaptureAction.PreviewOnly));
     }
+
+    [Fact]
+    public void EditsKeepTheOriginalFormatOrGoToANewPng()
+    {
+        using var home = new TempHome();
+        string Name(string file) => Path.Combine(home.Root, file);
+        Assert.Equal((Name("a.png"), MacImageFormat.Png), CapturePipeline.EditedTarget(Name("a.png")));
+        Assert.Equal((Name("a.jpg"), MacImageFormat.Jpeg), CapturePipeline.EditedTarget(Name("a.jpg")));
+        Assert.Equal((Name("a.JPEG"), MacImageFormat.Jpeg), CapturePipeline.EditedTarget(Name("a.JPEG")));
+        Assert.Equal((Name("photo.png"), MacImageFormat.Png), CapturePipeline.EditedTarget(Name("photo.heic")));
+
+        File.WriteAllBytes(Name("photo.png"), [1]);
+        var (beside, format) = CapturePipeline.EditedTarget(Name("photo.heic"));
+        Assert.Equal(MacImageFormat.Png, format);
+        Assert.NotEqual(Name("photo.png"), beside);
+        Assert.EndsWith(".png", beside);
+        Assert.False(File.Exists(beside));
+    }
 }
