@@ -1,0 +1,395 @@
+using System.Globalization;
+using OddSnap.Mac.Capture;
+using OddSnap.Mac.Platform;
+using OddSnap.Mac.Services;
+using OddSnap.Mac.UI;
+using SkiaSharp;
+
+namespace OddSnap.Mac;
+
+/// <summary>The tools that start from OddSnap's overlay: text, codes, colours, the ruler, stickers, upscaling and scrolling capture.</summary>
+internal sealed partial class AppController
+{
+    private bool RequireNative()
+    {
+        if (_native.Available)
+            return true;
+        NoticeWindow.Show(L.T("This copy of OddSnap is incomplete"), "The native helper is missing. Install OddSnap from its zip and try again.");
+        return false;
+    }
+
+    /// <summary>Shows the overlay in a mode and returns the helper's answer (null when cancelled or failed).</summary>
+    private async Task<NativeResult?> OverlayAsync(string mode, string? outPath = null, params string[] extra)
+    {
+        var args = new List<string> { "overlay", "--mode", mode, "--timeout", "300",
+            "--release-delay", _settings.ReleaseCaptureDelayMs.ToString(CultureInfo.InvariantCulture) };
+        if (outPath is not null)
+            args.AddRange(["--out", outPath]);
+        args.AddRange(extra);
+        if (TakeScript() is { } script)
+            args.AddRange(["--script", script]);
+        var result = await _native.RunAsync(args);
+        if (result.Cancelled)
+            return null;
+        if (!result.Ok)
+        {
+            NoticeWindow.Show(L.T("That didn't work"), result.Error);
+            return null;
+        }
+
+        return result;
+    }
+
+    /// <summary>Drags an area on the frozen screen and returns the cropped PNG's path.</summary>
+    private async Task<string?> SelectAreaImageAsync()
+    {
+        var path = _paths.NewTemporaryCapturePath();
+        var result = await OverlayAsync("area", path);
+        return result is not null && File.Exists(path) ? path : null;
+    }
+
+    // ── Text recognition and translation ───────────────────────────────────────
+
+    public Task RecognizeTextAsync() =>
+        RunExclusiveAsync("text recognition", waitForKeys: true, delaySeconds: 0, async () =>
+        {
+            if (!RequireNative())
+                return;
+            var image = await SelectAreaImageAsync();
+            if (image is null)
+                return;
+            await RecognizeTextInFileAsync(image, deleteAfter: true);
+        });
+
+    public async Task RecognizeTextInFileAsync(string imagePath, bool deleteAfter = false)
+    {
+        var args = new List<string> { "ocr", "--in", imagePath };
+        if (!string.IsNullOrWhiteSpace(_settings.OcrLanguages))
+            args.AddRange(["--languages", _settings.OcrLanguages]);
+        var result = await _native.RunAsync(args);
+        if (deleteAfter)
+            TryDelete(imagePath);
+        if (!result.Ok)
+        {
+            NoticeWindow.Show(L.T("Text recognition failed"), result.Error);
+            return;
+        }
+
+        var text = result.String("text") ?? "";
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            ToastWindow.Show(L.T("No text found"), L.T("OddSnap couldn't find any text in that area."));
+            return;
+        }
+
+        _history.AddOcr(text);
+        if (_settings.CopyRecognizedText)
+            new MacPasteboard().WriteText(text);
+        var window = new OcrResultWindow(this, text);
+        MacShell.ActivateApp();
+        window.Show();
+        window.Activate();
+    }
+
+    public async Task<(bool Ok, string Text)> TranslateAsync(string text, string from, string to)
+    {
+        if (!RequireNative())
+            return (false, "");
+        var file = Path.Combine(_paths.CacheDirectory, $"translate-{Guid.NewGuid():N}.txt");
+        Directory.CreateDirectory(_paths.CacheDirectory);
+        await File.WriteAllTextAsync(file, text);
+        try
+        {
+            var result = await _native.RunAsync(["translate", "--in", file, "--from", from, "--to", to]);
+            return result.Ok ? (true, result.String("text") ?? "") : (false, result.Error);
+        }
+        finally
+        {
+            TryDelete(file);
+        }
+    }
+
+    // ── QR and barcodes ─────────────────────────────────────────────────────────
+
+    public Task ScanCodeAsync() =>
+        RunExclusiveAsync("code scan", waitForKeys: true, delaySeconds: 0, async () =>
+        {
+            if (!RequireNative())
+                return;
+            var image = await SelectAreaImageAsync();
+            if (image is null)
+                return;
+            var result = await _native.RunAsync(["barcodes", "--in", image]);
+            TryDelete(image);
+            if (!result.Ok)
+            {
+                NoticeWindow.Show(L.T("Scan failed"), result.Error);
+                return;
+            }
+
+            var codes = ReadCodes(result);
+            if (codes.Count == 0)
+            {
+                ToastWindow.Show(L.T("No code found"), L.T("OddSnap couldn't find a QR code or barcode in that area."));
+                return;
+            }
+
+            foreach (var (text, format) in codes)
+                _history.AddCode(text, format);
+            var joined = string.Join(Environment.NewLine, codes.Select(c => c.Text));
+            new MacPasteboard().WriteText(joined);
+            var first = codes[0].Text;
+            var isLink = Uri.TryCreate(first, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+            ToastWindow.Show(L.T("Code copied"), first, actionLabel: isLink ? L.T("Open link") : null, action: isLink ? () => MacShell.Open(first) : null);
+        });
+
+    internal static List<(string Text, string Format)> ReadCodes(NativeResult result)
+    {
+        var codes = new List<(string, string)>();
+        if (result.Root.TryGetProperty("codes", out var list) && list.ValueKind == System.Text.Json.JsonValueKind.Array)
+        {
+            foreach (var item in list.EnumerateArray())
+            {
+                var text = item.TryGetProperty("text", out var t) ? t.GetString() : null;
+                var format = item.TryGetProperty("format", out var f) ? f.GetString() ?? "" : "";
+                if (!string.IsNullOrEmpty(text))
+                    codes.Add((text, format));
+            }
+        }
+
+        return codes;
+    }
+
+    // ── Colour picker and ruler ─────────────────────────────────────────────────
+
+    public Task PickColorAsync() =>
+        RunExclusiveAsync("colour picker", waitForKeys: true, delaySeconds: 0, async () =>
+        {
+            if (!RequireNative())
+                return;
+            var result = await OverlayAsync("picker");
+            var hex = result?.String("hex");
+            if (hex is null)
+                return;
+            _history.AddColor(hex);
+            new MacPasteboard().WriteText(hex);
+            ToastWindow.Show(L.T("Color picked"), hex, swatchHex: hex);
+        });
+
+    public Task RulerAsync() =>
+        RunExclusiveAsync("ruler", waitForKeys: true, delaySeconds: 0, async () =>
+        {
+            if (!RequireNative())
+                return;
+            var result = await OverlayAsync("ruler");
+            if (result is null)
+                return;
+            var text = RulerText(result.Number("pixelWidth") ?? 0, result.Number("pixelHeight") ?? 0, result.Number("pixelLength") ?? 0);
+            new MacPasteboard().WriteText(text);
+            ToastWindow.Show(L.T("Measurement copied"), text);
+        });
+
+    internal static string RulerText(double width, double height, double length) =>
+        string.Format(CultureInfo.InvariantCulture, "{0:0} × {1:0} px, {2:0} px long", width, height, length);
+
+    // ── Stickers and upscaling ──────────────────────────────────────────────────
+
+    public Task StickerFromSelectionAsync() =>
+        RunExclusiveAsync("sticker", waitForKeys: true, delaySeconds: 0, async () =>
+        {
+            if (!RequireNative())
+                return;
+            var image = await SelectAreaImageAsync();
+            if (image is null)
+                return;
+            await MakeStickerAsync(image, deleteSource: true);
+        });
+
+    /// <summary>Cuts the subject out on the Mac and keeps it with the history's stickers.</summary>
+    public async Task MakeStickerAsync(string imagePath, bool deleteSource = false)
+    {
+        Directory.CreateDirectory(_paths.StickerDirectory);
+        var output = Path.Combine(_paths.StickerDirectory, $"sticker_{DateTime.Now:yyyyMMdd_HHmmss_fff}.png");
+        var args = new List<string> { "subject", "--in", imagePath, "--out", output };
+        if (_settings.StickerAddStroke) args.Add("--stroke");
+        if (_settings.StickerAddShadow) args.Add("--shadow");
+        var result = await _native.RunAsync(args);
+        if (deleteSource)
+            TryDelete(imagePath);
+        if (!result.Ok)
+        {
+            NoticeWindow.Show(L.T("Sticker failed"), result.Error);
+            return;
+        }
+
+        ShowProcessedImage(output, copy: true);
+    }
+
+    public Task UpscaleFromSelectionAsync() =>
+        RunExclusiveAsync("upscale", waitForKeys: true, delaySeconds: 0, async () =>
+        {
+            if (!RequireNative())
+                return;
+            var image = await SelectAreaImageAsync();
+            if (image is null)
+                return;
+            await UpscaleAsync(image, deleteSource: true);
+        });
+
+    public async Task UpscaleAsync(string imagePath, bool deleteSource = false)
+    {
+        var output = _paths.NewTemporaryCapturePath();
+        var args = new List<string> { "upscale", "--in", imagePath, "--out", output, "--scale", _settings.UpscaleFactor.ToString(CultureInfo.InvariantCulture) };
+        if (_settings.UpscaleAllowModelDownload)
+            args.Add("--allow-download");
+        ToastWindow.Show(L.T("Upscaling"), L.T("This can take a few seconds."));
+        var result = await _native.RunAsync(args);
+        if (deleteSource)
+            TryDelete(imagePath);
+        if (!result.Ok)
+        {
+            NoticeWindow.Show(L.T("Upscale failed"), result.Error);
+            return;
+        }
+
+        MacLog.Info("upscale", $"Engine {result.String("engine")}. {result.String("note")}");
+        await FinishCaptureAsync(output, null);
+        if (result.String("engine") == "resample")
+            ToastWindow.Show(L.T("Upscaled"), "Apple's on-device upscaler wasn't available, so this used high-quality resampling. " + (result.String("note") ?? ""));
+    }
+
+    /// <summary>Records an image made by a tool (a sticker) in history, copies it and shows the card.</summary>
+    private void ShowProcessedImage(string path, bool copy)
+    {
+        var png = File.ReadAllBytes(path);
+        if (!ImageFiles.TryReadPngSize(png, out var width, out var height))
+            return;
+        var entry = _settings.SaveHistory ? _history.Add(path, width, height, DateTime.Now) : null;
+        var copied = copy && new MacPasteboard().WritePng(png);
+        ShowCard(new CaptureOutput(path, png, width, height, DateTime.Now, false, copied, entry));
+    }
+
+    // ── Scrolling capture ───────────────────────────────────────────────────────
+
+    public Task ScrollingCaptureAsync() =>
+        RunExclusiveAsync("scrolling capture", waitForKeys: true, delaySeconds: 0, async () =>
+        {
+            if (!RequireNative())
+                return;
+            var probe = await _native.RunAsync(["probe"]);
+            if (probe.Bool("postEvents") != true)
+            {
+                ShowAccessibilityHelp();
+                return;
+            }
+
+            var selection = await OverlayAsync("select");
+            if (selection is null)
+                return;
+            var dir = Path.Combine(_paths.CacheDirectory, $"scroll-{Guid.NewGuid():N}");
+            var args = new List<string>
+            {
+                "scroll-capture", "--out-dir", dir, "--timeout", "180",
+                "--max-frames", _settings.ScrollMaxFrames.ToString(CultureInfo.InvariantCulture),
+                "--x", Fmt(selection.Number("x")), "--y", Fmt(selection.Number("y")),
+                "--width", Fmt(selection.Number("width")), "--height", Fmt(selection.Number("height")),
+            };
+            var result = await _native.RunAsync(args);
+            if (!result.Ok)
+            {
+                if (result.Error == "accessibility")
+                    ShowAccessibilityHelp();
+                else if (!result.Cancelled)
+                    NoticeWindow.Show(L.T("Scrolling capture failed"), result.Error);
+                TryDeleteDirectory(dir);
+                return;
+            }
+
+            var frames = result.Strings("frames");
+            var joined = _paths.NewTemporaryCapturePath();
+            var stitch = await Task.Run(() => StitchFrames(frames, joined, result.Number("scale") ?? 2));
+            TryDeleteDirectory(dir);
+            if (stitch is null)
+            {
+                NoticeWindow.Show(L.T("Scrolling capture failed"), "The frames could not be joined.");
+                return;
+            }
+
+            MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {result.String("stoppedBy")}.");
+            await FinishCaptureAsync(joined, MacShell.FrontmostAppName());
+        });
+
+    private static StitchResult? StitchFrames(IReadOnlyList<string> paths, string output, double scale)
+    {
+        var bitmaps = new List<SKBitmap>();
+        try
+        {
+            foreach (var path in paths)
+            {
+                var bitmap = SKBitmap.Decode(path);
+                if (bitmap is not null)
+                    bitmaps.Add(bitmap);
+            }
+
+            if (bitmaps.Count == 0)
+                return null;
+            var result = ScrollStitcher.Stitch(bitmaps);
+            if (result.Image is null)
+                return null;
+            using (result.Image)
+            using (var image = SKImage.FromBitmap(result.Image))
+            using (var data = image.Encode(SKEncodedImageFormat.Png, 100))
+            {
+                var dpi = 72.0 * Math.Max(1, scale);
+                var ppm = (uint)Math.Round(dpi / 0.0254);
+                var phys = new byte[9];
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(phys, ppm);
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(phys.AsSpan(4), ppm);
+                phys[8] = 1;
+                File.WriteAllBytes(output, PngDensity.WithPhys(data.ToArray(), phys));
+            }
+
+            return result;
+        }
+        finally
+        {
+            foreach (var bitmap in bitmaps)
+                bitmap.Dispose();
+        }
+    }
+
+    private void ShowAccessibilityHelp()
+    {
+        NoticeWindow.Show(
+            L.T("OddSnap needs Accessibility to scroll"),
+            "Scrolling capture scrolls the window for you, which macOS only allows with the Accessibility switch. " +
+            "Open System Settings, Privacy & Security, Accessibility, and turn on OddSnap. Then quit and reopen OddSnap.");
+        MacShell.Open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
+    }
+
+    private static string Fmt(double? value) => (value ?? 0).ToString("0.###", CultureInfo.InvariantCulture);
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+}

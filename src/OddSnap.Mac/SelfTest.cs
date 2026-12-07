@@ -23,8 +23,13 @@ internal static class SelfTest
                 var ok = stored && readBack == value && removed && gone;
                 Console.WriteLine($"keychain: store={stored} read={(readBack == value)} remove={removed} gone={gone} => {(ok ? "PASS" : "FAIL")}");
                 return ok ? 0 : 1;
+            case "probe":
+                // What OddSnap (and so its helper) may do: Screen Recording, Accessibility, microphone.
+                var result = new NativeHelper().RunAsync(["probe"]).GetAwaiter().GetResult();
+                Console.WriteLine("probe: " + result.Root.GetRawText());
+                return result.Ok ? 0 : 1;
             default:
-                Console.WriteLine($"Unknown self-test '{name}'. Try: keychain");
+                Console.WriteLine($"Unknown self-test '{name}'. Try: keychain, probe");
                 return 2;
         }
     }

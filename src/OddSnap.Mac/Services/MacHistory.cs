@@ -11,7 +11,11 @@ internal sealed class MacHistory
 {
     private readonly object _gate = new();
     private readonly string _databasePath;
+    private const int MaxSmallEntries = 200;
     private List<HistoryEntry> _entries = [];
+    private List<OcrHistoryEntry> _ocr = [];
+    private List<ColorHistoryEntry> _colors = [];
+    private List<CodeHistoryEntry> _codes = [];
 
     public MacHistory(MacPaths paths)
     {
@@ -27,7 +31,12 @@ internal sealed class MacHistory
         HistoryStore.EnsureDatabase(_databasePath);
         var result = HistoryStore.Load(_databasePath);
         lock (_gate)
+        {
             _entries = result.Entries;
+            _ocr = result.OcrEntries;
+            _colors = result.ColorEntries;
+            _codes = result.CodeEntries;
+        }
 
         // Rows whose files are gone were skipped on load; drop them from the database too.
         if (result.PendingDeletes.Count > 0 || result.PendingUpserts.Count > 0)
@@ -65,6 +74,69 @@ internal sealed class MacHistory
         Flush([entry], []);
         Changed?.Invoke();
         return entry;
+    }
+
+    public IReadOnlyList<OcrHistoryEntry> OcrEntries { get { lock (_gate) return _ocr.ToList(); } }
+    public IReadOnlyList<ColorHistoryEntry> ColorEntries { get { lock (_gate) return _colors.ToList(); } }
+    public IReadOnlyList<CodeHistoryEntry> CodeEntries { get { lock (_gate) return _codes.ToList(); } }
+
+    /// <summary>Keeps recognised text, newest first, like the Windows app (200 at most).</summary>
+    public void AddOcr(string text)
+    {
+        lock (_gate)
+            Prepend(_ocr, new OcrHistoryEntry { Text = text, CapturedAt = DateTime.Now });
+        FlushSmall(ocr: true);
+    }
+
+    public void AddColor(string hex)
+    {
+        lock (_gate)
+            Prepend(_colors, new ColorHistoryEntry { Hex = hex, CapturedAt = DateTime.Now });
+        FlushSmall(color: true);
+    }
+
+    public void AddCode(string text, string format)
+    {
+        lock (_gate)
+            Prepend(_codes, new CodeHistoryEntry { Text = text, Format = format, CapturedAt = DateTime.Now });
+        FlushSmall(code: true);
+    }
+
+    private static void Prepend<T>(List<T> list, T item)
+    {
+        list.Insert(0, item);
+        if (list.Count > MaxSmallEntries)
+            list.RemoveRange(MaxSmallEntries, list.Count - MaxSmallEntries);
+    }
+
+    private void FlushSmall(bool ocr = false, bool color = false, bool code = false)
+    {
+        try
+        {
+            HistoryFlushRequest request;
+            lock (_gate)
+            {
+                request = new HistoryFlushRequest(
+                    Entries: [],
+                    OcrEntries: _ocr.ToList(),
+                    ColorEntries: _colors.ToList(),
+                    CodeEntries: _codes.ToList(),
+                    EntriesRewritePending: false,
+                    PendingEntryUpserts: new Dictionary<string, HistoryEntry>(),
+                    PendingEntryDeletes: [],
+                    OcrDirty: ocr,
+                    ColorDirty: color,
+                    CodeDirty: code);
+            }
+
+            HistoryStore.Flush(_databasePath, request);
+        }
+        catch (Exception ex)
+        {
+            MacLog.Error("history", ex, "History could not be saved.");
+        }
+
+        Changed?.Invoke();
     }
 
     /// <summary>Records a new size for an entry whose file was edited in place.</summary>
