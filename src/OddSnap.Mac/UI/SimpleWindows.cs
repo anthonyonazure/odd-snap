@@ -45,7 +45,7 @@ internal sealed class PermissionWindow : Window
 {
     public PermissionWindow(IScreenRecordingPermission permission, Action relaunch)
     {
-        Title = "OddSnap needs Screen Recording";
+        Title = L.T("OddSnap needs Screen Recording");
         Width = 440;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
@@ -80,7 +80,7 @@ internal sealed class AboutWindow : Window
 {
     public AboutWindow()
     {
-        Title = "About OddSnap";
+        Title = L.T("About OddSnap");
         Width = 400;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
@@ -101,7 +101,7 @@ internal sealed class AboutWindow : Window
             HorizontalAlignment = HorizontalAlignment.Left,
         };
 
-        var source = Ui.Button("Source code", () => MacShell.Open("https://github.com/jasperdevs/odd-snap"));
+        var source = Ui.Button("Source Code", () => MacShell.Open("https://github.com/jasperdevs/odd-snap"));
         var license = Ui.Button("Licence", () => MacShell.Open("https://www.gnu.org/licenses/gpl-3.0.html"));
 
         Content = new StackPanel

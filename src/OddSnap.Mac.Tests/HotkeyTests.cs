@@ -52,7 +52,8 @@ public sealed class HotkeyTests
             new HotkeyCombo(0x01, HotkeyModifiers.Control | HotkeyModifiers.Command),
         };
 
-        var defaults = HotkeyCatalog.All.Select(a => a.DefaultCombo!).ToList();
+        var defaults = HotkeyCatalog.All.Where(a => a.DefaultCombo is not null).Select(a => a.DefaultCombo!).ToList();
+        Assert.Equal(3, defaults.Count);
         Assert.Equal(defaults.Count, defaults.Distinct().Count());
         foreach (var combo in defaults)
         {

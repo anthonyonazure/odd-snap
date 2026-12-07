@@ -50,6 +50,11 @@
     <Compile Include="..\OddSnap\Services\UploadService.CloudTargets.cs" Link="Shared\UploadService.CloudTargets.cs" />
   </ItemGroup>
 
+  <!-- The Windows app's interface translations, used unchanged. -->
+  <ItemGroup>
+    <Content Include="..\OddSnap\Localization\*.json" Link="Localization\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="OddSnap.Mac.Tests" />
   </ItemGroup>

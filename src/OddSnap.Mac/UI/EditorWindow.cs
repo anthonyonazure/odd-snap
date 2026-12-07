@@ -56,7 +56,7 @@ internal sealed class EditorWindow : Window
 
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         tools.Children.Add(Tool(EditorTool.Arrow, "Arrow", "Arrow (A)"));
-        tools.Children.Add(Tool(EditorTool.Rectangle, "Box", "Box (R)"));
+        tools.Children.Add(Tool(EditorTool.Rectangle, "Rectangle", "Rectangle (R)"));
         tools.Children.Add(Tool(EditorTool.Pen, "Pen", "Pen (P)"));
         tools.Children.Add(Tool(EditorTool.Highlighter, "Highlight", "Highlighter (H)"));
         tools.Children.Add(Tool(EditorTool.Redact, "Redact", "Redact with a solid box (X)"));
@@ -139,9 +139,9 @@ internal sealed class EditorWindow : Window
 
     private ToggleButton Tool(EditorTool tool, string label, string tip)
     {
-        var button = new ToggleButton { Content = label };
-        ToolTip.SetTip(button, tip);
-        Avalonia.Automation.AutomationProperties.SetName(button, tip);
+        var button = new ToggleButton { Content = L.T(label) };
+        ToolTip.SetTip(button, L.T(tip));
+        Avalonia.Automation.AutomationProperties.SetName(button, L.T(tip));
         button.Click += (_, _) => SelectTool(tool);
         _toolButtons[tool] = button;
         return button;

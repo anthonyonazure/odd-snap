@@ -11,7 +11,9 @@ public enum LaunchAction
     Edit,
     Card,
     About,
-    Quit
+    Quit,
+    Tool,
+    CheckUpdates
 }
 
 /// <summary>
@@ -23,7 +25,25 @@ public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind 
 {
     public static readonly LaunchCommand Nothing = new(LaunchAction.None);
 
+    /// <summary>A scripted selection for the overlay (rect:x,y,w,h and so on), for automated checks.</summary>
+    public string? Script { get; init; }
+
+    /// <summary>The tool for --tool: ocr, scan, picker, ruler, sticker, upscale, scroll or record.</summary>
+    public string? ToolName { get; init; }
+
     public static LaunchCommand Parse(IReadOnlyList<string> args)
+    {
+        var command = ParseAction(args);
+        for (var i = 0; i + 1 < args.Count; i++)
+        {
+            if (args[i].Equals("--script", StringComparison.OrdinalIgnoreCase))
+                return command with { Script = args[i + 1] };
+        }
+
+        return command;
+    }
+
+    private static LaunchCommand ParseAction(IReadOnlyList<string> args)
     {
         for (var i = 0; i < args.Count; i++)
         {
@@ -51,6 +71,10 @@ public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind 
                     return new LaunchCommand(LaunchAction.Edit, Path: file);
                 case "--card" when Next() is { Length: > 0 } file:
                     return new LaunchCommand(LaunchAction.Card, Path: file);
+                case "--tool" when Next() is { Length: > 0 } tool:
+                    return new LaunchCommand(LaunchAction.Tool) { ToolName = tool.ToLowerInvariant() };
+                case "--check-updates":
+                    return new LaunchCommand(LaunchAction.CheckUpdates);
             }
         }
 

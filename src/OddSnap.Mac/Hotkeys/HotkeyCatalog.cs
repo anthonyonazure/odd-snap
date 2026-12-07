@@ -14,15 +14,29 @@ public static class HotkeyCatalog
     // (Command Shift 3, 4, 5) and of Control Shift 1 to 4 and Control Command S, which other
     // screenshot tools use, and they all hold Control so they never swallow a typed character.
     public static readonly HotkeyAction CaptureArea = new(
-        "capture-area", "Capture Area", new HotkeyCombo(MacKeyCodes.Digit4, HotkeyModifiers.Control | HotkeyModifiers.Option));
+        "capture-area", "Area capture", new HotkeyCombo(MacKeyCodes.Digit4, HotkeyModifiers.Control | HotkeyModifiers.Option));
 
     public static readonly HotkeyAction CaptureWindow = new(
         "capture-window", "Capture Window", new HotkeyCombo(MacKeyCodes.Digit5, HotkeyModifiers.Control | HotkeyModifiers.Option));
 
     public static readonly HotkeyAction CaptureFullScreen = new(
-        "capture-full-screen", "Capture Full Screen", new HotkeyCombo(MacKeyCodes.Digit3, HotkeyModifiers.Control | HotkeyModifiers.Option));
+        "capture-full-screen", "Fullscreen capture", new HotkeyCombo(MacKeyCodes.Digit3, HotkeyModifiers.Control | HotkeyModifiers.Option));
 
-    public static IReadOnlyList<HotkeyAction> All { get; } = [CaptureArea, CaptureWindow, CaptureFullScreen];
+    // The tools below start without a shortcut, as most of them do on Windows; pick one in Settings.
+    public static readonly HotkeyAction ScrollingCapture = new("capture-scrolling", "Scroll capture", null);
+    public static readonly HotkeyAction RecordScreen = new("record-screen", "Record", null);
+    public static readonly HotkeyAction RecognizeText = new("recognize-text", "OCR", null);
+    public static readonly HotkeyAction ScanCode = new("scan-code", "Scan QR or barcode", null);
+    public static readonly HotkeyAction PickColor = new("pick-color", "Color picker", null);
+    public static readonly HotkeyAction Ruler = new("ruler", "Ruler", null);
+    public static readonly HotkeyAction Sticker = new("sticker", "Sticker", null);
+    public static readonly HotkeyAction Upscale = new("upscale", "Upscale", null);
+
+    public static IReadOnlyList<HotkeyAction> All { get; } =
+    [
+        CaptureArea, CaptureWindow, CaptureFullScreen, ScrollingCapture, RecordScreen,
+        RecognizeText, ScanCode, PickColor, Ruler, Sticker, Upscale,
+    ];
 
     public static HotkeyAction? Find(string id) => All.FirstOrDefault(a => a.Id == id);
 

@@ -20,6 +20,13 @@ public enum MacImageFormat
     Jpeg
 }
 
+/// <summary>Recording formats the Mac can write with its own encoders (WebM and MKV need ffmpeg, which the Mac app does not bundle).</summary>
+public enum MacRecordingFormat
+{
+    MP4,
+    GIF
+}
+
 /// <summary>
 /// The Mac app's settings. A separate model from the Windows AppSettings because the Windows one
 /// stores hotkeys as Windows virtual key codes and carries many Windows-only options. Setting
@@ -43,6 +50,43 @@ internal sealed class MacSettings
     public int CaptureDelaySeconds { get; set; }
 
     public static IReadOnlyList<int> DelayChoices { get; } = [0, 3, 5, 10];
+
+    /// <summary>
+    /// How long after the mouse comes up a dragged area captures by itself: 0 at once, a pause that
+    /// a move or a key cancels, or -1 to wait for Return.
+    /// </summary>
+    public int ReleaseCaptureDelayMs { get; set; } = 500;
+
+    public static IReadOnlyList<int> ReleaseDelayChoices { get; } = [0, 300, 500, 1000, -1];
+
+    // Text recognition and translation (all on the Mac).
+    public string OcrLanguages { get; set; } = "";
+    public bool CopyRecognizedText { get; set; } = true;
+    public string TranslateFrom { get; set; } = "auto";
+    public string TranslateTo { get; set; } = "en";
+
+    // Stickers and upscaling (on the Mac).
+    public bool StickerAddStroke { get; set; } = true;
+    public bool StickerAddShadow { get; set; }
+    public int UpscaleFactor { get; set; } = 2;
+    public bool UpscaleAllowModelDownload { get; set; } = true;
+
+    // Screen recording.
+    public MacRecordingFormat RecordingFormat { get; set; } = MacRecordingFormat.MP4;
+    public int RecordingFps { get; set; } = 30;
+    public bool RecordDesktopAudio { get; set; }
+    public bool RecordMicrophone { get; set; }
+    public int GifFps { get; set; } = 12;
+    public int GifMaxWidth { get; set; } = 960;
+
+    // Scrolling capture.
+    public int ScrollMaxFrames { get; set; } = 60;
+
+    // Updates and interface language.
+    public bool AutoCheckForUpdates { get; set; } = true;
+    public DateTime? LastUpdateCheckUtc { get; set; }
+    public string SkippedUpdateVersion { get; set; } = "";
+    public string Language { get; set; } = "";
 
     // Uploads, with the same names and meaning as the Windows settings. The secret fields of
     // ImageUploadSettings are blank in the settings file; the store keeps them in the Keychain.
@@ -83,6 +127,19 @@ internal sealed class MacSettings
             AfterCapture = AfterCaptureAction.PreviewAndCopy;
         if (!DelayChoices.Contains(CaptureDelaySeconds))
             CaptureDelaySeconds = 0;
+        if (!ReleaseDelayChoices.Contains(ReleaseCaptureDelayMs))
+            ReleaseCaptureDelayMs = 500;
+        OcrLanguages ??= "";
+        TranslateFrom = string.IsNullOrWhiteSpace(TranslateFrom) ? "auto" : TranslateFrom.Trim();
+        TranslateTo = string.IsNullOrWhiteSpace(TranslateTo) ? "en" : TranslateTo.Trim();
+        UpscaleFactor = UpscaleFactor >= 4 ? 4 : 2;
+        if (!Enum.IsDefined(RecordingFormat))
+            RecordingFormat = MacRecordingFormat.MP4;
+        RecordingFps = Math.Clamp(RecordingFps, 5, 60);
+        GifFps = Math.Clamp(GifFps, 1, 30);
+        GifMaxWidth = Math.Clamp(GifMaxWidth, 240, 3840);
+        ScrollMaxFrames = Math.Clamp(ScrollMaxFrames, 2, 200);
+        Language ??= "";
         ImageUploadSettings ??= new UploadSettings();
         if (!IsSupportedDestination(ImageUploadDestination))
             ImageUploadDestination = UploadDestination.None;

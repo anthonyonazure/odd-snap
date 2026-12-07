@@ -87,7 +87,34 @@ internal sealed class CaptureCardWindow : Window
                 MacShell.Open(_link);
         });
         _linkButton.IsVisible = false;
-        var second = new StackPanel { Spacing = 4 };
+        // Tools that work on this capture, as on the Windows card's extra actions.
+        var more = Small(L.T("More") + "…", () => { });
+        var flyout = new MenuFlyout();
+        void Add(string header, Action run)
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += (_, _) =>
+            {
+                run();
+                Close();
+            };
+            flyout.Items.Add(item);
+        }
+
+        Add(L.T("OCR"), () => _ = _controller.RecognizeTextInFileAsync(_output.FilePath));
+        Add(L.T("Sticker"), () => _ = _controller.MakeStickerAsync(_output.FilePath));
+        Add(L.T("Upscale"), () => _ = _controller.UpscaleAsync(_output.FilePath));
+        Add(string.Format(L.T("Ask {0}"), OddSnap.Services.UploadService.GetAiChatProviderName(_controller.Settings.ImageUploadSettings.AiChatProvider)),
+            () => _ = _controller.AskAiAsync(_output));
+        more.Flyout = flyout;
+        more.Click += (_, _) =>
+        {
+            _timer?.Stop();
+            flyout.ShowAt(more);
+        };
+
+        var second = new UniformGrid { Columns = 2 };
+        second.Children.Add(more);
         second.Children.Add(_uploadButton);
         second.Children.Add(_linkButton);
 

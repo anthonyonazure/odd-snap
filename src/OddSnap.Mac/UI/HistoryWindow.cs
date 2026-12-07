@@ -52,7 +52,7 @@ internal sealed class HistoryWindow : Window
     public HistoryWindow(AppController controller)
     {
         _controller = controller;
-        Title = "OddSnap History";
+        Title = L.T("OddSnap History");
         Icon = Ui.AppIcon();
         Width = 860;
         Height = 600;
@@ -63,7 +63,7 @@ internal sealed class HistoryWindow : Window
         _summary = Ui.Caption("");
         _summary.VerticalAlignment = VerticalAlignment.Center;
 
-        _copyLink = Ui.Button("Copy Link", () => WithSelected(e =>
+        _copyLink = Ui.Button("Copy link", () => WithSelected(e =>
         {
             if (!string.IsNullOrWhiteSpace(e.UploadUrl))
                 _summary.Text = new MacPasteboard().WriteText(e.UploadUrl) ? "Link copied." : "The clipboard refused the link.";

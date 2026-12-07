@@ -17,39 +17,39 @@ internal static class Ui
     {
         var button = new Button
         {
-            Content = text,
+            Content = L.T(text),
             MinWidth = 64,
             HorizontalContentAlignment = HorizontalAlignment.Center,
         };
         if (primary)
             button.Classes.Add("accent");
         if (tip is not null)
-            ToolTip.SetTip(button, tip);
-        Avalonia.Automation.AutomationProperties.SetName(button, tip ?? text);
+            ToolTip.SetTip(button, L.T(tip));
+        Avalonia.Automation.AutomationProperties.SetName(button, L.T(tip ?? text));
         button.Click += (_, _) => onClick();
         return button;
     }
 
     public static TextBlock Title(string text) => new()
     {
-        Text = text,
+        Text = L.T(text),
         FontSize = 15,
         FontWeight = FontWeight.SemiBold,
         TextWrapping = TextWrapping.Wrap,
     };
 
-    public static TextBlock Text(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
+    public static TextBlock Text(string text) => new() { Text = L.T(text), TextWrapping = TextWrapping.Wrap };
 
     public static TextBlock Caption(string text)
     {
-        var block = new TextBlock { Text = text };
+        var block = new TextBlock { Text = L.T(text) };
         block.Classes.Add("caption");
         return block;
     }
 
     public static TextBlock Section(string text)
     {
-        var block = new TextBlock { Text = text };
+        var block = new TextBlock { Text = L.T(text) };
         block.Classes.Add("section");
         return block;
     }

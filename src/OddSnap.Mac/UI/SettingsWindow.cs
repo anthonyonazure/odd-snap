@@ -28,7 +28,7 @@ internal sealed class SettingsWindow : Window
     {
         _controller = controller;
         _draft = controller.Settings.Clone();
-        Title = "OddSnap Settings";
+        Title = L.T("OddSnap Settings");
         Icon = Ui.AppIcon();
         Width = 560;
         Height = 680;
@@ -37,6 +37,13 @@ internal sealed class SettingsWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         var panel = new StackPanel { Margin = new Thickness(22, 12, 22, 22), Spacing = 8 };
+
+        // General
+        panel.Children.Add(Ui.Section(L.T("General")));
+        panel.Children.Add(LanguageChoice());
+        panel.Children.Add(OpenAtLoginToggle());
+        panel.Children.Add(Toggle(L.T("Automatically check for updates"), "Once a day, from the Mac releases in anthonyonazure/odd-snap.", _draft.AutoCheckForUpdates, v => Change(s => s.AutoCheckForUpdates = v)));
+        panel.Children.Add(Ui.Button(L.T("Check now"), () => _ = controller.CheckForUpdatesAsync(userAsked: true)));
 
         // Saving
         panel.Children.Add(Ui.Section("Saving"));
@@ -56,10 +63,43 @@ internal sealed class SettingsWindow : Window
         panel.Children.Add(Toggle("Play the shutter sound", "macOS's own screenshot sound when a capture is taken.", !_draft.MuteSounds, v => Change(s => s.MuteSounds = !v)));
         panel.Children.Add(Toggle("Include the window's shadow", "Window captures keep the soft shadow macOS draws around windows.", _draft.IncludeWindowShadow, v => Change(s => s.IncludeWindowShadow = v)));
         panel.Children.Add(DelayChoice());
+        panel.Children.Add(Choice("When you let go of the mouse", "After dragging an area. Moving the mouse or pressing a key during the pause keeps the box so you can adjust it; Return always captures.",
+            MacSettings.ReleaseDelayChoices.Select(v => (v, v switch { 0 => "Capture at once", -1 => "Wait for Return", _ => $"Capture after {v / 1000.0:0.#} s" })).ToList(),
+            _draft.ReleaseCaptureDelayMs, v => Change(s => s.ReleaseCaptureDelayMs = v)));
+
+        // Text recognition and translation
+        panel.Children.Add(Ui.Section(L.T("Text recognition")));
+        panel.Children.Add(Toggle("Copy recognized text", "Put the text on the clipboard as soon as it is read.", _draft.CopyRecognizedText, v => Change(s => s.CopyRecognizedText = v)));
+        panel.Children.Add(TextSetting("Recognition languages", "Leave empty to let macOS detect the language, or list codes such as en-US, de-DE.", _draft.OcrLanguages, v => Change(s => s.OcrLanguages = v)));
+        panel.Children.Add(Ui.Caption("Text recognition and translation both run on this Mac with Apple's own engines; nothing is sent anywhere. Translation needs macOS 26, and the language packs from System Settings, General, Language & Region, Translation Languages."));
+
+        // Stickers and upscaling
+        panel.Children.Add(Ui.Section(L.T("Stickers and upscaling")));
+        panel.Children.Add(Toggle("Sticker outline", "A white edge around the cut-out subject.", _draft.StickerAddStroke, v => Change(s => s.StickerAddStroke = v)));
+        panel.Children.Add(Toggle("Sticker shadow", "A soft shadow under the sticker.", _draft.StickerAddShadow, v => Change(s => s.StickerAddShadow = v)));
+        panel.Children.Add(Choice("Upscale by", null, [(2, "2×"), (4, "4×")], _draft.UpscaleFactor, v => Change(s => s.UpscaleFactor = v)));
+        panel.Children.Add(Toggle("Allow the upscaling model download", "On macOS 26 and later OddSnap uses Apple's on-device super resolution. The first time, macOS downloads its model from Apple. Without it, upscaling uses high-quality resampling.", _draft.UpscaleAllowModelDownload, v => Change(s => s.UpscaleAllowModelDownload = v)));
+
+        // Recording
+        panel.Children.Add(Ui.Section(L.T("Recording")));
+        panel.Children.Add(Choice(Definition("recording_format")?.Label ?? "Recording format", "MP4 keeps sound; GIF is silent and loops. WebM and MKV are Windows only.",
+            [(MacRecordingFormat.MP4, "MP4"), (MacRecordingFormat.GIF, "GIF")], _draft.RecordingFormat, v => Change(s => s.RecordingFormat = v)));
+        panel.Children.Add(Choice(Definition("recording_fps")?.Label ?? "Frame rate", null, [(15, "15"), (24, "24"), (30, "30"), (60, "60")], _draft.RecordingFps, v => Change(s => s.RecordingFps = v)));
+        panel.Children.Add(Toggle("record_desktop_audio", _draft.RecordDesktopAudio, v => Change(s => s.RecordDesktopAudio = v)));
+        panel.Children.Add(Toggle("record_microphone", _draft.RecordMicrophone, v => Change(s => s.RecordMicrophone = v)));
+        panel.Children.Add(Choice("GIF frame rate", null, [(8, "8"), (12, "12"), (15, "15"), (24, "24")], _draft.GifFps, v => Change(s => s.GifFps = v)));
+        panel.Children.Add(Choice("GIF width", null, [(480, "480 px"), (720, "720 px"), (960, "960 px"), (1280, "1280 px")], _draft.GifMaxWidth, v => Change(s => s.GifMaxWidth = v)));
+
+        // Scrolling capture
+        panel.Children.Add(Ui.Section(L.T("Scrolling capture")));
+        panel.Children.Add(Choice("Longest capture", "OddSnap stops sooner when the page stops moving, or when you press Esc.",
+            [(20, "20 steps"), (60, "60 steps"), (120, "120 steps"), (200, "200 steps")], _draft.ScrollMaxFrames, v => Change(s => s.ScrollMaxFrames = v)));
+        panel.Children.Add(Ui.Caption("Scrolling capture scrolls the window for you, which needs the Accessibility switch for OddSnap in System Settings, Privacy & Security."));
 
         // Uploads
-        panel.Children.Add(Ui.Section("Uploads"));
+        panel.Children.Add(Ui.Section(L.T("Uploads")));
         panel.Children.Add(UploadsEditor());
+        panel.Children.Add(AiRedirectEditor());
 
         // Shortcuts
         panel.Children.Add(Ui.Section("Shortcuts"));
@@ -108,7 +148,7 @@ internal sealed class SettingsWindow : Window
 
     private static Control Toggle(string label, string? description, bool value, Action<bool> onChange)
     {
-        var box = new CheckBox { Content = label, IsChecked = value };
+        var box = new CheckBox { Content = L.T(label), IsChecked = value };
         box.IsCheckedChanged += (_, _) => onChange(box.IsChecked == true);
         return description is null ? box : Ui.Column(0, box, Indented(Ui.Caption(description)));
     }
@@ -213,7 +253,7 @@ internal sealed class SettingsWindow : Window
                 Change(s => s.CaptureDelaySeconds = choices[combo.SelectedIndex]);
         };
         return Ui.Column(4,
-            Ui.Text("Delay before capture"),
+            Ui.Text("Capture delay"),
             combo,
             Ui.Caption("Time to open a menu or hover something before the capture starts. Also in the menu bar under Delay."));
     }
@@ -388,6 +428,71 @@ internal sealed class SettingsWindow : Window
         return row;
     }
 
+    private Control Choice<T>(string label, string? caption, IReadOnlyList<(T Value, string Label)> items, T current, Action<T> onChange)
+    {
+        var combo = new ComboBox
+        {
+            ItemsSource = items.Select(i => i.Label).ToList(),
+            SelectedIndex = Math.Max(0, items.ToList().FindIndex(i => EqualityComparer<T>.Default.Equals(i.Value, current))),
+            MinWidth = 200,
+        };
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedIndex >= 0)
+                onChange(items[combo.SelectedIndex].Value);
+        };
+        return caption is null
+            ? Ui.Column(4, Ui.Text(L.T(label)), combo)
+            : Ui.Column(4, Ui.Text(L.T(label)), combo, Ui.Caption(caption));
+    }
+
+    private Control TextSetting(string label, string caption, string value, Action<string> onChange)
+    {
+        var box = new TextBox { Text = value, MinWidth = 300 };
+        box.LostFocus += (_, _) => onChange((box.Text ?? "").Trim());
+        return Ui.Column(4, Ui.Text(L.T(label)), box, Ui.Caption(caption));
+    }
+
+    private Control LanguageChoice()
+    {
+        var items = new List<(string Value, string Label)> { ("", L.T("Same as the Mac")) };
+        items.AddRange(L.LanguageCodes.Select(c => (c, L.NativeName(c))));
+        return Choice(L.T("Interface language"), "Interface text comes from the Windows app's translations; text it does not cover stays in English. Reopen windows to see the change.",
+            items, _draft.Language, v =>
+            {
+                Change(s => s.Language = v);
+                L.Use(v);
+            });
+    }
+
+    private Control OpenAtLoginToggle()
+    {
+        var status = _controller.LoginStatus;
+        if (status == Platform.LoginItemStatus.Unavailable)
+            return Ui.Caption("Open at login needs OddSnap to run from OddSnap.app.");
+        return Toggle(L.T("Open at login"), "OddSnap appears in System Settings, General, Login Items, where you can also turn it off.",
+            status is Platform.LoginItemStatus.Enabled or Platform.LoginItemStatus.RequiresApproval, v => _controller.SetOpenAtLogin(v));
+    }
+
+    private Control AiRedirectEditor()
+    {
+        var providers = new List<(AiChatProvider, string)>
+        {
+            (AiChatProvider.None, L.T("None")),
+            (AiChatProvider.ChatGpt, "ChatGPT"),
+            (AiChatProvider.Claude, "Claude"),
+            (AiChatProvider.Gemini, "Gemini"),
+            (AiChatProvider.GoogleLens, "Google Lens"),
+        };
+        var current = _draft.ImageUploadSettings.AiChatProvider == AiChatProvider.ClaudeOpus ? AiChatProvider.Claude : _draft.ImageUploadSettings.AiChatProvider;
+        var hosts = UploadFields.Destinations.Where(d => d is not UploadDestination.None).Select(d => (d, UploadFields.Label(d))).ToList();
+        return Ui.Column(8,
+            Choice("AI redirect", "From the capture card's More menu. ChatGPT, Claude and Gemini open with the capture on the clipboard to paste; Google Lens uploads it to a temporary host first, as on Windows.",
+                providers, current, v => Change(s => s.ImageUploadSettings.AiChatProvider = v)),
+            Choice("Google Lens upload host", null, hosts, UploadService.NormalizeAiChatUploadDestination(_draft.ImageUploadSettings.AiChatUploadDestination),
+                v => Change(s => s.ImageUploadSettings.AiChatUploadDestination = v)));
+    }
+
     private Control ShortcutRow(HotkeyAction action)
     {
         var recorder = new HotkeyRecorder(action, _draft.GetHotkey(action), combo => HotkeyCatalog.Refusal(combo, action, _draft.GetHotkey));
@@ -401,7 +506,7 @@ internal sealed class SettingsWindow : Window
             recorder.SetCombo(action.DefaultCombo);
             Change(s => s.SetHotkey(action, action.DefaultCombo));
         });
-        var label = new TextBlock { Text = action.Title, VerticalAlignment = VerticalAlignment.Center, Width = 150 };
+        var label = new TextBlock { Text = L.T(action.Title), VerticalAlignment = VerticalAlignment.Center, Width = 150 };
         var row = Ui.Row(label, recorder, reset);
         return Ui.Column(2, row, Indented(recorder.StatusText));
     }

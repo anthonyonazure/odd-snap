@@ -19,7 +19,7 @@ namespace OddSnap.Mac;
 /// history, the menu bar icon and the global shortcuts, and runs each capture through the
 /// pipeline to the after-capture card.
 /// </summary>
-internal sealed class AppController : IDisposable
+internal sealed partial class AppController : IDisposable
 {
     private readonly Application _app;
     private readonly IClassicDesktopStyleApplicationLifetime _desktop;
@@ -28,6 +28,7 @@ internal sealed class AppController : IDisposable
     private readonly MacHistory _history;
     private readonly CapturePipeline _pipeline;
     private readonly ICaptureEngine _engine;
+    private readonly INativeHelper _native = new NativeHelper();
     private readonly IScreenRecordingPermission _permission = new ScreenRecordingPermission();
     private readonly HotkeyPressFilter _pressFilter = new();
     private readonly Dictionary<string, bool> _hotkeyRegistered = [];
@@ -36,6 +37,7 @@ internal sealed class AppController : IDisposable
     private TrayIcon? _tray;
     private readonly Dictionary<string, NativeMenuItem> _captureMenuItems = [];
     private readonly Dictionary<int, NativeMenuItem> _delayMenuItems = [];
+    private NativeMenuItem? _recordMenuItem;
     private bool _busy;
     private CaptureCardWindow? _card;
     private SettingsWindow? _settingsWindow;
@@ -51,7 +53,9 @@ internal sealed class AppController : IDisposable
         _store = new MacSettingsStore(paths, new MacKeychain());
         _settings = _store.Load();
         _history = new MacHistory(paths);
-        _engine = new ScreencaptureEngine(new DisplayLocator());
+        // OddSnap's own overlay when the native helper is in the app; macOS's screencapture otherwise
+        // (for example when running straight from a build folder).
+        _engine = _native.Available ? new NativeCaptureEngine(_native) : new ScreencaptureEngine(new DisplayLocator());
         _pipeline = new CapturePipeline(paths, () => _settings, new MacPasteboard(), _history);
     }
 
@@ -65,6 +69,7 @@ internal sealed class AppController : IDisposable
 
     public void Start(LaunchCommand command, SingleInstance? instance)
     {
+        L.Use(_settings.Language);
         try
         {
             _history.Load();
@@ -97,6 +102,7 @@ internal sealed class AppController : IDisposable
         }
 
         Run(command);
+        CheckForUpdatesInBackground();
     }
 
     public void Run(LaunchCommand command)
@@ -104,7 +110,15 @@ internal sealed class AppController : IDisposable
         switch (command.Action)
         {
             case LaunchAction.Capture:
+                _pendingScript = command.Script;
                 _ = CaptureAsync(command.CaptureKind, command.DelaySeconds);
+                break;
+            case LaunchAction.Tool:
+                _pendingScript = command.Script;
+                RunTool(command.ToolName);
+                break;
+            case LaunchAction.CheckUpdates:
+                _ = CheckForUpdatesAsync(userAsked: true);
                 break;
             case LaunchAction.Settings:
                 ShowSettings();
@@ -187,6 +201,32 @@ internal sealed class AppController : IDisposable
         Dispatcher.UIThread.Post(() => RunAction(actionId));
     }
 
+    private string? _pendingScript;
+
+    /// <summary>The scripted selection a launch asked for, used once.</summary>
+    private string? TakeScript()
+    {
+        var script = _pendingScript;
+        _pendingScript = null;
+        return script;
+    }
+
+    private void RunTool(string? name)
+    {
+        switch (name)
+        {
+            case "ocr": _ = RecognizeTextAsync(); break;
+            case "scan": _ = ScanCodeAsync(); break;
+            case "picker": _ = PickColorAsync(); break;
+            case "ruler": _ = RulerAsync(); break;
+            case "sticker": _ = StickerFromSelectionAsync(); break;
+            case "upscale": _ = UpscaleFromSelectionAsync(); break;
+            case "scroll": _ = ScrollingCaptureAsync(); break;
+            case "record": _ = ToggleRecordingAsync(); break;
+            case "stop-recording": StopRecording(); break;
+        }
+    }
+
     private void RunAction(string actionId)
     {
         if (actionId == HotkeyCatalog.CaptureArea.Id)
@@ -195,11 +235,67 @@ internal sealed class AppController : IDisposable
             _ = CaptureAsync(CaptureKind.Window);
         else if (actionId == HotkeyCatalog.CaptureFullScreen.Id)
             _ = CaptureAsync(CaptureKind.FullScreen);
+        else if (actionId == HotkeyCatalog.ScrollingCapture.Id)
+            _ = ScrollingCaptureAsync();
+        else if (actionId == HotkeyCatalog.RecordScreen.Id)
+            _ = ToggleRecordingAsync();
+        else if (actionId == HotkeyCatalog.RecognizeText.Id)
+            _ = RecognizeTextAsync();
+        else if (actionId == HotkeyCatalog.ScanCode.Id)
+            _ = ScanCodeAsync();
+        else if (actionId == HotkeyCatalog.PickColor.Id)
+            _ = PickColorAsync();
+        else if (actionId == HotkeyCatalog.Ruler.Id)
+            _ = RulerAsync();
+        else if (actionId == HotkeyCatalog.Sticker.Id)
+            _ = StickerFromSelectionAsync();
+        else if (actionId == HotkeyCatalog.Upscale.Id)
+            _ = UpscaleFromSelectionAsync();
     }
 
     // ── Capture ─────────────────────────────────────────────────────────────────
 
-    public async Task CaptureAsync(CaptureKind kind, int? delaySeconds = null)
+    public Task CaptureAsync(CaptureKind kind, int? delaySeconds = null) =>
+        RunExclusiveAsync($"{kind} capture", waitForKeys: kind != CaptureKind.FullScreen, delaySeconds, async () =>
+        {
+            var frontmost = MacShell.FrontmostAppName();
+            var temporary = _paths.NewTemporaryCapturePath();
+            var request = new CaptureRequest(kind, temporary, PlaySound: !_settings.MuteSounds, _settings.IncludeWindowShadow, _settings.ReleaseCaptureDelayMs)
+            {
+                Script = TakeScript(),
+            };
+            var result = await _engine.CaptureAsync(request);
+            switch (result.Outcome)
+            {
+                case CaptureOutcome.Captured:
+                    await FinishCaptureAsync(result.FilePath!, frontmost);
+                    break;
+                case CaptureOutcome.Cancelled:
+                    MacLog.Info("capture", $"{kind} capture cancelled.");
+                    break;
+                case CaptureOutcome.Failed:
+                    MacLog.Warn("capture", $"{kind} capture failed: {result.Error}");
+                    NoticeWindow.Show("The screenshot didn't work", result.Error ?? "macOS did not return an image.");
+                    break;
+            }
+        });
+
+    /// <summary>Saves, copies and records a finished image, then shows the card (and uploads if set to).</summary>
+    private async Task<CaptureOutput> FinishCaptureAsync(string temporaryPng, string? frontmost)
+    {
+        var capturedAt = DateTime.Now;
+        var output = await Task.Run(() => _pipeline.Process(temporaryPng, capturedAt, frontmost));
+        ShowCard(output);
+        if (_settings.ShouldAutoUpload(hasFile: true))
+            _ = UploadAsync(output, _card);
+        return output;
+    }
+
+    /// <summary>
+    /// Runs one capture or tool at a time: checks Screen Recording, closes the last card, waits out
+    /// the chosen delay and, for shortcut-started selections, waits for the keys to come up.
+    /// </summary>
+    private async Task RunExclusiveAsync(string name, bool waitForKeys, int? delaySeconds, Func<Task> body)
     {
         if (_busy)
             return;
@@ -213,42 +309,21 @@ internal sealed class AppController : IDisposable
             var delay = delaySeconds ?? _settings.CaptureDelaySeconds;
             if (delay > 0)
             {
-                MacLog.Info("capture", $"{kind} capture in {delay} seconds.");
+                MacLog.Info("capture", $"{name} in {delay} seconds.");
                 await Task.Delay(TimeSpan.FromSeconds(delay));
             }
 
             // A shortcut fires while its keys are still down. Held Option or Shift would change
             // how the selection behaves, so wait (briefly) for them to come up first.
-            if (kind != CaptureKind.FullScreen)
+            if (waitForKeys)
                 await Task.Run(() => ModifierKeys.WaitUntilReleased(TimeSpan.FromMilliseconds(1500)));
-            MacLog.Info("capture", $"Starting {kind} capture.");
-
-            var frontmost = MacShell.FrontmostAppName();
-            var temporary = _paths.NewTemporaryCapturePath();
-            var request = new CaptureRequest(kind, temporary, PlaySound: !_settings.MuteSounds, _settings.IncludeWindowShadow);
-            var result = await _engine.CaptureAsync(request);
-            switch (result.Outcome)
-            {
-                case CaptureOutcome.Captured:
-                    var capturedAt = DateTime.Now;
-                    var output = await Task.Run(() => _pipeline.Process(result.FilePath!, capturedAt, frontmost));
-                    ShowCard(output);
-                    if (_settings.ShouldAutoUpload(hasFile: true))
-                        _ = UploadAsync(output, _card);
-                    break;
-                case CaptureOutcome.Cancelled:
-                    MacLog.Info("capture", $"{kind} capture cancelled.");
-                    break;
-                case CaptureOutcome.Failed:
-                    MacLog.Warn("capture", $"{kind} capture failed: {result.Error}");
-                    NoticeWindow.Show("The screenshot didn't work", result.Error ?? "macOS did not return an image.");
-                    break;
-            }
+            MacLog.Info("capture", $"Starting {name}.");
+            await body();
         }
         catch (Exception ex)
         {
-            MacLog.Error("capture", ex, "Capture failed.");
-            NoticeWindow.Show("The screenshot didn't work", ex.Message);
+            MacLog.Error("capture", ex, $"{name} failed.");
+            NoticeWindow.Show("That didn't work", ex.Message);
         }
         finally
         {
@@ -505,15 +580,27 @@ internal sealed class AppController : IDisposable
         menu.Add(CaptureItem(HotkeyCatalog.CaptureArea, CaptureKind.Area));
         menu.Add(CaptureItem(HotkeyCatalog.CaptureWindow, CaptureKind.Window));
         menu.Add(CaptureItem(HotkeyCatalog.CaptureFullScreen, CaptureKind.FullScreen));
+        menu.Add(ActionItem(HotkeyCatalog.ScrollingCapture, () => _ = ScrollingCaptureAsync()));
+        _recordMenuItem = ActionItem(HotkeyCatalog.RecordScreen, () => _ = ToggleRecordingAsync());
+        menu.Add(_recordMenuItem);
+        var tools = new NativeMenu();
+        tools.Add(ActionItem(HotkeyCatalog.RecognizeText, () => _ = RecognizeTextAsync()));
+        tools.Add(ActionItem(HotkeyCatalog.ScanCode, () => _ = ScanCodeAsync()));
+        tools.Add(ActionItem(HotkeyCatalog.PickColor, () => _ = PickColorAsync()));
+        tools.Add(ActionItem(HotkeyCatalog.Ruler, () => _ = RulerAsync()));
+        tools.Add(ActionItem(HotkeyCatalog.Sticker, () => _ = StickerFromSelectionAsync()));
+        tools.Add(ActionItem(HotkeyCatalog.Upscale, () => _ = UpscaleFromSelectionAsync()));
+        menu.Add(new NativeMenuItem(L.T("Tools")) { Menu = tools });
         menu.Add(DelayMenu());
         menu.Add(new NativeMenuItemSeparator());
-        menu.Add(Item("History…", ShowHistory));
-        menu.Add(Item("Open Captures Folder", OpenCapturesFolder));
+        menu.Add(Item(L.T("History") + "…", ShowHistory));
+        menu.Add(Item(L.T("Open Captures Folder"), OpenCapturesFolder));
         menu.Add(new NativeMenuItemSeparator());
-        menu.Add(Item("Settings…", ShowSettings, new KeyGesture(Key.OemComma, KeyModifiers.Meta)));
-        menu.Add(Item("About OddSnap", ShowAbout));
+        menu.Add(Item(L.T("Settings") + "…", ShowSettings, new KeyGesture(Key.OemComma, KeyModifiers.Meta)));
+        menu.Add(Item(L.T("Check for updates") + "…", () => _ = CheckForUpdatesAsync(userAsked: true)));
+        menu.Add(Item(L.T("About"), ShowAbout));
         menu.Add(new NativeMenuItemSeparator());
-        menu.Add(Item("Quit OddSnap", Quit, new KeyGesture(Key.Q, KeyModifiers.Meta)));
+        menu.Add(Item(L.T("Quit"), Quit, new KeyGesture(Key.Q, KeyModifiers.Meta)));
         return menu;
     }
 
@@ -523,7 +610,7 @@ internal sealed class AppController : IDisposable
         var submenu = new NativeMenu();
         foreach (var seconds in MacSettings.DelayChoices)
         {
-            var choice = new NativeMenuItem(seconds == 0 ? "No Delay" : $"{seconds} Seconds")
+            var choice = new NativeMenuItem(seconds == 0 ? L.T("No Delay") : string.Format(L.T("{0} Seconds"), seconds))
             {
                 ToggleType = NativeMenuItemToggleType.Radio,
                 IsChecked = _settings.CaptureDelaySeconds == seconds,
@@ -539,13 +626,15 @@ internal sealed class AppController : IDisposable
             submenu.Add(choice);
         }
 
-        return new NativeMenuItem("Delay") { Menu = submenu };
+        return new NativeMenuItem(L.T("Capture delay")) { Menu = submenu };
     }
 
-    private NativeMenuItem CaptureItem(HotkeyAction action, CaptureKind kind)
+    private NativeMenuItem CaptureItem(HotkeyAction action, CaptureKind kind) => ActionItem(action, () => _ = CaptureAsync(kind));
+
+    private NativeMenuItem ActionItem(HotkeyAction action, Action onClick)
     {
         var combo = _settings.GetHotkey(action);
-        var item = Item(action.Title, () => _ = CaptureAsync(kind), combo is null ? null : ToGesture(combo));
+        var item = Item(L.T(action.Title), onClick, combo is null ? null : ToGesture(combo));
         _captureMenuItems[action.Id] = item;
         return item;
     }
