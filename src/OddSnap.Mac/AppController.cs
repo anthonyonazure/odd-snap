@@ -10,6 +10,7 @@ using OddSnap.Mac.Hotkeys;
 using OddSnap.Mac.Platform;
 using OddSnap.Mac.Services;
 using OddSnap.Mac.UI;
+using OddSnap.Services;
 
 namespace OddSnap.Mac;
 
@@ -33,6 +34,8 @@ internal sealed class AppController : IDisposable
     private MacSettings _settings;
     private IGlobalHotkeys? _hotkeys;
     private TrayIcon? _tray;
+    private readonly Dictionary<string, NativeMenuItem> _captureMenuItems = [];
+    private readonly Dictionary<int, NativeMenuItem> _delayMenuItems = [];
     private bool _busy;
     private CaptureCardWindow? _card;
     private SettingsWindow? _settingsWindow;
@@ -45,7 +48,7 @@ internal sealed class AppController : IDisposable
         _app = app;
         _desktop = desktop;
         _paths = paths;
-        _store = new MacSettingsStore(paths);
+        _store = new MacSettingsStore(paths, new MacKeychain());
         _settings = _store.Load();
         _history = new MacHistory(paths);
         _engine = new ScreencaptureEngine(new DisplayLocator());
@@ -101,7 +104,7 @@ internal sealed class AppController : IDisposable
         switch (command.Action)
         {
             case LaunchAction.Capture:
-                _ = CaptureAsync(command.CaptureKind);
+                _ = CaptureAsync(command.CaptureKind, command.DelaySeconds);
                 break;
             case LaunchAction.Settings:
                 ShowSettings();
@@ -194,7 +197,7 @@ internal sealed class AppController : IDisposable
 
     // ── Capture ─────────────────────────────────────────────────────────────────
 
-    public async Task CaptureAsync(CaptureKind kind)
+    public async Task CaptureAsync(CaptureKind kind, int? delaySeconds = null)
     {
         if (_busy)
             return;
@@ -205,6 +208,13 @@ internal sealed class AppController : IDisposable
                 return;
 
             _card?.Close();
+            var delay = delaySeconds ?? _settings.CaptureDelaySeconds;
+            if (delay > 0)
+            {
+                MacLog.Info("capture", $"{kind} capture in {delay} seconds.");
+                await Task.Delay(TimeSpan.FromSeconds(delay));
+            }
+
             var frontmost = MacShell.FrontmostAppName();
             var temporary = _paths.NewTemporaryCapturePath();
             var request = new CaptureRequest(kind, temporary, PlaySound: !_settings.MuteSounds, _settings.IncludeWindowShadow);
@@ -215,6 +225,8 @@ internal sealed class AppController : IDisposable
                     var capturedAt = DateTime.Now;
                     var output = await Task.Run(() => _pipeline.Process(result.FilePath!, capturedAt, frontmost));
                     ShowCard(output);
+                    if (_settings.ShouldAutoUpload(hasFile: true))
+                        _ = UploadAsync(output, _card);
                     break;
                 case CaptureOutcome.Cancelled:
                     MacLog.Info("capture", $"{kind} capture cancelled.");
@@ -272,7 +284,10 @@ internal sealed class AppController : IDisposable
     private void ShowCard(CaptureOutput output)
     {
         _card?.Close();
-        _card = new CaptureCardWindow(this, output, _settings.AfterCapture);
+        var manualUpload = _settings.ImageUploadDestination != UploadDestination.None && !_settings.ShouldAutoUpload(hasFile: true)
+            ? UploadTargetName(_settings.ImageUploadDestination)
+            : null;
+        _card = new CaptureCardWindow(this, output, _settings.AfterCapture, manualUpload);
         _card.Closed += (_, _) => _card = null;
         _card.ShowNear();
     }
@@ -282,6 +297,66 @@ internal sealed class AppController : IDisposable
         var output = LoadExisting(path);
         if (output is not null)
             ShowCard(output);
+    }
+
+    // ── Uploads ─────────────────────────────────────────────────────────────────
+
+    /// <summary>The destination's name as people know it.</summary>
+    internal static string UploadTargetName(UploadDestination destination) =>
+        destination == UploadDestination.TempHosts ? "a free public host" : UploadService.GetName(destination);
+
+    /// <summary>
+    /// Uploads a capture with the shared Windows upload service, then copies the link and records
+    /// it in history, the way the Windows app does.
+    /// </summary>
+    public async Task UploadAsync(CaptureOutput output, CaptureCardWindow? card)
+    {
+        var destination = _settings.ImageUploadDestination;
+        if (destination == UploadDestination.None)
+            return;
+        var target = UploadTargetName(destination);
+        var uploadSettings = _settings.ImageUploadSettings;
+        bool CardOpen() => card is { IsVisible: true };
+
+        var configurationError = UploadService.GetConfigurationError(destination, uploadSettings);
+        if (configurationError is not null)
+        {
+            _history.SetUpload(output.FilePath, null, target, configurationError);
+            if (CardOpen())
+                card!.ShowUploadFailed("Upload isn't set up yet: " + configurationError);
+            return;
+        }
+
+        if (CardOpen())
+            card!.ShowUploading(target);
+
+        UploadResult result;
+        try
+        {
+            var path = output.FilePath;
+            result = await Task.Run(() => UploadService.UploadAsync(path, destination, uploadSettings));
+        }
+        catch (Exception ex)
+        {
+            MacLog.Error("upload", ex, "Upload failed.");
+            result = new UploadResult { Error = ex.Message };
+        }
+
+        if (result.Success)
+        {
+            var provider = string.IsNullOrWhiteSpace(result.ProviderName) ? target : result.ProviderName;
+            _history.SetUpload(output.FilePath, result.Url, provider, null);
+            var copied = new MacPasteboard().WriteText(result.Url);
+            if (CardOpen())
+                card!.ShowUploaded(result.Url, copied);
+            MacLog.Info("upload", $"Uploaded to {provider}.");
+        }
+        else
+        {
+            _history.SetUpload(output.FilePath, null, target, result.Error);
+            if (CardOpen())
+                card!.ShowUploadFailed("Upload failed: " + result.Error);
+        }
     }
 
     public void OpenEditor(CaptureOutput output)
@@ -400,10 +475,20 @@ internal sealed class AppController : IDisposable
         TrayIcon.SetIcons(_app, [_tray]);
     }
 
+    /// <summary>
+    /// Updates the menu's shortcuts and delay ticks in place. The menu itself is never replaced:
+    /// Avalonia's macOS menu bridge throws when a tray icon is handed a new menu.
+    /// </summary>
     private void RefreshTrayMenu()
     {
-        if (_tray is not null)
-            _tray.Menu = BuildMenu();
+        foreach (var action in HotkeyCatalog.All)
+        {
+            if (_captureMenuItems.TryGetValue(action.Id, out var item))
+                item.Gesture = _settings.GetHotkey(action) is { } combo ? ToGesture(combo) : null;
+        }
+
+        foreach (var (seconds, item) in _delayMenuItems)
+            item.IsChecked = _settings.CaptureDelaySeconds == seconds;
     }
 
     private NativeMenu BuildMenu()
@@ -412,6 +497,7 @@ internal sealed class AppController : IDisposable
         menu.Add(CaptureItem(HotkeyCatalog.CaptureArea, CaptureKind.Area));
         menu.Add(CaptureItem(HotkeyCatalog.CaptureWindow, CaptureKind.Window));
         menu.Add(CaptureItem(HotkeyCatalog.CaptureFullScreen, CaptureKind.FullScreen));
+        menu.Add(DelayMenu());
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(Item("History…", ShowHistory));
         menu.Add(Item("Open Captures Folder", OpenCapturesFolder));
@@ -423,10 +509,37 @@ internal sealed class AppController : IDisposable
         return menu;
     }
 
+    /// <summary>A Delay submenu like Snapcraft's: the chosen wait applies to every capture until changed.</summary>
+    private NativeMenuItem DelayMenu()
+    {
+        var submenu = new NativeMenu();
+        foreach (var seconds in MacSettings.DelayChoices)
+        {
+            var choice = new NativeMenuItem(seconds == 0 ? "No Delay" : $"{seconds} Seconds")
+            {
+                ToggleType = NativeMenuItemToggleType.Radio,
+                IsChecked = _settings.CaptureDelaySeconds == seconds,
+            };
+            _delayMenuItems[seconds] = choice;
+            var value = seconds;
+            choice.Click += (_, _) =>
+            {
+                var updated = _settings.Clone();
+                updated.CaptureDelaySeconds = value;
+                ApplySettings(updated);
+            };
+            submenu.Add(choice);
+        }
+
+        return new NativeMenuItem("Delay") { Menu = submenu };
+    }
+
     private NativeMenuItem CaptureItem(HotkeyAction action, CaptureKind kind)
     {
         var combo = _settings.GetHotkey(action);
-        return Item(action.Title, () => _ = CaptureAsync(kind), combo is null ? null : ToGesture(combo));
+        var item = Item(action.Title, () => _ = CaptureAsync(kind), combo is null ? null : ToGesture(combo));
+        _captureMenuItems[action.Id] = item;
+        return item;
     }
 
     private static NativeMenuItem Item(string header, Action onClick, KeyGesture? gesture = null)

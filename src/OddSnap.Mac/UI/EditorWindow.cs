@@ -84,15 +84,21 @@ internal sealed class EditorWindow : Window
             Ui.Button("Save As…", () => _ = SaveAsAsync()),
             Ui.Button("Done", Done, primary: true, tip: "Save into the capture's file and copy (⌘S)"));
 
-        var left = Ui.Row(tools, colors, widths, _undo, _redo);
-        var toolbar = new DockPanel { Margin = new Thickness(10, 8), LastChildFill = false };
-        DockPanel.SetDock(left, Dock.Left);
-        DockPanel.SetDock(actions, Dock.Right);
-        toolbar.Children.Add(left);
-        toolbar.Children.Add(actions);
+        // Tools wrap onto a second line in a narrow window; the actions sit at the bottom right,
+        // so Done can never be pushed off the edge.
+        var toolbar = new WrapPanel { Margin = new Thickness(10, 8, 10, 4), ItemSpacing = 6, LineSpacing = 6 };
+        foreach (var part in new Control[] { tools, colors, widths, _undo, _redo })
+        {
+            part.VerticalAlignment = VerticalAlignment.Center;
+            toolbar.Children.Add(part);
+        }
 
         _status = Ui.Caption($"{output.Width} × {output.Height} pixels");
-        _status.Margin = new Thickness(12, 4, 12, 8);
+        _status.VerticalAlignment = VerticalAlignment.Center;
+        var bottom = new DockPanel { Margin = new Thickness(12, 6, 12, 10), LastChildFill = true };
+        DockPanel.SetDock(actions, Dock.Right);
+        bottom.Children.Add(actions);
+        bottom.Children.Add(_status);
 
         var canvasHost = new Border
         {
@@ -103,9 +109,9 @@ internal sealed class EditorWindow : Window
 
         var root = new DockPanel();
         DockPanel.SetDock(toolbar, Dock.Top);
-        DockPanel.SetDock(_status, Dock.Bottom);
+        DockPanel.SetDock(bottom, Dock.Bottom);
         root.Children.Add(toolbar);
-        root.Children.Add(_status);
+        root.Children.Add(bottom);
         root.Children.Add(canvasHost);
         Content = root;
 
@@ -123,7 +129,7 @@ internal sealed class EditorWindow : Window
         var maxHeight = screen is null ? 800 : screen.WorkingArea.Height / screen.Scaling * 0.85;
         // A Retina capture has two pixels per point; show it at its on-screen size when it fits.
         var pointScale = screen?.Scaling ?? 2;
-        var chromeHeight = 110;
+        var chromeHeight = 130;
         var fit = AnnotationGeometry.FitRect(
             new Size(output.Width / pointScale, output.Height / pointScale),
             new Size(maxWidth - 24, maxHeight - chromeHeight - 24));

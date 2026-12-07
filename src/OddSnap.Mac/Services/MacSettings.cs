@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using OddSnap.Mac.Hotkeys;
+using OddSnap.Mac.Platform;
+using OddSnap.Services;
 
 namespace OddSnap.Mac.Services;
 
@@ -37,6 +39,28 @@ internal sealed class MacSettings
     public bool MuteSounds { get; set; }
     public bool IncludeWindowShadow { get; set; }
 
+    /// <summary>Seconds to wait before a capture starts (0, 3, 5 or 10), for menus and hovers that close on a click.</summary>
+    public int CaptureDelaySeconds { get; set; }
+
+    public static IReadOnlyList<int> DelayChoices { get; } = [0, 3, 5, 10];
+
+    // Uploads, with the same names and meaning as the Windows settings. The secret fields of
+    // ImageUploadSettings are blank in the settings file; the store keeps them in the Keychain.
+    public UploadDestination ImageUploadDestination { get; set; } = UploadDestination.None;
+    public bool AutoUploadScreenshots { get; set; } = true;
+    public UploadSettings ImageUploadSettings { get; set; } = new();
+
+    /// <summary>Upload destinations the Mac app offers (AI redirects and the retired transfer.sh are left out).</summary>
+    public static bool IsSupportedDestination(UploadDestination destination) =>
+        Enum.IsDefined(destination) && destination is not (UploadDestination.AiChat or UploadDestination.TransferSh);
+
+    /// <summary>Whether a finished capture should upload on its own, by the Windows app's rule.</summary>
+    public bool ShouldAutoUpload(bool hasFile) =>
+        UploadService.ShouldUploadScreenshot(
+            new OddSnap.Models.AppSettings { AutoUploadScreenshots = AutoUploadScreenshots, ImageUploadDestination = ImageUploadDestination },
+            hasFile,
+            useAiRedirect: false);
+
     /// <summary>Shortcut per action id. A missing key means "use the default"; a null value means "no shortcut".</summary>
     public Dictionary<string, HotkeyCombo?> Hotkeys { get; set; } = [];
 
@@ -57,6 +81,11 @@ internal sealed class MacSettings
             CaptureImageFormat = MacImageFormat.Png;
         if (!Enum.IsDefined(AfterCapture))
             AfterCapture = AfterCaptureAction.PreviewAndCopy;
+        if (!DelayChoices.Contains(CaptureDelaySeconds))
+            CaptureDelaySeconds = 0;
+        ImageUploadSettings ??= new UploadSettings();
+        if (!IsSupportedDestination(ImageUploadDestination))
+            ImageUploadDestination = UploadDestination.None;
         Hotkeys ??= [];
         foreach (var key in Hotkeys.Keys.ToList())
         {
@@ -82,8 +111,14 @@ internal sealed class MacSettingsStore
     };
 
     private readonly MacPaths _paths;
+    private readonly ISecretStore _secrets;
+    private readonly Dictionary<string, string> _savedSecrets = [];
 
-    public MacSettingsStore(MacPaths paths) => _paths = paths;
+    public MacSettingsStore(MacPaths paths, ISecretStore secrets)
+    {
+        _paths = paths;
+        _secrets = secrets;
+    }
 
     public MacSettings Load()
     {
@@ -102,15 +137,56 @@ internal sealed class MacSettingsStore
         }
 
         settings.Normalize(_paths);
+        var migrated = LoadSecrets(settings.ImageUploadSettings);
+        if (migrated)
+            Save(settings);
         return settings;
     }
 
+    /// <summary>Writes settings.json without any secret, and each changed secret to the Keychain.</summary>
     public void Save(MacSettings settings)
     {
+        foreach (var field in UploadSecrets.Fields)
+        {
+            var value = field.Get(settings.ImageUploadSettings) ?? "";
+            if (_savedSecrets.TryGetValue(field.Account, out var saved) ? saved == value : value.Length == 0)
+                continue;
+            if (_secrets.Set(field.Account, value))
+                _savedSecrets[field.Account] = value;
+        }
+
+        var forFile = settings.Clone();
+        foreach (var field in UploadSecrets.Fields)
+            field.Set(forFile.ImageUploadSettings, "");
+
         Directory.CreateDirectory(_paths.DataDirectory);
         var temp = _paths.SettingsPath + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(settings, JsonOptions));
+        File.WriteAllText(temp, JsonSerializer.Serialize(forFile, JsonOptions));
         File.Move(temp, _paths.SettingsPath, overwrite: true);
+    }
+
+    /// <summary>
+    /// Fills the secret fields from the Keychain. A secret found in the file instead (typed in
+    /// by hand) wins and is moved to the Keychain; returns true when that happened.
+    /// </summary>
+    private bool LoadSecrets(UploadSettings upload)
+    {
+        var migrated = false;
+        foreach (var field in UploadSecrets.Fields)
+        {
+            var inFile = field.Get(upload) ?? "";
+            if (inFile.Length > 0)
+            {
+                migrated = true;
+                continue;
+            }
+
+            var stored = _secrets.Get(field.Account) ?? "";
+            _savedSecrets[field.Account] = stored;
+            field.Set(upload, stored);
+        }
+
+        return migrated;
     }
 
     private void TryKeepUnreadableCopy()

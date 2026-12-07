@@ -1,6 +1,7 @@
 using System.Text;
 using Avalonia;
 using OddSnap.Mac.Editing;
+using OddSnap.Mac.Platform;
 using OddSnap.Mac.Services;
 using Xunit;
 
@@ -23,7 +24,7 @@ public sealed class ServicesTests
     public void SettingsStore_RoundTripsAndRepairs()
     {
         using var home = new TempHome();
-        var store = new MacSettingsStore(home.Paths);
+        var store = new MacSettingsStore(home.Paths, new InMemorySecretStore());
 
         var fresh = store.Load();
         Assert.Equal(home.Paths.DefaultSaveDirectory, fresh.SaveDirectory);
@@ -46,7 +47,7 @@ public sealed class ServicesTests
         Directory.CreateDirectory(home.Paths.DataDirectory);
         File.WriteAllText(home.Paths.SettingsPath, "{ not json");
 
-        var settings = new MacSettingsStore(home.Paths).Load();
+        var settings = new MacSettingsStore(home.Paths, new InMemorySecretStore()).Load();
 
         Assert.True(settings.SaveToFile);
         Assert.True(File.Exists(home.Paths.SettingsPath + ".unreadable"));

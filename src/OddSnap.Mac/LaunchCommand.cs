@@ -19,7 +19,7 @@ public enum LaunchAction
 /// the running copy. Each window and each capture can be opened this way, in the spirit of the
 /// Windows app's --settings switch, so scripts and checks never need to click the menu bar.
 /// </summary>
-public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind = CaptureKind.Area, string? Path = null)
+public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind = CaptureKind.Area, string? Path = null, int? DelaySeconds = null)
 {
     public static readonly LaunchCommand Nothing = new(LaunchAction.None);
 
@@ -32,12 +32,13 @@ public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind 
             switch (arg.ToLowerInvariant())
             {
                 case "--capture":
-                    return Next()?.ToLowerInvariant() switch
+                    var kind = Next()?.ToLowerInvariant() switch
                     {
-                        "window" => new LaunchCommand(LaunchAction.Capture, CaptureKind.Window),
-                        "fullscreen" or "full-screen" or "screen" => new LaunchCommand(LaunchAction.Capture, CaptureKind.FullScreen),
-                        _ => new LaunchCommand(LaunchAction.Capture, CaptureKind.Area),
+                        "window" => CaptureKind.Window,
+                        "fullscreen" or "full-screen" or "screen" => CaptureKind.FullScreen,
+                        _ => CaptureKind.Area,
                     };
+                    return new LaunchCommand(LaunchAction.Capture, kind, DelaySeconds: DelayAfter(args, i));
                 case "--settings":
                     return new LaunchCommand(LaunchAction.Settings);
                 case "--history":
@@ -54,5 +55,18 @@ public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind 
         }
 
         return Nothing;
+    }
+
+    /// <summary>The value of a --delay switch anywhere after <paramref name="start"/>, clamped to 0 to 60 seconds.</summary>
+    private static int? DelayAfter(IReadOnlyList<string> args, int start)
+    {
+        for (var i = start; i + 1 < args.Count; i++)
+        {
+            if (args[i].Equals("--delay", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(args[i + 1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var seconds))
+                return Math.Clamp(seconds, 0, 60);
+        }
+
+        return null;
     }
 }

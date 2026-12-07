@@ -90,7 +90,7 @@ while IFS= read -r -d '' file; do
 done < <(find "$APP/Contents/MacOS" -type f -print0)
 codesign --force --sign "$IDENTITY" --timestamp=none "$APP"
 codesign --verify --deep --strict "$APP"
-echo "Designated requirement: $(codesign -d -r- "$APP" 2>&1 | sed -n 's/^designated => //p')"
+echo "Designated requirement: $(codesign -d -r- "$APP" 2>&1 | sed -n 's/^#* *designated => //p')"
 
 mkdir -p "$OUTPUT"
 rm -rf "$OUTPUT/OddSnap.app"

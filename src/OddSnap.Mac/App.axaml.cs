@@ -12,6 +12,13 @@ public sealed partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        // A menu bar app should survive one failed click: log the error and keep running.
+        Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            MacLog.Error("ui", e.Exception, "A window action failed.");
+            e.Handled = true;
+        };
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             _controller = new AppController(this, desktop, Program.Paths);

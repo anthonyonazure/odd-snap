@@ -62,7 +62,18 @@ public sealed class AnnotationCanvas : Control
         OnChanged();
     }
 
-    private Rect ImageRect => AnnotationGeometry.FitRect(new Size(PixelWidth, PixelHeight), Bounds.Size);
+    /// <summary>
+    /// Where the image sits in the control. Its natural size is its pixels divided by the
+    /// display's scale, so a Retina capture shows at the size it had on screen, never larger.
+    /// </summary>
+    private Rect ImageRect
+    {
+        get
+        {
+            var scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
+            return AnnotationGeometry.FitRect(new Size(PixelWidth / scaling, PixelHeight / scaling), Bounds.Size);
+        }
+    }
 
     private double ViewScale => PixelWidth > 0 ? ImageRect.Width / PixelWidth : 1;
 

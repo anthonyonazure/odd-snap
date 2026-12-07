@@ -44,6 +44,7 @@ internal sealed class HistoryWindow : Window
     private readonly ListBox _list;
     private readonly TextBlock _summary;
     private readonly StackPanel _selectionActions;
+    private readonly Button _copyLink;
 
     public HistoryWindow(AppController controller)
     {
@@ -59,8 +60,14 @@ internal sealed class HistoryWindow : Window
         _summary = Ui.Caption("");
         _summary.VerticalAlignment = VerticalAlignment.Center;
 
+        _copyLink = Ui.Button("Copy Link", () => WithSelected(e =>
+        {
+            if (!string.IsNullOrWhiteSpace(e.UploadUrl))
+                _summary.Text = new MacPasteboard().WriteText(e.UploadUrl) ? "Link copied." : "The clipboard refused the link.";
+        }));
         _selectionActions = Ui.Row(
             Ui.Button("Copy", () => WithSelected(CopyEntry)),
+            _copyLink,
             Ui.Button("Edit", () => WithSelected(e => _controller.OpenFileInEditor(e.FilePath))),
             Ui.Button("Show in Finder", () => WithSelected(e => MacShell.RevealInFinder(e.FilePath))),
             Ui.Button("Move to Trash", () => WithSelected(e => _controller.History.Remove(e, deleteFile: true))));
@@ -136,13 +143,20 @@ internal sealed class HistoryWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxWidth = 200,
         };
-        var detail = Ui.Caption($"{item.Entry.CapturedAt:g} · {item.Entry.Width} × {item.Entry.Height}");
+        var uploaded = string.IsNullOrWhiteSpace(item.Entry.UploadProvider) || string.IsNullOrWhiteSpace(item.Entry.UploadUrl)
+            ? ""
+            : $" · {item.Entry.UploadProvider}";
+        var detail = Ui.Caption($"{item.Entry.CapturedAt:g} · {item.Entry.Width} × {item.Entry.Height}{uploaded}");
         detail.MaxWidth = 200;
         ToolTip.SetTip(name, item.Entry.FilePath);
         return new StackPanel { Width = 208, Margin = new Thickness(4), Spacing = 3, Children = { image, name, detail } };
     }
 
-    private void UpdateSelectionState() => _selectionActions.IsEnabled = _list.SelectedItem is HistoryItem;
+    private void UpdateSelectionState()
+    {
+        _selectionActions.IsEnabled = _list.SelectedItem is HistoryItem;
+        _copyLink.IsVisible = _list.SelectedItem is HistoryItem { Entry.UploadUrl: { Length: > 0 } };
+    }
 
     private void WithSelected(Action<HistoryEntry> action)
     {

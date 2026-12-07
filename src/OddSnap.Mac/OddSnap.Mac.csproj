@@ -3,7 +3,8 @@
   <!--
     OddSnap for macOS: a menu bar app built with Avalonia. It shares the platform-neutral
     pieces of the Windows app (file naming, save paths, the SQLite history store) by linking
-    those source files, so the Windows project keeps its layout. Licensed GPL-3.0-or-later,
+    those source files, so the Windows project keeps its layout. Shared/WindowsShims.cs stands
+    in for the three Windows classes those files reach for. Licensed GPL-3.0-or-later,
     like the rest of OddSnap.
   -->
   <PropertyGroup>
@@ -41,6 +42,12 @@
     <Compile Include="..\OddSnap\Services\History\HistoryEntries.cs" Link="Shared\HistoryEntries.cs" />
     <Compile Include="..\OddSnap\Services\History\HistoryEntryUtilities.cs" Link="Shared\HistoryEntryUtilities.cs" />
     <Compile Include="..\OddSnap\Services\History\HistoryStore.cs" Link="Shared\HistoryStore.cs" />
+    <Compile Include="..\OddSnap\Services\AppDiagnostics.cs" Link="Shared\AppDiagnostics.cs" />
+    <Compile Include="..\OddSnap\Services\PerformanceTrace.cs" Link="Shared\PerformanceTrace.cs" />
+    <Compile Include="..\OddSnap\Services\HttpContentReader.cs" Link="Shared\HttpContentReader.cs" />
+    <Compile Include="..\OddSnap\Services\UploadService.cs" Link="Shared\UploadService.cs" />
+    <Compile Include="..\OddSnap\Services\UploadService.PublicHosts.cs" Link="Shared\UploadService.PublicHosts.cs" />
+    <Compile Include="..\OddSnap\Services\UploadService.CloudTargets.cs" Link="Shared\UploadService.CloudTargets.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -52,6 +59,8 @@
     <PackageReference Include="Avalonia" Version="11.3.23" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+    <PackageReference Include="FluentFTP" Version="52.1.0" />
+    <PackageReference Include="SSH.NET" Version="2026.0.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.10" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
   </ItemGroup>

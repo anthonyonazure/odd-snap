@@ -20,22 +20,25 @@ namespace OddSnap.Mac.UI;
 internal sealed class CaptureCardWindow : Window
 {
     private const double CardWidth = 320;
-    private const double CardHeight = 268;
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(7);
 
     private readonly AppController _controller;
     private CaptureOutput _output;
     private readonly DispatcherTimer _timer;
     private readonly TextBlock _status;
+    private readonly Button _uploadButton;
+    private readonly Button _linkButton;
+    private bool _busy;
+    private readonly Border _content;
+    private string? _link;
 
-    public CaptureCardWindow(AppController controller, CaptureOutput output, AfterCaptureAction afterCapture)
+    public CaptureCardWindow(AppController controller, CaptureOutput output, AfterCaptureAction afterCapture, string? uploadTarget)
     {
         _controller = controller;
         _output = output;
 
         Title = "OddSnap capture";
         Width = CardWidth;
-        Height = CardHeight;
         CanResize = false;
         ShowInTaskbar = false;
         ShowActivated = false;
@@ -75,21 +78,39 @@ internal sealed class CaptureCardWindow : Window
         buttons.Children.Add(Small("Save As…", () => _ = SaveAsAsync()));
         buttons.Children.Add(Small("Finder", () => MacShell.RevealInFinder(_output.FilePath)));
 
+        // Second row: upload, when a destination is set up, and the link once it exists.
+        _uploadButton = Small(uploadTarget is null ? "Upload" : $"Upload to {uploadTarget}", () => _ = _controller.UploadAsync(_output, this));
+        _uploadButton.IsVisible = uploadTarget is not null;
+        _linkButton = Small("Open Link", () =>
+        {
+            if (_link is not null)
+                MacShell.Open(_link);
+        });
+        _linkButton.IsVisible = false;
+        var second = new StackPanel { Spacing = 4 };
+        second.Children.Add(_uploadButton);
+        second.Children.Add(_linkButton);
+
         var border = new Border
         {
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(10),
             BorderThickness = new Thickness(1),
             BorderBrush = new SolidColorBrush(Color.FromArgb(60, 128, 128, 128)),
-            Child = new StackPanel { Spacing = 6, Children = { header, preview, _status, buttons } },
+            Child = new StackPanel { Spacing = 6, Children = { header, preview, _status, buttons, second } },
         };
         border.Bind(Border.BackgroundProperty, border.GetResourceObservable("SystemRegionBrush"));
         Content = border;
+        _content = border;
 
         _timer = new DispatcherTimer { Interval = Lifetime };
         _timer.Tick += (_, _) => Close();
         PointerEntered += (_, _) => _timer.Stop();
-        PointerExited += (_, _) => _timer.Start();
+        PointerExited += (_, _) =>
+        {
+            if (!_busy)
+                _timer.Start();
+        };
         KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape)
@@ -98,21 +119,58 @@ internal sealed class CaptureCardWindow : Window
         Closed += (_, _) => _timer.Stop();
     }
 
-    /// <summary>Shows the card in the bottom-right corner of the main display.</summary>
+    /// <summary>Shows the card in the bottom-right corner of the main display, as tall as its content.</summary>
     public void ShowNear()
     {
+        _content.Measure(new Size(CardWidth, double.PositiveInfinity));
+        Height = Math.Ceiling(Math.Max(120, _content.DesiredSize.Height));
         var screen = Screens.Primary ?? Screens.All.FirstOrDefault();
         if (screen is not null)
         {
-            var scale = screen.Scaling;
-            var area = screen.WorkingArea;
-            var margin = (int)(16 * scale);
-            Position = new PixelPoint(
-                area.Right - (int)(CardWidth * scale) - margin,
-                area.Bottom - (int)(CardHeight * scale) - margin);
+            Position = CornerPosition(screen.WorkingArea, screen.Scaling, CardWidth, Height);
+            MacLog.Info("card", $"Working area {screen.WorkingArea}, scale {screen.Scaling}, card at {Position}.");
         }
 
         Show();
+        _timer.Start();
+    }
+
+    /// <summary>The top-left pixel for a card of the given size in points, 16 points in from the corner.</summary>
+    internal static PixelPoint CornerPosition(PixelRect workingArea, double scale, double width, double height)
+    {
+        var margin = (int)Math.Round(16 * scale);
+        return new PixelPoint(
+            workingArea.Right - (int)Math.Round(width * scale) - margin,
+            workingArea.Bottom - (int)Math.Round(height * scale) - margin);
+    }
+
+    // ── Upload progress, driven by AppController.UploadAsync ───────────────────────
+
+    public void ShowUploading(string target)
+    {
+        _busy = true;
+        _timer.Stop();
+        _uploadButton.IsEnabled = false;
+        _status.Text = $"Uploading to {target}…";
+    }
+
+    public void ShowUploaded(string url, bool copied)
+    {
+        _busy = false;
+        _link = url;
+        var host = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : "link";
+        _status.Text = copied ? $"Uploaded. Link copied · {host}" : $"Uploaded to {host}.";
+        _uploadButton.IsVisible = false;
+        _linkButton.IsVisible = true;
+        _timer.Start();
+    }
+
+    public void ShowUploadFailed(string message)
+    {
+        _busy = false;
+        _status.Text = message;
+        _uploadButton.IsEnabled = true;
+        _timer.Interval = Lifetime * 2;
         _timer.Start();
     }
 

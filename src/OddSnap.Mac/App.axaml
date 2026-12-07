@@ -4,7 +4,13 @@
              Name="OddSnap"
              RequestedThemeVariant="Default">
   <Application.Styles>
-    <FluentTheme />
+    <!-- Window backgrounds in the greys macOS itself uses, rather than Fluent's pure black and white. -->
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" RegionColor="#FF1E1E1E" />
+        <ColorPaletteResources x:Key="Light" RegionColor="#FFF5F5F5" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
     <Style Selector="TextBlock.caption">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="Opacity" Value="0.7" />

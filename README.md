@@ -30,6 +30,9 @@
   <br />
   <br />
   Or with winget: <code>winget install --id JasperDevs.OddSnap -e</code>
+  <br />
+  <br />
+  macOS (preview): see <a href="src/OddSnap.Mac/README.md">OddSnap for Mac</a> to install or build it.
 </p>
 
 <h2 align="center">Features</h2>

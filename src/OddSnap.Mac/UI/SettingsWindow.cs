@@ -8,6 +8,7 @@ using OddSnap.AppModel.Settings;
 using OddSnap.Helpers;
 using OddSnap.Mac.Hotkeys;
 using OddSnap.Mac.Services;
+using OddSnap.Services;
 
 namespace OddSnap.Mac.UI;
 
@@ -54,6 +55,11 @@ internal sealed class SettingsWindow : Window
         panel.Children.Add(Ui.Section("Capture"));
         panel.Children.Add(Toggle("Play the shutter sound", "macOS's own screenshot sound when a capture is taken.", !_draft.MuteSounds, v => Change(s => s.MuteSounds = !v)));
         panel.Children.Add(Toggle("Include the window's shadow", "Window captures keep the soft shadow macOS draws around windows.", _draft.IncludeWindowShadow, v => Change(s => s.IncludeWindowShadow = v)));
+        panel.Children.Add(DelayChoice());
+
+        // Uploads
+        panel.Children.Add(Ui.Section("Uploads"));
+        panel.Children.Add(UploadsEditor());
 
         // Shortcuts
         panel.Children.Add(Ui.Section("Shortcuts"));
@@ -192,6 +198,26 @@ internal sealed class SettingsWindow : Window
             Ui.Caption("Placeholders: {year} {month} {day} {hour} {min} {sec} {ms} {w} {h} {process} {rand}."));
     }
 
+    private Control DelayChoice()
+    {
+        var choices = MacSettings.DelayChoices;
+        var combo = new ComboBox
+        {
+            ItemsSource = choices.Select(c => c == 0 ? "No delay" : $"{c} seconds").ToList(),
+            SelectedIndex = Math.Max(0, choices.ToList().IndexOf(_draft.CaptureDelaySeconds)),
+            MinWidth = 140,
+        };
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedIndex >= 0)
+                Change(s => s.CaptureDelaySeconds = choices[combo.SelectedIndex]);
+        };
+        return Ui.Column(4,
+            Ui.Text("Delay before capture"),
+            combo,
+            Ui.Caption("Time to open a menu or hover something before the capture starts. Also in the menu bar under Delay."));
+    }
+
     private Control AfterCaptureChoice()
     {
         var definition = Definition("after_capture");
@@ -216,6 +242,150 @@ internal sealed class SettingsWindow : Window
             Ui.Text(definition?.Label ?? "After capture"),
             combo,
             Ui.Caption("The card shows a preview with Copy, Edit, Save As and Show in Finder. It closes on its own."));
+    }
+
+    private Control UploadsEditor()
+    {
+        var definition = Definition("upload_destination");
+        var destinations = UploadFields.Destinations;
+        var combo = new ComboBox
+        {
+            ItemsSource = destinations.Select(UploadFields.Label).ToList(),
+            SelectedIndex = Math.Max(0, destinations.ToList().IndexOf(_draft.ImageUploadDestination)),
+            MinWidth = 320,
+        };
+        var auto = Toggle("auto_upload_screenshots", _draft.AutoUploadScreenshots, v => Change(s => s.AutoUploadScreenshots = v));
+        var fields = new StackPanel { Spacing = 6, Margin = new Thickness(0, 4, 0, 0) };
+        var status = Ui.Caption("");
+
+        void RefreshStatus()
+        {
+            var destination = _draft.ImageUploadDestination;
+            auto.IsVisible = destination != UploadDestination.None;
+            status.Text = destination == UploadDestination.None
+                ? "Captures stay on this Mac."
+                : UploadService.GetConfigurationError(destination, _draft.ImageUploadSettings) is { } error
+                    ? "Not ready: " + error
+                    : $"Ready. After each capture the link is copied, like the Windows app.";
+        }
+
+        void BuildFields()
+        {
+            fields.Children.Clear();
+            foreach (var field in UploadFields.For(_draft.ImageUploadDestination))
+                fields.Children.Add(UploadFieldEditor(field, RefreshStatus));
+            if (fields.Children.Count > 0)
+                fields.Children.Add(Ui.Caption("Passwords, tokens and keys are kept in your macOS Keychain, never in the settings file."));
+            RefreshStatus();
+        }
+
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedIndex < 0)
+                return;
+            Change(s => s.ImageUploadDestination = destinations[combo.SelectedIndex]);
+            BuildFields();
+        };
+        BuildFields();
+
+        return Ui.Column(6,
+            Ui.Text(definition?.Label ?? "Upload destination"),
+            combo,
+            auto,
+            fields,
+            status);
+    }
+
+    private Control UploadFieldEditor(UploadField field, Action onSaved)
+    {
+        var label = new TextBlock { Text = field.Label, Width = 150, VerticalAlignment = VerticalAlignment.Center };
+        Control editor;
+        if (field.IsNumber)
+        {
+            var number = new NumericUpDown
+            {
+                Minimum = 0,
+                Maximum = 65535,
+                FormatString = "0",
+                Value = (int)(field.Property.GetValue(_draft.ImageUploadSettings) ?? 0),
+                MinWidth = 140,
+            };
+            number.LostFocus += (_, _) =>
+            {
+                Change(s => field.Property.SetValue(s.ImageUploadSettings, (int)(number.Value ?? 0)));
+                onSaved();
+            };
+            editor = number;
+        }
+        else if (field.IsSecret)
+        {
+            editor = SecretEditor(field, onSaved);
+        }
+        else
+        {
+            var box = new TextBox
+            {
+                Text = field.Property.GetValue(_draft.ImageUploadSettings) as string ?? "",
+                MinWidth = 300,
+                AcceptsReturn = field.Property.Name == nameof(UploadSettings.CustomHeaders),
+            };
+            Avalonia.Automation.AutomationProperties.SetName(box, field.Label);
+            box.LostFocus += (_, _) =>
+            {
+                var value = (box.Text ?? "").Trim();
+                Change(s => field.Property.SetValue(s.ImageUploadSettings, value));
+                onSaved();
+            };
+            editor = box;
+        }
+
+        var row = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(label, Dock.Left);
+        row.Children.Add(label);
+        row.Children.Add(editor);
+        return row;
+    }
+
+    /// <summary>
+    /// A secret is never loaded back into a text box, where accessibility tools could read it.
+    /// The box stays empty and says whether a value is saved; typing replaces it, Remove deletes it.
+    /// </summary>
+    private Control SecretEditor(UploadField field, Action onSaved)
+    {
+        bool Saved() => !string.IsNullOrEmpty(field.Property.GetValue(_draft.ImageUploadSettings) as string);
+        var box = new TextBox { PasswordChar = '•', MinWidth = 220 };
+        Avalonia.Automation.AutomationProperties.SetName(box, field.Label);
+        var remove = Ui.Button("Remove", () => { });
+        void Refresh()
+        {
+            box.Watermark = Saved() ? "Saved in the Keychain" : "Not set";
+            remove.IsVisible = Saved();
+        }
+
+        remove.Click += (_, _) =>
+        {
+            Change(s => field.Property.SetValue(s.ImageUploadSettings, ""));
+            Refresh();
+            onSaved();
+        };
+        box.LostFocus += (_, _) =>
+        {
+            var value = (box.Text ?? "").Trim();
+            if (value.Length == 0)
+                return;
+            Change(s => field.Property.SetValue(s.ImageUploadSettings, value));
+            box.Text = "";
+            Refresh();
+            onSaved();
+        };
+        Refresh();
+
+        var row = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(remove, Dock.Right);
+        remove.Margin = new Thickness(6, 0, 0, 0);
+        row.Children.Add(remove);
+        row.Children.Add(box);
+        return row;
     }
 
     private Control ShortcutRow(HotkeyAction action)

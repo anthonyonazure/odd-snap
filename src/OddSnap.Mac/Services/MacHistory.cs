@@ -86,6 +86,33 @@ internal sealed class MacHistory
         Changed?.Invoke();
     }
 
+    /// <summary>Records the result of an upload on the capture's history entry.</summary>
+    public void SetUpload(string filePath, string? url, string provider, string? error)
+    {
+        HistoryEntry? entry;
+        lock (_gate)
+        {
+            entry = _entries.FirstOrDefault(e => string.Equals(e.FilePath, filePath, StringComparison.Ordinal));
+            if (entry is null)
+                return;
+            if (url is not null)
+            {
+                entry.UploadUrl = url;
+                entry.UploadProvider = provider;
+                entry.UploadError = null;
+            }
+            else
+            {
+                entry.UploadError = error;
+            }
+
+            entry = HistoryEntryUtilities.CloneEntry(entry);
+        }
+
+        Flush([entry], []);
+        Changed?.Invoke();
+    }
+
     /// <summary>Removes the entry and, when <paramref name="deleteFile"/> is set, moves its file to the Trash.</summary>
     public void Remove(HistoryEntry entry, bool deleteFile)
     {
