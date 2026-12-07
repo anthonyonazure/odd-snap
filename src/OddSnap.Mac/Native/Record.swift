@@ -29,6 +29,10 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate, @un
     var stream: SCStream?
     var startedAt: Date?
     var stopping = false
+    // Stop can arrive while the capture is still starting; it is acted on once the start finishes.
+    private let stateLock = NSLock()
+    private var captureStarted = false
+    private var stopRequested = false
 
     init(options: Options, out: String) {
         self.options = options
@@ -98,6 +102,17 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate, @un
             Lifeline.onStop { [weak self] command in self?.stop(reason: command) }
             try await stream.startCapture()
             startedAt = Date()
+            let stopEarly = stateLock.withLock { () -> Bool in
+                captureStarted = true
+                return stopRequested
+            }
+            if stopEarly {
+                // Stopped before anything was recorded: end cleanly and leave no file behind.
+                try? await stream.stopCapture()
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                try? FileManager.default.removeItem(atPath: out)
+                Output.cancelled("stopped before recording started")
+            }
             Output.progress(["event": "started", "width": config.width, "height": config.height])
             if let limit = options.double("max-seconds") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self] in self?.stop(reason: "limit") }
@@ -108,6 +123,12 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate, @un
     }
 
     func stop(reason: String) {
+        let deferred = stateLock.withLock { () -> Bool in
+            if captureStarted { return false }
+            stopRequested = true
+            return true
+        }
+        if deferred { return }
         guard !stopping, let stream else { return }
         stopping = true
         Task {
@@ -138,20 +159,47 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate, @un
 }
 
 /// Turns a recording into an animated GIF: --fps frames a second, at most --width pixels wide.
+/// Apple's GIF writer keeps every frame in memory until the file is finished, so a long recording
+/// gets fewer frames a second, then a smaller size, to stay within a memory budget; one too long
+/// even then is refused (OddSnap keeps the MP4) rather than exhausting the Mac's memory.
 enum GifCommand {
+    /// Pixels (frames times width times height) the writer may hold: measured at roughly 11 bytes
+    /// each, so a peak of about 650 MB.
+    static let pixelBudget = 60_000_000.0
+    static let minFps = 5
+    static let minWidth = 480.0
+
+    /// The frame rate and width to use, or nil when even the minimums would not fit the budget.
+    static func plan(duration: Double, aspect: Double, fps: Int, width: Double) -> (fps: Int, width: Double)? {
+        func cost(_ f: Int, _ w: Double) -> Double { duration * Double(f) * w * (w * aspect) }
+        var f = fps, w = width
+        while cost(f, w) > pixelBudget && f > minFps { f -= 1 }
+        while cost(f, w) > pixelBudget && w > minWidth { w = max(minWidth, w - 40) }
+        return cost(f, w) > pixelBudget ? nil : (f, w)
+    }
+
     static func run(_ options: Options) -> Never {
         let input = options.required("in")
         let out = options.required("out")
-        let fps = max(1, min(30, options.int("fps") ?? 12))
+        let requestedFps = max(1, min(30, options.int("fps") ?? 12))
         let maxWidth = Double(options.int("width") ?? 960)
         runAsync {
             let asset = AVURLAsset(url: URL(fileURLWithPath: input))
             do {
                 let duration = try await asset.load(.duration).seconds
                 guard duration > 0 else { Output.fail("The recording is empty.") }
+                var natural = CGSize(width: maxWidth, height: maxWidth * 9 / 16)
+                if let track = try await asset.loadTracks(withMediaType: .video).first {
+                    let size = try await track.load(.naturalSize)
+                    if size.width > 0 && size.height > 0 { natural = size }
+                }
+                let aspect = natural.height / natural.width
+                guard let (fps, width) = plan(duration: duration, aspect: aspect, fps: requestedFps, width: min(maxWidth, natural.width)) else {
+                    Output.fail("This recording is too long to turn into a GIF without running out of memory, so it was kept as an MP4. GIFs work for clips up to about a minute and a half.", code: "too-long")
+                }
                 let generator = AVAssetImageGenerator(asset: asset)
                 generator.appliesPreferredTrackTransform = true
-                generator.maximumSize = CGSize(width: maxWidth, height: maxWidth * 4)
+                generator.maximumSize = CGSize(width: width, height: width * 4)
                 generator.requestedTimeToleranceBefore = .zero
                 generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: CMTimeScale(fps * 2))
                 let count = max(1, Int(duration * Double(fps)))
@@ -169,7 +217,11 @@ enum GifCommand {
                     }
                 }
                 guard written > 0, CGImageDestinationFinalize(dest) else { Output.fail("Could not write the GIF.") }
-                Output.success(["path": out, "frames": written])
+                var fields: [String: Any] = ["path": out, "frames": written, "fps": fps, "width": Int(width)]
+                if fps < requestedFps || width < min(maxWidth, natural.width) {
+                    fields["note"] = "To fit in memory, the GIF uses \(fps) frames a second at \(Int(width)) pixels wide."
+                }
+                Output.success(fields)
             } catch {
                 Output.fail("GIF conversion failed: \(error.localizedDescription)")
             }

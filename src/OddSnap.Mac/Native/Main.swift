@@ -141,10 +141,17 @@ enum Output {
 /// receive "stop" and "cancel" lines on standard input.
 enum Lifeline {
     private static var stopHandler: ((String) -> Void)?
+    // A "stop" that came before the command registered its handler (Stop pressed very early).
+    private static var pendingStop = false
     private static let lock = NSLock()
 
     static func onStop(_ handler: @escaping (String) -> Void) {
-        lock.lock(); stopHandler = handler; lock.unlock()
+        lock.lock()
+        stopHandler = handler
+        let early = pendingStop
+        pendingStop = false
+        lock.unlock()
+        if early { handler("stop") }
     }
 
     static func start(timeoutSeconds: Double, watchInput: Bool) {
@@ -172,7 +179,10 @@ enum Lifeline {
     }
 
     private static func deliver(_ command: String) {
-        lock.lock(); let handler = stopHandler; lock.unlock()
+        lock.lock()
+        let handler = stopHandler
+        if handler == nil && command == "stop" { pendingStop = true }
+        lock.unlock()
         if let handler {
             handler(command)
         } else if command != "stop" {

@@ -107,6 +107,7 @@ internal sealed partial class AppController
 
             var source = result.String("path") ?? mp4;
             var final = source;
+            string? gifNote = null;
             if (_settings.RecordingFormat == MacRecordingFormat.GIF)
             {
                 ToastWindow.Show(L.T("Making the GIF"), L.T("This can take a moment for long recordings."));
@@ -117,20 +118,26 @@ internal sealed partial class AppController
                 if (!converted.Ok)
                 {
                     TryDelete(gif);
-                    NoticeWindow.Show(L.T("GIF failed"), converted.Error + " The MP4 was kept.");
+                    if (converted.String("code") == "too-long")
+                        NoticeWindow.Show(L.T("Too long for a GIF"), converted.Error);
+                    else
+                        NoticeWindow.Show(L.T("GIF failed"), converted.Error + " The MP4 was kept.");
                 }
                 else
                 {
                     TryDelete(source);
                     final = gif;
+                    gifNote = converted.String("note");
                 }
             }
 
             var saved = SaveRecording(final, result.Number("seconds") ?? 0);
             new MacPasteboard().WriteFileUrl(saved);
+            if (gifNote is not null)
+                MacLog.Info("record", gifNote);
             ToastWindow.Show(
                 L.T("Recording saved"),
-                $"{Path.GetFileName(saved)} · {FormatDuration(result.Number("seconds") ?? 0)}",
+                $"{Path.GetFileName(saved)} · {FormatDuration(result.Number("seconds") ?? 0)}" + (gifNote is null ? "" : $" · {gifNote}"),
                 actionLabel: L.T("Show in Finder"),
                 action: () => MacShell.RevealInFinder(saved),
                 secondLabel: L.T("Open"),
