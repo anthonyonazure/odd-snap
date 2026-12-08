@@ -178,7 +178,10 @@ internal sealed partial class AppController
 
         MenuBarEntry RecordEntry()
         {
-            var entry = Action(HotkeyCatalog.RecordScreen, "capture", recording ? "Stop" : "Record", RecordTitle(settings.RecordingFormat, recording));
+            // The Panel tile shows the short name with the shortcut under it, so the short name
+            // itself says what a recording makes.
+            var tile = recording ? "Stop" : settings.RecordingFormat == MacRecordingFormat.GIF ? "Record GIF" : "Record Video";
+            var entry = Action(HotkeyCatalog.RecordScreen, "capture", tile, RecordTitle(settings.RecordingFormat, recording));
             // Under Record, say what it makes when no shortcut is shown there.
             return entry.Keys is null ? entry with { Keys = RecordDetail(settings.RecordingFormat) } : entry;
         }

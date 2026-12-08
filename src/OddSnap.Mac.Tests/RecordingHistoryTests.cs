@@ -1,3 +1,4 @@
+using OddSnap.Mac.Hotkeys;
 using OddSnap.Mac.Services;
 using OddSnap.Mac.UI;
 using OddSnap.Services;
@@ -47,10 +48,20 @@ public sealed class RecordingHistoryTests
 
         var video = AppController.BuildMenuState(new MacSettings(), recording: false).Items.Single(i => i.Id == "record-screen");
         Assert.Equal("Record Video", video.Title);
+        Assert.Equal("Record Video", video.Short);
         Assert.Equal("MP4 video", video.Keys);
         var gif = AppController.BuildMenuState(new MacSettings { RecordingFormat = MacRecordingFormat.GIF }, recording: false).Items.Single(i => i.Id == "record-screen");
         Assert.Equal("Record GIF", gif.Title);
+        Assert.Equal("Record GIF", gif.Short);
         Assert.Equal("GIF", gif.Keys);
+
+        // With a shortcut, the Panel tile shows the shortcut under the name, so the name says it.
+        var withKey = new MacSettings();
+        withKey.Hotkeys["record-screen"] = new HotkeyCombo(0x12, HotkeyModifiers.Control | HotkeyModifiers.Option);
+        Assert.NotNull(AppController.BuildMenuState(withKey, recording: false).Items.Single(i => i.Id == "record-screen").Key);
+        var keyed = AppController.BuildMenuState(withKey, recording: false).Items.Single(i => i.Id == "record-screen");
+        Assert.Equal("Record Video", keyed.Short);
+        Assert.Equal("Stop", AppController.BuildMenuState(withKey, recording: true).Items.Single(i => i.Id == "record-screen").Short);
     }
 
     [Fact]
