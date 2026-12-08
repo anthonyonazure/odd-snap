@@ -10,18 +10,21 @@ using OddSnap.Mac.Services;
 namespace OddSnap.Mac.UI;
 
 /// <summary>
-/// A short corner notice (a copied colour, a measurement, a saved recording) that never takes
-/// focus and leaves on its own. Only one shows at a time.
+/// A short corner notice (a copied colour, a measurement, a saved GIF) that never takes focus and
+/// leaves on its own. Only one shows at a time. It wears the same rounded, shadowed look as the
+/// capture card.
 /// </summary>
 internal sealed class ToastWindow : Window
 {
+    private const double ToastWidth = 340;
+    private const double Shadow = 10;
     private static ToastWindow? _current;
     private readonly DispatcherTimer _timer;
 
     private ToastWindow(string title, string message, string? swatchHex, string? actionLabel, Action? action, string? secondLabel, Action? second)
     {
         Title = "OddSnap";
-        Width = 320;
+        Width = ToastWidth + Shadow * 2;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
         ShowInTaskbar = false;
@@ -34,7 +37,11 @@ internal sealed class ToastWindow : Window
         var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
         if (!string.IsNullOrWhiteSpace(message))
-            text.Children.Add(Ui.Caption(message));
+        {
+            var detail = Ui.Caption(message);
+            detail.FontSize = 12;
+            text.Children.Add(detail);
+        }
 
         var row = new DockPanel { LastChildFill = true };
         if (swatchHex is not null && Color.TryParse(swatchHex, out var color))
@@ -47,23 +54,34 @@ internal sealed class ToastWindow : Window
                 Background = new SolidColorBrush(color),
                 Margin = new Thickness(0, 0, 10, 0),
                 BorderBrush = new SolidColorBrush(Color.FromArgb(80, 128, 128, 128)),
-                BorderThickness = new Thickness(1)
+                BorderThickness = new Thickness(1),
             };
             DockPanel.SetDock(swatch, Dock.Left);
             row.Children.Add(swatch);
         }
 
-        var close = new Button { Content = "✕", Padding = new Thickness(6, 2), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Top };
+        var close = new Button
+        {
+            Content = "✕",
+            FontSize = 11,
+            Padding = new Thickness(6, 2),
+            MinHeight = 0,
+            MinWidth = 0,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(8, -2, -4, 0),
+        };
         Avalonia.Automation.AutomationProperties.SetName(close, L.T("Close"));
         close.Click += (_, _) => Close();
         DockPanel.SetDock(close, Dock.Right);
         row.Children.Add(close);
         row.Children.Add(text);
 
-        var content = new StackPanel { Spacing = 8, Children = { row } };
+        var content = new StackPanel { Spacing = 10, Children = { row } };
         if (actionLabel is not null || secondLabel is not null)
         {
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
             if (secondLabel is not null && second is not null)
                 buttons.Children.Add(Ui.Button(secondLabel, () => { second(); Close(); }));
             if (actionLabel is not null && action is not null)
@@ -71,15 +89,16 @@ internal sealed class ToastWindow : Window
             content.Children.Add(buttons);
         }
 
-        var border = new Border
+        var border = Ui.Themed(new Border
         {
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(12, 10),
-            BorderThickness = new Thickness(1),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(60, 128, 128, 128)),
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(14, 12),
+            BorderThickness = new Thickness(0.5),
+            Margin = new Thickness(Shadow),
+            BoxShadow = BoxShadows.Parse("0 4 14 0 #38000000"),
             Child = content,
-        };
-        border.Bind(Border.BackgroundProperty, border.GetResourceObservable("SystemRegionBrush"));
+        }, Border.BackgroundProperty, "OsGroupBrush");
+        Ui.Themed(border, Border.BorderBrushProperty, "OsGroupBorderBrush");
         Content = border;
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(actionLabel is null ? 4 : 8) };
@@ -92,21 +111,30 @@ internal sealed class ToastWindow : Window
             if (ReferenceEquals(_current, this))
                 _current = null;
         };
-        border.Measure(new Size(320, double.PositiveInfinity));
+        border.Measure(new Size(ToastWidth + Shadow * 2, double.PositiveInfinity));
         Height = Math.Ceiling(border.DesiredSize.Height);
     }
 
     public static void Show(string title, string message, string? swatchHex = null, string? actionLabel = null, Action? action = null,
+        string? secondLabel = null, Action? second = null) => ShowWindow(title, message, swatchHex, actionLabel, action, secondLabel, second);
+
+    public static Window ShowWindow(string title, string message, string? swatchHex = null, string? actionLabel = null, Action? action = null,
         string? secondLabel = null, Action? second = null)
     {
         _current?.Close();
         var toast = new ToastWindow(title, message, swatchHex, actionLabel, action, secondLabel, second);
         var screen = toast.Screens.Primary ?? toast.Screens.All.FirstOrDefault();
         if (screen is not null)
-            toast.Position = CaptureCardWindow.CornerPosition(screen.WorkingArea, screen.Scaling, 320, toast.Height);
+        {
+            var corner = CaptureCardWindow.CornerPosition(screen.WorkingArea, screen.Scaling, toast.Width, toast.Height);
+            // The shadow margin sits inside the window, so pull it into the screen's margin.
+            toast.Position = new PixelPoint(corner.X + (int)(Shadow * screen.Scaling), corner.Y + (int)(Shadow * screen.Scaling));
+        }
+
         _current = toast;
         toast.Show();
         toast._timer.Start();
+        return toast;
     }
 }
 
@@ -120,27 +148,45 @@ internal sealed class OcrResultWindow : Window
     {
         Title = L.T("Recognized text");
         Icon = Ui.AppIcon();
-        Width = 560;
-        Height = 420;
-        MinWidth = 420;
-        MinHeight = 280;
+        Width = 600;
+        Height = 440;
+        MinWidth = 500;
+        MinHeight = 300;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Ui.CloseOnCommandW(this);
 
-        var box = new TextBox { Text = text, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
-        var status = Ui.Caption(controller.Settings.CopyRecognizedText ? L.T("Copied to clipboard") : "");
-        var target = new MacComboBox
+        var box = new TextBox
         {
-            ItemsSource = TargetLanguages.Select(L.NativeName).ToList(),
-            SelectedIndex = Math.Max(0, Array.IndexOf(TargetLanguages, controller.Settings.TranslateTo.Split('-')[0])),
-            MinWidth = 150,
+            Text = text,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            BorderThickness = new Thickness(0),
+            Background = Brushes.Transparent,
+            Padding = new Thickness(14, 12),
         };
+        Avalonia.Automation.AutomationProperties.SetName(box, L.T("Recognized text"));
+        var page = Ui.Themed(new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            BorderThickness = new Thickness(0.5),
+            Margin = new Thickness(Ui.WindowPadding, Ui.WindowPadding, Ui.WindowPadding, 0),
+            Child = box,
+            ClipToBounds = true,
+        }, Border.BackgroundProperty, "OsGroupBrush");
+        Ui.Themed(page, Border.BorderBrushProperty, "OsGroupBorderBrush");
+
+        var status = Ui.Caption(controller.Settings.CopyRecognizedText ? L.T("Copied to clipboard") : " ");
+        status.TextWrapping = TextWrapping.NoWrap;
+        status.TextTrimming = TextTrimming.CharacterEllipsis;
+        var targetIndex = Math.Max(0, Array.IndexOf(TargetLanguages, controller.Settings.TranslateTo.Split('-')[0]));
+        var target = Ui.Popup(TargetLanguages.Select(L.NativeName).ToList(), targetIndex, i => targetIndex = i, 140, "Translate to");
         ToolTip.SetTip(target, L.T("Translate to"));
         var original = text;
 
         var translate = Ui.Button(L.T("Translate"), () => { });
         translate.Click += async (_, _) =>
         {
-            var to = TargetLanguages[Math.Max(0, target.SelectedIndex)];
+            var to = TargetLanguages[targetIndex];
             translate.IsEnabled = false;
             status.Text = L.T("Translating…");
             var (ok, result) = await controller.TranslateAsync(original, controller.Settings.TranslateFrom, to);
@@ -164,28 +210,25 @@ internal sealed class OcrResultWindow : Window
             status.Text = new MacPasteboard().WriteText(box.Text ?? "") ? L.T("Copied to clipboard") : L.T("The clipboard refused the text.");
         }, primary: true);
 
-        var bar = new DockPanel { Margin = new Thickness(12, 8), LastChildFill = true };
-        var right = Ui.Row(target, translate, restore, copy);
-        DockPanel.SetDock(right, Dock.Right);
-        bar.Children.Add(right);
-        status.VerticalAlignment = VerticalAlignment.Center;
-        bar.Children.Add(status);
+        // Translation on the left, Copy on the right, the status line on its own row above them,
+        // so nothing has to squeeze when the window is narrow.
+        var translateGroup = Ui.Row(target, translate, restore);
+        var bar = new DockPanel { LastChildFill = false };
+        DockPanel.SetDock(translateGroup, Dock.Left);
+        DockPanel.SetDock(copy, Dock.Right);
+        bar.Children.Add(translateGroup);
+        bar.Children.Add(copy);
+        var footer = new StackPanel { Spacing = 8, Margin = new Thickness(Ui.WindowPadding, 10, Ui.WindowPadding, 16), Children = { status, bar } };
 
         var root = new DockPanel();
-        DockPanel.SetDock(bar, Dock.Bottom);
-        root.Children.Add(bar);
-        box.Margin = new Thickness(12, 12, 12, 0);
-        root.Children.Add(box);
+        DockPanel.SetDock(footer, Dock.Bottom);
+        root.Children.Add(footer);
+        root.Children.Add(page);
         Content = root;
-        KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.W && e.KeyModifiers.HasFlag(KeyModifiers.Meta))
-                Close();
-        };
     }
 }
 
-/// <summary>The small bar at the top of the screen while recording: time so far and Stop.</summary>
+/// <summary>The small bar at the top of the screen while recording: what is being recorded, time so far, and Stop.</summary>
 internal sealed class RecordingBarWindow : Window
 {
     private readonly DispatcherTimer _timer;
@@ -193,11 +236,11 @@ internal sealed class RecordingBarWindow : Window
     private readonly Button _stop;
     private readonly DateTime _started = DateTime.Now;
 
-    public RecordingBarWindow(Action stop)
+    public RecordingBarWindow(Action stop, string kind = "Video")
     {
         Title = "OddSnap recording";
-        Width = 220;
-        Height = 44;
+        Width = 260;
+        Height = 56;
         CanResize = false;
         ShowInTaskbar = false;
         ShowActivated = false;
@@ -206,25 +249,31 @@ internal sealed class RecordingBarWindow : Window
         Background = Brushes.Transparent;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
 
-        var dot = new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Background = Brushes.Red, VerticalAlignment = VerticalAlignment.Center };
-        _time = new TextBlock { Text = "0:00", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0) };
+        var dot = new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(Color.FromRgb(0xFF, 0x3B, 0x30)), VerticalAlignment = VerticalAlignment.Center };
+        _time = new TextBlock { Text = "0:00", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 6, 0) };
+        var label = Ui.Caption(L.T(kind));
+        label.VerticalAlignment = VerticalAlignment.Center;
+        label.TextWrapping = TextWrapping.NoWrap;
         _stop = Ui.Button(L.T("Stop"), stop, primary: true);
-        _stop.MinWidth = 70;
+        _stop.MinWidth = 64;
         var row = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(_stop, Dock.Right);
         DockPanel.SetDock(dot, Dock.Left);
+        DockPanel.SetDock(_time, Dock.Left);
         row.Children.Add(_stop);
         row.Children.Add(dot);
         row.Children.Add(_time);
-        var border = new Border
+        row.Children.Add(label);
+        var border = Ui.Themed(new Border
         {
-            CornerRadius = new CornerRadius(22),
-            Padding = new Thickness(14, 6, 6, 6),
+            CornerRadius = new CornerRadius(20),
+            Padding = new Thickness(16, 6, 6, 6),
+            Margin = new Thickness(8),
             Child = row,
-            BorderThickness = new Thickness(1),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(60, 128, 128, 128)),
-        };
-        border.Bind(Border.BackgroundProperty, border.GetResourceObservable("SystemRegionBrush"));
+            BorderThickness = new Thickness(0.5),
+            BoxShadow = BoxShadows.Parse("0 3 10 0 #38000000"),
+        }, Border.BackgroundProperty, "OsGroupBrush");
+        Ui.Themed(border, Border.BorderBrushProperty, "OsGroupBorderBrush");
         Content = border;
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -238,7 +287,7 @@ internal sealed class RecordingBarWindow : Window
         if (screen is not null)
         {
             var area = screen.WorkingArea;
-            Position = new PixelPoint(area.X + (area.Width - (int)(Width * screen.Scaling)) / 2, area.Y + (int)(10 * screen.Scaling));
+            Position = new PixelPoint(area.X + (area.Width - (int)(Width * screen.Scaling)) / 2, area.Y + (int)(4 * screen.Scaling));
         }
 
         Show();
@@ -260,34 +309,30 @@ internal sealed class UpdateWindow : Window
     {
         Title = L.T("Update available");
         Icon = Ui.AppIcon();
-        Width = 460;
+        Width = 520;
+        MinWidth = 440;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Ui.CloseOnCommandW(this);
 
         var notes = new TextBox
         {
             Text = string.IsNullOrWhiteSpace(release.Notes) ? L.T("No release notes.") : release.Notes,
             IsReadOnly = true,
             TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 200,
+            MaxHeight = 180,
+            MinHeight = 80,
         };
-        var buttons = Ui.Row(
-            Ui.Button(L.T("Skip This Version"), () => { skip(); Close(); }),
-            Ui.Button(L.T("Later"), Close),
-            Ui.Button(L.T("Install and Reopen"), () => { install(); Close(); }, primary: true));
-        buttons.HorizontalAlignment = HorizontalAlignment.Right;
-        Content = new StackPanel
-        {
-            Margin = new Thickness(20),
-            Spacing = 10,
-            Children =
-            {
-                Ui.Title(string.Format(L.T("OddSnap {0} is available"), release.Version)),
-                Ui.Caption(string.Format(L.T("You have {0}. The update comes from the Mac releases of anthonyonazure/odd-snap."), current)),
-                notes,
-                buttons,
-            },
-        };
+        Avalonia.Automation.AutomationProperties.SetName(notes, L.T("Release notes"));
+        Content = Ui.Alert(string.Format(L.T("OddSnap {0} is available"), release.Version),
+            string.Format(L.T("You have {0}. The update comes from the Mac releases of anthonyonazure/odd-snap, signed with OddSnap's release key."), current),
+            [
+                Ui.Button(L.T("Skip This Version"), () => { skip(); Close(); }),
+                Ui.Button(L.T("Later"), Close),
+                Ui.Button(L.T("Install and Reopen"), () => { install(); Close(); }, primary: true),
+            ],
+            notes,
+            cancelIndex: 1);
     }
 }

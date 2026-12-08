@@ -9,6 +9,26 @@ internal static class ImageFiles
     private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     /// <summary>Width and height from a PNG's header, without decoding the pixels.</summary>
+    /// <summary>A GIF's width and height from its header ("GIF89a" then two little-endian sizes).</summary>
+    public static bool TryReadGifSize(string path, out int width, out int height)
+    {
+        width = height = 0;
+        try
+        {
+            Span<byte> header = stackalloc byte[10];
+            using var stream = File.OpenRead(path);
+            if (stream.Read(header) < 10 || header[0] != (byte)'G' || header[1] != (byte)'I' || header[2] != (byte)'F')
+                return false;
+            width = header[6] | (header[7] << 8);
+            height = header[8] | (header[9] << 8);
+            return width > 0 && height > 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public static bool TryReadPngSize(ReadOnlySpan<byte> png, out int width, out int height)
     {
         width = height = 0;

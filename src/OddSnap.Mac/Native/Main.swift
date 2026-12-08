@@ -44,6 +44,8 @@ struct OddSnapNative {
             RecordCommand.run(options)
         case "gif":
             GifCommand.run(options)
+        case "thumbnail":
+            ThumbnailCommand.run(options)
         case "scroll-capture":
             ScrollCommand.run(options)
         case "menubar":

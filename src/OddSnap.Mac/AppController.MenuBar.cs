@@ -176,13 +176,20 @@ internal sealed partial class AppController
             return new MenuBarEntry(action.Id, title ?? L.T(action.Title), group, L.T(shortTitle), combo?.Display, key, mods);
         }
 
+        MenuBarEntry RecordEntry()
+        {
+            var entry = Action(HotkeyCatalog.RecordScreen, "capture", recording ? "Stop" : "Record", RecordTitle(settings.RecordingFormat, recording));
+            // Under Record, say what it makes when no shortcut is shown there.
+            return entry.Keys is null ? entry with { Keys = RecordDetail(settings.RecordingFormat) } : entry;
+        }
+
         var items = new List<MenuBarEntry>
         {
             Action(HotkeyCatalog.CaptureArea, "capture", "Area"),
             Action(HotkeyCatalog.CaptureWindow, "capture", "Window"),
             Action(HotkeyCatalog.CaptureFullScreen, "capture", "Full Screen"),
             Action(HotkeyCatalog.ScrollingCapture, "capture", "Scrolling"),
-            Action(HotkeyCatalog.RecordScreen, "capture", recording ? "Stop" : "Record", recording ? L.T("Stop recording") : null),
+            RecordEntry(),
             Action(HotkeyCatalog.RecognizeText, "tools", "Text"),
             Action(HotkeyCatalog.ScanCode, "tools", "QR Code"),
             Action(HotkeyCatalog.PickColor, "tools", "Color"),

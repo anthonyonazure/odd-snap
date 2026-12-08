@@ -146,6 +146,9 @@ internal sealed partial class AppController : IDisposable
             case LaunchAction.OpenMenu:
                 OpenMenuBar();
                 break;
+            case LaunchAction.Preview when command.Path is not null:
+                ShowPreview(command.Path, command.Size, command.CheckLayout);
+                break;
             case LaunchAction.Quit:
                 Quit();
                 break;
@@ -385,7 +388,9 @@ internal sealed partial class AppController : IDisposable
 
     // ── Windows ─────────────────────────────────────────────────────────────────
 
-    private void ShowCard(CaptureOutput output)
+    private void ShowCard(CaptureOutput output) => ShowCardWindow(output);
+
+    private Window ShowCardWindow(CaptureOutput output)
     {
         _card?.Close();
         var manualUpload = _settings.ImageUploadDestination != UploadDestination.None && !_settings.ShouldAutoUpload(hasFile: true)
@@ -399,6 +404,7 @@ internal sealed partial class AppController : IDisposable
             hold.Dispose();
         };
         _card.ShowNear();
+        return _card;
     }
 
     private void ShowCardForFile(string path)
@@ -469,7 +475,9 @@ internal sealed partial class AppController : IDisposable
         }
     }
 
-    public void OpenEditor(CaptureOutput output)
+    public void OpenEditor(CaptureOutput output) => OpenEditorWindow(output);
+
+    public Window OpenEditorWindow(CaptureOutput output)
     {
         // Held before the card closes, so a cache-only capture survives the hand-over.
         var hold = HoldCacheFile(output.FilePath);
@@ -479,6 +487,7 @@ internal sealed partial class AppController : IDisposable
         MacShell.ActivateApp();
         editor.Show();
         editor.Activate();
+        return editor;
     }
 
     public void OpenFileInEditor(string path)
@@ -513,16 +522,16 @@ internal sealed partial class AppController : IDisposable
         }
     }
 
-    public void ShowSettings()
+    public Window ShowSettings(string? page = null)
     {
         if (_settingsWindow is { IsVisible: true })
         {
             MacShell.ActivateApp();
             _settingsWindow.Activate();
-            return;
+            return _settingsWindow;
         }
 
-        _settingsWindow = new SettingsWindow(this);
+        _settingsWindow = new SettingsWindow(this, page);
         _settingsWindow.Closed += (_, _) =>
         {
             _settingsWindow = null;
@@ -531,15 +540,18 @@ internal sealed partial class AppController : IDisposable
         MacShell.ActivateApp();
         _settingsWindow.Show();
         _settingsWindow.Activate();
+        return _settingsWindow;
     }
 
-    public void ShowHistory()
+    public void ShowHistory() => ShowHistoryWindow();
+
+    public Window ShowHistoryWindow()
     {
         if (_historyWindow is { IsVisible: true })
         {
             MacShell.ActivateApp();
             _historyWindow.Activate();
-            return;
+            return _historyWindow;
         }
 
         _historyWindow = new HistoryWindow(this);
@@ -547,15 +559,18 @@ internal sealed partial class AppController : IDisposable
         MacShell.ActivateApp();
         _historyWindow.Show();
         _historyWindow.Activate();
+        return _historyWindow;
     }
 
-    public void ShowAbout()
+    public void ShowAbout() => ShowAboutWindow();
+
+    public Window ShowAboutWindow()
     {
         if (_aboutWindow is { IsVisible: true })
         {
             MacShell.ActivateApp();
             _aboutWindow.Activate();
-            return;
+            return _aboutWindow;
         }
 
         _aboutWindow = new AboutWindow();
@@ -563,6 +578,7 @@ internal sealed partial class AppController : IDisposable
         MacShell.ActivateApp();
         _aboutWindow.Show();
         _aboutWindow.Activate();
+        return _aboutWindow;
     }
 
     public void OpenCapturesFolder()
@@ -595,6 +611,8 @@ internal sealed partial class AppController : IDisposable
     private void RefreshTrayMenu()
     {
         SendMenuState();
+        if (_recordMenuItem is not null)
+            _recordMenuItem.Header = RecordTitle(_settings.RecordingFormat, _recording is not null);
         foreach (var action in HotkeyCatalog.All)
         {
             if (_captureMenuItems.TryGetValue(action.Id, out var item))
@@ -613,6 +631,7 @@ internal sealed partial class AppController : IDisposable
         menu.Add(CaptureItem(HotkeyCatalog.CaptureFullScreen, CaptureKind.FullScreen));
         menu.Add(ActionItem(HotkeyCatalog.ScrollingCapture, () => _ = ScrollingCaptureAsync()));
         _recordMenuItem = ActionItem(HotkeyCatalog.RecordScreen, () => _ = ToggleRecordingAsync());
+        _recordMenuItem.Header = RecordTitle(_settings.RecordingFormat, _recording is not null);
         menu.Add(_recordMenuItem);
         var tools = new NativeMenu();
         tools.Add(ActionItem(HotkeyCatalog.RecognizeText, () => _ = RecognizeTextAsync()));
@@ -627,7 +646,7 @@ internal sealed partial class AppController : IDisposable
         menu.Add(Item(L.T("History") + "…", ShowHistory));
         menu.Add(Item(L.T("Open Captures Folder"), OpenCapturesFolder));
         menu.Add(new NativeMenuItemSeparator());
-        menu.Add(Item(L.T("Settings") + "…", ShowSettings, new KeyGesture(Key.OemComma, KeyModifiers.Meta)));
+        menu.Add(Item(L.T("Settings") + "…", () => ShowSettings(), new KeyGesture(Key.OemComma, KeyModifiers.Meta)));
         menu.Add(Item(L.T("Check for updates") + "…", () => _ = CheckForUpdatesAsync(userAsked: true)));
         menu.Add(Item(L.T("About"), ShowAbout));
         menu.Add(new NativeMenuItemSeparator());

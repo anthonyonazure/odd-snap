@@ -3,23 +3,137 @@
              x:Class="OddSnap.Mac.App"
              Name="OddSnap"
              RequestedThemeVariant="Default">
+  <!--
+    OddSnap's Mac look, modelled on System Settings and Finder: grey window backgrounds, white (or
+    dark grey) rounded groups with thin separators, 13 point text, secondary text in the system grey,
+    and controls with 6 point corners. Every colour is a theme resource, so open windows follow a
+    switch between light and dark at once.
+  -->
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="OsWindowBrush" Color="#FFF2F2F4" />
+          <SolidColorBrush x:Key="OsSidebarBrush" Color="#FFE8E8EB" />
+          <SolidColorBrush x:Key="OsGroupBrush" Color="#FFFFFFFF" />
+          <SolidColorBrush x:Key="OsGroupBorderBrush" Color="#16000000" />
+          <SolidColorBrush x:Key="OsSeparatorBrush" Color="#1C000000" />
+          <SolidColorBrush x:Key="OsTextBrush" Color="#FF1D1D1F" />
+          <SolidColorBrush x:Key="OsSecondaryTextBrush" Color="#FF6E6E73" />
+          <SolidColorBrush x:Key="OsHoverBrush" Color="#0D000000" />
+          <SolidColorBrush x:Key="OsSelectedBrush" Color="#1A000000" />
+          <SolidColorBrush x:Key="OsCanvasBrush" Color="#FFE4E4E7" />
+          <SolidColorBrush x:Key="ButtonBackground" Color="#FFFFFFFF" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FFF4F4F6" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FFE6E6E9" />
+          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#26000000" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#33000000" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#33000000" />
+          <SolidColorBrush x:Key="TextControlBackground" Color="#FFFFFFFF" />
+          <SolidColorBrush x:Key="TextControlBorderBrush" Color="#26000000" />
+          <SolidColorBrush x:Key="ComboBoxBackground" Color="#FFFFFFFF" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#26000000" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="OsWindowBrush" Color="#FF1E1E20" />
+          <SolidColorBrush x:Key="OsSidebarBrush" Color="#FF262628" />
+          <SolidColorBrush x:Key="OsGroupBrush" Color="#FF2C2C2E" />
+          <SolidColorBrush x:Key="OsGroupBorderBrush" Color="#1AFFFFFF" />
+          <SolidColorBrush x:Key="OsSeparatorBrush" Color="#1FFFFFFF" />
+          <SolidColorBrush x:Key="OsTextBrush" Color="#FFF5F5F7" />
+          <SolidColorBrush x:Key="OsSecondaryTextBrush" Color="#FF98989D" />
+          <SolidColorBrush x:Key="OsHoverBrush" Color="#12FFFFFF" />
+          <SolidColorBrush x:Key="OsSelectedBrush" Color="#24FFFFFF" />
+          <SolidColorBrush x:Key="OsCanvasBrush" Color="#FF161618" />
+          <SolidColorBrush x:Key="ButtonBackground" Color="#FF48484A" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FF545456" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FF3E3E40" />
+          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#14FFFFFF" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#1FFFFFFF" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#1FFFFFFF" />
+          <SolidColorBrush x:Key="TextControlBackground" Color="#FF1C1C1E" />
+          <SolidColorBrush x:Key="TextControlBorderBrush" Color="#26FFFFFF" />
+          <SolidColorBrush x:Key="ComboBoxBackground" Color="#FF48484A" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#14FFFFFF" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+      <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
+    </ResourceDictionary>
+  </Application.Resources>
+
   <Application.Styles>
-    <!-- Window backgrounds in the greys macOS itself uses, rather than Fluent's pure black and white. -->
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Dark" RegionColor="#FF1E1E1E" />
-        <ColorPaletteResources x:Key="Light" RegionColor="#FFF5F5F5" />
+        <ColorPaletteResources x:Key="Dark" RegionColor="#FF1E1E20" />
+        <ColorPaletteResources x:Key="Light" RegionColor="#FFF2F2F4" />
       </FluentTheme.Palettes>
     </FluentTheme>
+
+    <!-- Mac text sizes: 13 point body, 11 point secondary. -->
+    <Style Selector="Window">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Background" Value="{DynamicResource OsWindowBrush}" />
+    </Style>
     <Style Selector="TextBlock.caption">
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="Opacity" Value="0.7" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource OsSecondaryTextBrush}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.section">
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Margin" Value="0,14,0,6" />
+    </Style>
+    <Style Selector="TextBlock.groupheader">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource OsSecondaryTextBrush}" />
+      <Setter Property="Margin" Value="10,0,10,6" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.pagetitle">
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Margin" Value="2,0,0,14" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- Push buttons, pop-up buttons and fields at Mac proportions. -->
+    <Style Selector="Button">
+      <Setter Property="Padding" Value="12,3" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="BorderThickness" Value="0.5" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton">
+      <Setter Property="Padding" Value="10,3" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="10,2,4,2" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="BorderThickness" Value="0.5" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="BorderThickness" Value="0.5" />
+    </Style>
+    <Style Selector="NumericUpDown">
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <!-- Switches without the "On"/"Off" words, as in System Settings. -->
+    <Style Selector="ToggleSwitch">
+      <Setter Property="OnContent" Value="" />
+      <Setter Property="OffContent" Value="" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="0" />
     </Style>
   </Application.Styles>
 </Application>

@@ -246,3 +246,28 @@ enum GifCommand {
         }
     }
 }
+
+/// A recording's first frame as a PNG, for OddSnap's History and recording card: --in video
+/// --out png --width pixels. Also reports the recording's length.
+enum ThumbnailCommand {
+    static func run(_ options: Options) -> Never {
+        let input = options.required("in")
+        let out = options.required("out")
+        let width = Double(options.int("width") ?? 480)
+        runAsync {
+            let asset = AVURLAsset(url: URL(fileURLWithPath: input))
+            do {
+                let seconds = try await asset.load(.duration).seconds
+                let generator = AVAssetImageGenerator(asset: asset)
+                generator.appliesPreferredTrackTransform = true
+                generator.maximumSize = CGSize(width: width, height: width * 4)
+                let time = CMTime(seconds: min(0.2, max(0, seconds / 2)), preferredTimescale: 600)
+                let frame = try await generator.image(at: time).image
+                guard writePNG(frame, to: out, scale: 1) else { Output.fail("Could not write \(out).") }
+                Output.success(["path": out, "width": frame.width, "height": frame.height, "seconds": seconds.isFinite ? seconds : 0])
+            } catch {
+                Output.fail("Could not read the recording: \(error.localizedDescription)")
+            }
+        }
+    }
+}

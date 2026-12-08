@@ -68,7 +68,7 @@ internal sealed partial class AppController
             Dispatcher.UIThread.Post(() =>
             {
                 _recordingBar?.Close();
-                _recordingBar = new RecordingBarWindow(StopRecording);
+                _recordingBar = new RecordingBarWindow(StopRecording, _settings.RecordingFormat == MacRecordingFormat.GIF ? "GIF" : "Video");
                 _recordingBar.ShowAtTop();
             });
         });
@@ -131,18 +131,26 @@ internal sealed partial class AppController
                 }
             }
 
-            var saved = SaveRecording(final, result.Number("seconds") ?? 0);
+            var seconds = result.Number("seconds") ?? 0;
+            var saved = SaveRecording(final, seconds);
             new MacPasteboard().WriteFileUrl(saved);
             if (gifNote is not null)
                 MacLog.Info("record", gifNote);
-            ToastWindow.Show(
-                L.T("Recording saved"),
-                $"{Path.GetFileName(saved)} · {FormatDuration(result.Number("seconds") ?? 0)}" + (gifNote is null ? "" : $" · {gifNote}"),
-                actionLabel: L.T("Show in Finder"),
-                action: () => MacShell.RevealInFinder(saved),
-                secondLabel: L.T("Open"),
-                second: () => MacShell.Open(saved));
+            ShowRecordingCard(saved, seconds, _recordingWidth, _recordingHeight, onClipboard: true);
         });
+    }
+
+    private RecordingCardWindow? _recordingCard;
+
+    /// <summary>The card after a recording: play it, turn it into a GIF, show it in Finder or copy it.</summary>
+    internal Avalonia.Controls.Window ShowRecordingCard(string path, double seconds, int width, int height, bool onClipboard)
+    {
+        _recordingCard?.Close();
+        _card?.Close();
+        _recordingCard = new RecordingCardWindow(this, path, seconds, width, height, onClipboard);
+        _recordingCard.Closed += (_, _) => _recordingCard = null;
+        _recordingCard.ShowNear();
+        return _recordingCard;
     }
 
     /// <summary>Moves a finished recording to the save folder (or the history folder) and records it.</summary>
@@ -179,7 +187,7 @@ internal sealed partial class AppController
     {
         SendMenuState();
         if (_recordMenuItem is not null)
-            _recordMenuItem.Header = _recording is null ? L.T("Record") : L.T("Stop recording");
+            _recordMenuItem.Header = RecordTitle(_settings.RecordingFormat, _recording is not null);
     }
 }
 

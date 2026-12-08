@@ -14,7 +14,8 @@ public enum LaunchAction
     Quit,
     Tool,
     CheckUpdates,
-    OpenMenu
+    OpenMenu,
+    Preview
 }
 
 /// <summary>
@@ -35,9 +36,23 @@ public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind 
     /// <summary>With --card, also open the card's More menu (for checks and pictures).</summary>
     public bool OpenMore { get; init; }
 
+    /// <summary>--size min|large: open the window at its smallest or a large size (for checks and pictures).</summary>
+    public string? Size { get; init; }
+
+    /// <summary>--check-layout: log any control that runs past the window's edge.</summary>
+    public bool CheckLayout { get; init; }
+
     public static LaunchCommand Parse(IReadOnlyList<string> args)
     {
         var command = ParseAction(args);
+        for (var i = 0; i < args.Count; i++)
+        {
+            if (args[i].Equals("--size", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Count)
+                command = command with { Size = args[i + 1].ToLowerInvariant() };
+            else if (args[i].Equals("--check-layout", StringComparison.OrdinalIgnoreCase))
+                command = command with { CheckLayout = true };
+        }
+
         for (var i = 0; i + 1 < args.Count; i++)
         {
             if (args[i].Equals("--script", StringComparison.OrdinalIgnoreCase))
@@ -77,6 +92,8 @@ public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind 
                     return new LaunchCommand(LaunchAction.Card, Path: file) { OpenMore = args.Any(a => a.Equals("--more", StringComparison.OrdinalIgnoreCase)) };
                 case "--menu":
                     return new LaunchCommand(LaunchAction.OpenMenu);
+                case "--preview" when Next() is { Length: > 0 } name:
+                    return new LaunchCommand(LaunchAction.Preview, Path: name.ToLowerInvariant());
                 case "--tool" when Next() is { Length: > 0 } tool:
                     return new LaunchCommand(LaunchAction.Tool) { ToolName = tool.ToLowerInvariant() };
                 case "--check-updates":

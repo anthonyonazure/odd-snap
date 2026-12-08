@@ -3,13 +3,18 @@ using OddSnap.Mac.Services;
 namespace OddSnap.Mac;
 
 /// <summary>
-/// System symbols for OddSnap's own windows (the capture card's icons). macOS draws them when
-/// OddSnap starts, into the cache folder, so no symbol artwork ships with the app.
+/// System symbols for OddSnap's own windows (cards, Settings, History, the editor). macOS draws
+/// them when OddSnap starts, into the cache folder, so no symbol artwork ships with the app.
 /// </summary>
 internal sealed partial class AppController
 {
     internal static readonly string[] CardSymbolIds =
-        ["copy", "edit", "save", "finder", "recognize-text", "sticker", "upscale", "ask-ai", "upload", "link", "more"];
+    [
+        "copy", "edit", "save", "finder", "recognize-text", "sticker", "upscale", "ask-ai", "upload", "link", "more",
+        "settings", "capture-area", "open-folder", "record-screen", "tools", "keyboard", "lock",
+        "tool-arrow", "tool-rect", "tool-pen", "tool-highlighter", "tool-redact", "undo", "redo",
+        "play", "photo", "film", "gif", "xmark", "trash", "translate",
+    ];
 
     private string SymbolDirectory => Path.Combine(_paths.CacheDirectory, "symbols");
 

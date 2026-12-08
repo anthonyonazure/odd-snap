@@ -43,8 +43,9 @@ internal sealed class EditorWindow : Window
         Title = Path.GetFileName(output.FilePath);
         Icon = Ui.AppIcon();
         MinWidth = 640;
-        MinHeight = 420;
+        MinHeight = 440;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Ui.CloseOnCommandW(this);
         SizeToFit(output);
 
         var bitmap = Ui.LoadBitmap(output.Png);
@@ -54,30 +55,25 @@ internal sealed class EditorWindow : Window
         };
         _canvas.Changed += UpdateState;
 
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        tools.Children.Add(Tool(EditorTool.Arrow, "Arrow", "Arrow (A)"));
-        tools.Children.Add(Tool(EditorTool.Rectangle, "Rectangle", "Rectangle (R)"));
-        tools.Children.Add(Tool(EditorTool.Pen, "Pen", "Pen (P)"));
-        tools.Children.Add(Tool(EditorTool.Highlighter, "Highlight", "Highlighter (H)"));
-        tools.Children.Add(Tool(EditorTool.Redact, "Redact", "Redact with a solid box (X)"));
+        // The tools as one segmented control with symbols, as in Preview's markup toolbar.
+        var toolStrip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        toolStrip.Children.Add(Tool(EditorTool.Arrow, "tool-arrow", "Arrow (A)"));
+        toolStrip.Children.Add(Tool(EditorTool.Rectangle, "tool-rect", "Rectangle (R)"));
+        toolStrip.Children.Add(Tool(EditorTool.Pen, "tool-pen", "Pen (P)"));
+        toolStrip.Children.Add(Tool(EditorTool.Highlighter, "tool-highlighter", "Highlighter (H)"));
+        toolStrip.Children.Add(Tool(EditorTool.Redact, "tool-redact", "Redact with a solid box (X)"));
+        var tools = Ui.Themed(new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(2), Child = toolStrip }, Border.BackgroundProperty, "OsSelectedBrush");
 
-        var colors = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(10, 0), VerticalAlignment = VerticalAlignment.Center };
+        var colors = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(6, 0), VerticalAlignment = VerticalAlignment.Center };
         foreach (var (name, color) in Palette)
             colors.Children.Add(Swatch(name, color));
 
-        var widths = new MacComboBox
-        {
-            ItemsSource = new[] { "Thin", "Medium", "Thick" },
-            SelectedIndex = 1,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        ToolTip.SetTip(widths, "Line thickness");
         var baseThickness = _canvas.Thickness;
-        widths.SelectionChanged += (_, _) =>
-            _canvas.Thickness = baseThickness * (widths.SelectedIndex switch { 0 => 0.5, 2 => 2.0, _ => 1.0 });
+        var widths = Ui.Popup(["Thin", "Medium", "Thick"], 1, i => _canvas.Thickness = baseThickness * (i switch { 0 => 0.5, 2 => 2.0, _ => 1.0 }), 100, "Line thickness");
+        ToolTip.SetTip(widths, "Line thickness");
 
-        _undo = Ui.Button("Undo", _canvas.Undo, tip: "Undo (⌘Z)");
-        _redo = Ui.Button("Redo", _canvas.Redo, tip: "Redo (⇧⌘Z)");
+        _undo = IconButton("undo", "Undo (⌘Z)", _canvas.Undo);
+        _redo = IconButton("redo", "Redo (⇧⌘Z)", _canvas.Redo);
 
         var actions = Ui.Row(
             Ui.Button("Copy", Copy, tip: "Copy (⌘C)"),
@@ -86,26 +82,31 @@ internal sealed class EditorWindow : Window
 
         // Tools wrap onto a second line in a narrow window; the actions sit at the bottom right,
         // so Done can never be pushed off the edge.
-        var toolbar = new WrapPanel { Margin = new Thickness(10, 8, 10, 4), ItemSpacing = 6, LineSpacing = 6 };
-        foreach (var part in new Control[] { tools, colors, widths, _undo, _redo })
+        var toolbarRow = new WrapPanel { ItemSpacing = 10, LineSpacing = 8 };
+        foreach (var part in new Control[] { tools, colors, widths, Ui.Row(_undo, _redo) })
         {
             part.VerticalAlignment = VerticalAlignment.Center;
-            toolbar.Children.Add(part);
+            toolbarRow.Children.Add(part);
         }
+
+        var toolbar = Ui.Themed(new Border { Padding = new Thickness(14, 9), BorderThickness = new Thickness(0, 0, 0, 0.5), Child = toolbarRow }, Border.BorderBrushProperty, "OsSeparatorBrush");
 
         _status = Ui.Caption($"{output.Width} × {output.Height} pixels");
         _status.VerticalAlignment = VerticalAlignment.Center;
-        var bottom = new DockPanel { Margin = new Thickness(12, 6, 12, 10), LastChildFill = true };
+        _status.TextWrapping = TextWrapping.NoWrap;
+        _status.TextTrimming = TextTrimming.CharacterEllipsis;
+        var bottomRow = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(actions, Dock.Right);
-        bottom.Children.Add(actions);
-        bottom.Children.Add(_status);
+        bottomRow.Children.Add(actions);
+        _status.Margin = new Thickness(0, 0, 12, 0);
+        bottomRow.Children.Add(_status);
+        var bottom = Ui.Themed(new Border { Padding = new Thickness(14, 9), BorderThickness = new Thickness(0, 0.5, 0, 0), Child = bottomRow }, Border.BorderBrushProperty, "OsSeparatorBrush");
 
-        var canvasHost = new Border
+        var canvasHost = Ui.Themed(new Border
         {
             Child = _canvas,
-            Padding = new Thickness(12),
-            Background = new SolidColorBrush(Color.FromArgb(28, 128, 128, 128)),
-        };
+            Padding = new Thickness(16),
+        }, Border.BackgroundProperty, "OsCanvasBrush");
 
         var root = new DockPanel();
         DockPanel.SetDock(toolbar, Dock.Top);
@@ -137,13 +138,29 @@ internal sealed class EditorWindow : Window
         Height = Math.Max(MinHeight, fit.Height + chromeHeight + 24);
     }
 
-    private ToggleButton Tool(EditorTool tool, string label, string tip)
+    private ToggleButton Tool(EditorTool tool, string symbol, string tip)
     {
-        var button = new ToggleButton { Content = L.T(label) };
+        var button = new ToggleButton
+        {
+            Content = Ui.Symbol(_controller.SymbolPath(symbol), 15),
+            Padding = new Thickness(9, 3),
+            MinHeight = 24,
+            CornerRadius = new CornerRadius(5),
+            BorderThickness = new Thickness(0),
+        };
         ToolTip.SetTip(button, L.T(tip));
         Avalonia.Automation.AutomationProperties.SetName(button, L.T(tip));
         button.Click += (_, _) => SelectTool(tool);
         _toolButtons[tool] = button;
+        return button;
+    }
+
+    private Button IconButton(string symbol, string tip, Action run)
+    {
+        var button = new Button { Content = Ui.Symbol(_controller.SymbolPath(symbol), 14), Padding = new Thickness(8, 4), MinWidth = 0 };
+        ToolTip.SetTip(button, L.T(tip));
+        Avalonia.Automation.AutomationProperties.SetName(button, L.T(tip));
+        button.Click += (_, _) => run();
         return button;
     }
 

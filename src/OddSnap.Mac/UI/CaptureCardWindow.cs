@@ -201,11 +201,11 @@ internal sealed class CaptureCardWindow : Window
         {
             CornerRadius = new CornerRadius(_style == MacMenuStyle.Menu ? 10 : 16),
             Padding = new Thickness(_style == MacMenuStyle.Menu ? 10 : 12),
-            BorderThickness = new Thickness(1),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(60, 128, 128, 128)),
+            BorderThickness = new Thickness(0.5),
             Child = body,
         };
-        border.Bind(Border.BackgroundProperty, border.GetResourceObservable("SystemRegionBrush"));
+        border.Bind(Border.BackgroundProperty, border.GetResourceObservable("OsGroupBrush"));
+        border.Bind(Border.BorderBrushProperty, border.GetResourceObservable("OsGroupBorderBrush"));
         Content = border;
         _content = border;
 
