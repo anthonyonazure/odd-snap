@@ -13,6 +13,10 @@ OddSnap.sln
 ├── src/OddSnap.AppModel UI-agnostic contracts (net9.0, zero dependencies)
 ├── src/OddSnap.WinUI    WinUI 3 shell prototype (schema-driven, not shipped)
 └── src/OddSnap.Tests    xUnit suite for pure, non-UI logic
+
+OddSnap.Mac.sln (separate, so the Windows build is untouched)
+├── src/OddSnap.Mac      Avalonia menu bar app for macOS (net9.0, osx-arm64/x64)
+└── src/OddSnap.Mac.Tests xUnit suite for the Mac app's pure logic
 ```
 
 ### src/OddSnap (production app)
@@ -37,6 +41,19 @@ OddSnap.sln
 - **UI (`UI/`):** WPF windows (Settings, Toast, Preview, OCR/Upscale results,
   SetupWizard) + WinForms capture surfaces. No MVVM layer today; settings
   logic lives in `UI/Settings/*` partials.
+
+### src/OddSnap.Mac (macOS app)
+
+- A menu bar app built with Avalonia; `scripts/mac/build-app.sh` packages it as
+  `OddSnap.app`. See `src/OddSnap.Mac/README.md` for what it covers.
+- It **links** the platform-neutral Windows sources it needs (file naming, save paths, the
+  SQLite `HistoryStore`, `AppDiagnostics`, the upload service) instead of moving them, so the
+  Windows project layout is unchanged. Keep those files free of WPF, WinForms, GDI and Win32
+  types; the macOS CI job fails if one starts depending on them.
+  `src/OddSnap.Mac/Shared/WindowsShims.cs` stands in for the three Windows classes those files
+  reference (`HistoryService.StickerDir`, `AppStoragePaths.LogDirectory`, `AppSettings`).
+- Capture goes through macOS's `screencapture` behind `ICaptureEngine`; hotkeys use Carbon's
+  `RegisterEventHotKey`; secrets live in the Keychain instead of DPAPI.
 
 ### Threading rules
 

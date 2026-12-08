@@ -1,0 +1,582 @@
+import AppKit
+import ScreenCaptureKit
+
+/// OddSnap's selection overlay: every display is frozen first, then shown full screen so the person
+/// picks an area, a window, a colour or a distance on a still picture. Modes:
+///   area    drag a box; it captures when the mouse comes up (instantly, after a short pause that
+///           a move or key cancels, or only on Return, per --release-delay)
+///   window  hover to highlight a window, click to capture it alone
+///   picker  a magnifier follows the pointer; click copies the colour
+///   ruler   drag to measure
+///   select  like area, but only reports the box (for recording and scrolling capture)
+/// --script drives the same code path without a mouse (rect:x,y,w,h | window:x,y | point:x,y |
+/// line:x1,y1,x2,y2, in global points) so every mode can be checked automatically.
+enum OverlayCommand {
+    static func run(_ options: Options) -> Never {
+        MainActor.assumeIsolated {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            let controller = OverlayController(options: options)
+            Task { await controller.load() }
+            app.run()
+        }
+        exit(0)
+    }
+}
+
+enum OverlayMode: String {
+    case area, window, picker, ruler, select
+}
+
+/// A full-screen panel that can take keys without making OddSnap the active app, so Esc and
+/// Return never reach the app underneath.
+final class OverlayPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+@MainActor
+final class OverlayController {
+    let options: Options
+    var mode: OverlayMode
+    let releaseDelay: Double?     // seconds; nil = only Return captures
+    var displays: [(info: DisplayInfo, image: CGImage)] = []
+    var windows: [SCWindow] = []
+    var content: SCShareableContent?
+    var panels: [OverlayPanel] = []
+    var views: [OverlayView] = []
+
+    // Selection state, in global points (top-left origin).
+    var selection: CGRect?
+    var dragStart: CGPoint?
+    var moveOffset: CGPoint?
+    var gestureChanged = false
+    var pointer: CGPoint = .zero
+    var hoveredWindow: SCWindow?
+    var releaseTimer: Timer?
+    var releasePoint: CGPoint?
+    var finished = false
+    var previousMode: OverlayMode = .area
+
+    init(options: Options) {
+        self.options = options
+        self.mode = OverlayMode(rawValue: options.string("mode") ?? "area") ?? .area
+        let ms = options.double("release-delay") ?? 500
+        self.releaseDelay = ms < 0 ? nil : ms / 1000
+    }
+
+    func load() async {
+        do {
+            let content = try await SCK.content()
+            let infos = SCK.displays(content)
+            var frozen: [(DisplayInfo, CGImage)] = []
+            for info in infos {
+                frozen.append((info, try await SCK.snapshot(info, content)))
+            }
+            self.content = content
+            self.displays = frozen.map { (info: $0.0, image: $0.1) }
+            self.windows = SCK.pickableWindows(content)
+            self.pointer = CGEvent(source: nil)?.location ?? .zero
+            show()
+            if let script = options.string("script") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.runScript(script) }
+            }
+        } catch {
+            Output.fail("Could not freeze the screen: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: Windows
+
+    func show() {
+        for (index, entry) in displays.enumerated() {
+            guard let screen = NSScreen.screens.first(where: { screenID($0) == entry.info.id }) else { continue }
+            let panel = OverlayPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            panel.level = .screenSaver
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
+            panel.isOpaque = true
+            panel.hasShadow = false
+            panel.acceptsMouseMovedEvents = true
+            panel.title = "OddSnap selection"
+            let view = OverlayView(frame: NSRect(origin: .zero, size: screen.frame.size), controller: self, displayIndex: index)
+            panel.contentView = view
+            panel.setFrame(screen.frame, display: true)
+            panel.orderFrontRegardless()
+            panels.append(panel)
+            views.append(view)
+        }
+        // Key focus goes to the panel under the pointer.
+        let under = displays.firstIndex { $0.info.frame.contains(pointer) } ?? 0
+        if under < panels.count { panels[under].makeKey() }
+        NSCursor.crosshair.set()
+        updateHover()
+        redraw()
+    }
+
+    func screenID(_ screen: NSScreen) -> CGDirectDisplayID? {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    }
+
+    func redraw() { views.forEach { $0.needsDisplay = true } }
+
+    func displayIndex(containing point: CGPoint) -> Int? {
+        displays.firstIndex { $0.info.frame.contains(point) }
+    }
+
+    // MARK: Input, in global points
+
+    func mouseDown(_ point: CGPoint) {
+        cancelRelease()
+        pointer = point
+        switch mode {
+        case .window:
+            if let window = hoveredWindow { finishWindow(window) }
+        case .picker:
+            finishColor(at: point)
+        case .area, .select, .ruler:
+            if mode != .ruler, let sel = selection, sel.contains(point), sel.width > 4 {
+                moveOffset = CGPoint(x: point.x - sel.minX, y: point.y - sel.minY)
+            } else {
+                dragStart = point
+                selection = nil
+            }
+            gestureChanged = false
+        }
+        redraw()
+    }
+
+    func mouseDragged(_ point: CGPoint) {
+        pointer = point
+        if let start = dragStart {
+            selection = clampToDisplay(rect(from: start, to: point), anchor: start)
+            gestureChanged = true
+        } else if let offset = moveOffset, let sel = selection {
+            let moved = CGRect(x: point.x - offset.x, y: point.y - offset.y, width: sel.width, height: sel.height)
+            selection = clampToDisplay(moved, anchor: CGPoint(x: moved.midX, y: moved.midY))
+            gestureChanged = true
+        }
+        redraw()
+    }
+
+    func mouseUp(_ point: CGPoint) {
+        pointer = point
+        let changed = gestureChanged
+        dragStart = nil
+        moveOffset = nil
+        gestureChanged = false
+        guard let sel = selection else { redraw(); return }
+        if mode == .ruler {
+            finishRuler(sel)
+            return
+        }
+        // A stray click draws a sliver; only Return captures that.
+        guard changed, sel.width >= 4, sel.height >= 4 else { redraw(); return }
+        guard let delay = releaseDelay else { redraw(); return }
+        if delay <= 0 {
+            finishArea(sel)
+        } else {
+            releasePoint = point
+            releaseTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, let sel = self.selection else { return }
+                    self.finishArea(sel)
+                }
+            }
+        }
+        redraw()
+    }
+
+    func mouseMoved(_ point: CGPoint) {
+        pointer = point
+        if let release = releasePoint, hypot(point.x - release.x, point.y - release.y) > 6 {
+            cancelRelease()
+        }
+        if mode == .window { updateHover() }
+        redraw()
+    }
+
+    func keyDown(_ event: NSEvent) {
+        cancelRelease()
+        switch event.keyCode {
+        case 53: // Esc
+            Output.cancelled("escape")
+        case 36, 76: // Return, Enter
+            if mode == .window, let window = hoveredWindow { finishWindow(window) }
+            else if let sel = selection, sel.width >= 1, sel.height >= 1 {
+                if mode == .ruler { finishRuler(sel) } else { finishArea(sel) }
+            } else if mode == .select, options.flag("allow-screen"), let index = displayIndex(containing: pointer) {
+                finishScreen(displays[index].info)
+            }
+        case 49: // Space switches between area and window
+            if mode == .area || mode == .select { previousMode = mode; mode = .window; selection = nil; updateHover() }
+            else if mode == .window { mode = previousMode; hoveredWindow = nil }
+            redraw()
+        default:
+            break
+        }
+    }
+
+    func cancelRelease() {
+        releaseTimer?.invalidate()
+        releaseTimer = nil
+        releasePoint = nil
+    }
+
+    func updateHover() {
+        guard mode == .window else { hoveredWindow = nil; return }
+        hoveredWindow = windows.first { $0.frame.contains(pointer) }
+    }
+
+    func rect(from a: CGPoint, to b: CGPoint) -> CGRect {
+        CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
+    }
+
+    /// A selection stays on the display it started on.
+    func clampToDisplay(_ r: CGRect, anchor: CGPoint) -> CGRect {
+        guard let index = displayIndex(containing: anchor) ?? displayIndex(containing: CGPoint(x: r.midX, y: r.midY)) else { return r }
+        return r.intersection(displays[index].info.frame)
+    }
+
+    // MARK: Finishing
+
+    func hidePanels() { panels.forEach { $0.orderOut(nil) } }
+
+    func finishArea(_ sel: CGRect) {
+        guard !finished else { return }
+        finished = true
+        cancelRelease()
+        guard let index = displayIndex(containing: CGPoint(x: sel.midX, y: sel.midY)) else { Output.fail("The selection is off screen.") }
+        let entry = displays[index]
+        let local = sel.offsetBy(dx: -entry.info.frame.minX, dy: -entry.info.frame.minY)
+        let scale = entry.info.scale
+        var report: [String: Any] = [
+            "kind": "area", "display": Int(entry.info.id), "scale": scale,
+            "x": sel.minX, "y": sel.minY, "width": sel.width, "height": sel.height,
+            "localX": local.minX, "localY": local.minY,
+        ]
+        hidePanels()
+        if mode == .select {
+            Output.success(report)
+        }
+        let pixels = CGRect(x: (local.minX * scale).rounded(), y: (local.minY * scale).rounded(),
+                            width: (local.width * scale).rounded(), height: (local.height * scale).rounded())
+            .intersection(CGRect(x: 0, y: 0, width: entry.image.width, height: entry.image.height))
+        guard let cropped = entry.image.cropping(to: pixels) else { Output.fail("Could not cut out the selection.") }
+        let out = options.required("out")
+        guard writePNG(cropped, to: out, scale: scale) else { Output.fail("Could not write \(out).") }
+        report["path"] = out
+        report["pixelWidth"] = cropped.width
+        report["pixelHeight"] = cropped.height
+        Output.success(report)
+    }
+
+    /// A whole display, reported for recording (Return with nothing selected).
+    func finishScreen(_ info: DisplayInfo) {
+        guard !finished else { return }
+        finished = true
+        hidePanels()
+        Output.success(["kind": "display", "display": Int(info.id), "scale": info.scale,
+                        "x": info.frame.minX, "y": info.frame.minY, "width": info.frame.width, "height": info.frame.height])
+    }
+
+    func finishWindow(_ window: SCWindow) {
+        guard !finished else { return }
+        finished = true
+        hidePanels()
+        var report: [String: Any] = [
+            "kind": "window", "windowId": Int(window.windowID),
+            "x": window.frame.minX, "y": window.frame.minY, "width": window.frame.width, "height": window.frame.height,
+            "title": window.title ?? "", "app": window.owningApplication?.applicationName ?? "",
+        ]
+        if previousMode == .select || mode == .select || options.flag("report-only") { Output.success(report) }
+        let out = options.required("out")
+        let shadow = options.flag("shadow")
+        Task {
+            do {
+                let (image, scale) = try await SCK.window(window, shadow: shadow)
+                guard writePNG(image, to: out, scale: scale) else { Output.fail("Could not write \(out).") }
+                report["path"] = out
+                report["pixelWidth"] = image.width
+                report["pixelHeight"] = image.height
+                report["scale"] = scale
+                Output.success(report)
+            } catch {
+                Output.fail("Window capture failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func finishColor(at point: CGPoint) {
+        guard !finished, let (r, g, b) = color(at: point) else { return }
+        finished = true
+        hidePanels()
+        Output.success(["kind": "color", "hex": String(format: "#%02X%02X%02X", r, g, b), "r": r, "g": g, "b": b,
+                        "x": point.x, "y": point.y])
+    }
+
+    func finishRuler(_ sel: CGRect) {
+        guard !finished, let start = rulerStart, let end = rulerEnd else { return }
+        finished = true
+        hidePanels()
+        let scale = displayIndex(containing: start).map { displays[$0].info.scale } ?? 1
+        let dx = end.x - start.x, dy = end.y - start.y
+        Output.success(["kind": "ruler", "scale": scale,
+                        "width": abs(dx), "height": abs(dy), "length": hypot(dx, dy),
+                        "pixelWidth": (abs(dx) * scale).rounded(), "pixelHeight": (abs(dy) * scale).rounded(),
+                        "pixelLength": (hypot(dx, dy) * scale).rounded(),
+                        "x1": start.x, "y1": start.y, "x2": end.x, "y2": end.y])
+    }
+
+    // The ruler measures from where the drag began to where the pointer is.
+    var rulerStart: CGPoint?
+    var rulerEnd: CGPoint?
+
+    /// The frozen pixel under a global point.
+    func color(at point: CGPoint) -> (Int, Int, Int)? {
+        guard let index = displayIndex(containing: point) else { return nil }
+        let entry = displays[index]
+        let x = Int(((point.x - entry.info.frame.minX) * entry.info.scale).rounded(.down))
+        let y = Int(((point.y - entry.info.frame.minY) * entry.info.scale).rounded(.down))
+        guard x >= 0, y >= 0, x < entry.image.width, y < entry.image.height,
+              let pixel = entry.image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)) else { return nil }
+        var data = [UInt8](repeating: 0, count: 4)
+        guard let ctx = CGContext(data: &data, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return (Int(data[0]), Int(data[1]), Int(data[2]))
+    }
+
+    // MARK: Scripted selection
+
+    func runScript(_ script: String) {
+        let parts = script.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { Output.fail("bad --script") }
+        let numbers = parts[1].split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        switch (parts[0], numbers.count) {
+        case ("rect", 4):
+            let start = CGPoint(x: numbers[0], y: numbers[1])
+            let end = CGPoint(x: numbers[0] + numbers[2], y: numbers[1] + numbers[3])
+            mouseDown(start)
+            mouseDragged(end)
+            mouseUp(end)
+            if releaseDelay == nil, let sel = selection { finishArea(sel) }
+        case ("window", 2):
+            mode = .window
+            pointer = CGPoint(x: numbers[0], y: numbers[1])
+            updateHover()
+            guard let window = hoveredWindow else { Output.fail("No window at that point.") }
+            finishWindow(window)
+        case ("point", 2):
+            finishColor(at: CGPoint(x: numbers[0], y: numbers[1]))
+            Output.fail("No colour at that point.")
+        case ("line", 4):
+            let start = CGPoint(x: numbers[0], y: numbers[1])
+            let end = CGPoint(x: numbers[2], y: numbers[3])
+            mouseDown(start)
+            rulerStart = start
+            rulerEnd = end
+            mouseDragged(end)
+            mouseUp(end)
+        default:
+            Output.fail("bad --script")
+        }
+    }
+}
+
+/// Draws one display's frozen picture and the selection on top, and turns mouse events into
+/// global points for the controller.
+final class OverlayView: NSView {
+    weak var controller: OverlayController?
+    let displayIndex: Int
+
+    init(frame: NSRect, controller: OverlayController, displayIndex: Int) {
+        self.controller = controller
+        self.displayIndex = displayIndex
+        super.init(frame: frame)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect, .cursorUpdate], owner: self))
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
+
+    @MainActor private var info: DisplayInfo? {
+        guard let c = controller, displayIndex < c.displays.count else { return nil }
+        return c.displays[displayIndex].info
+    }
+
+    @MainActor func global(_ event: NSEvent) -> CGPoint {
+        let p = convert(event.locationInWindow, from: nil)
+        guard let info else { return .zero }
+        return CGPoint(x: info.frame.minX + p.x, y: info.frame.minY + (bounds.height - p.y))
+    }
+
+    /// Global points to this view's (bottom-left) coordinates.
+    @MainActor func local(_ r: CGRect) -> CGRect {
+        guard let info else { return .zero }
+        return CGRect(x: r.minX - info.frame.minX, y: bounds.height - (r.maxY - info.frame.minY), width: r.width, height: r.height)
+    }
+
+    @MainActor func local(_ p: CGPoint) -> CGPoint {
+        guard let info else { return .zero }
+        return CGPoint(x: p.x - info.frame.minX, y: bounds.height - (p.y - info.frame.minY))
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        MainActor.assumeIsolated {
+            window?.makeKey()
+            let p = global(event)
+            if controller?.mode == .ruler { controller?.rulerStart = p; controller?.rulerEnd = p }
+            controller?.mouseDown(p)
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        MainActor.assumeIsolated {
+            let p = global(event)
+            if controller?.mode == .ruler { controller?.rulerEnd = p }
+            controller?.mouseDragged(p)
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) { MainActor.assumeIsolated { controller?.mouseUp(global(event)) } }
+    override func mouseMoved(with event: NSEvent) { MainActor.assumeIsolated { controller?.mouseMoved(global(event)) } }
+    override func keyDown(with event: NSEvent) { MainActor.assumeIsolated { controller?.keyDown(event) } }
+    override func rightMouseDown(with event: NSEvent) { Output.cancelled("right click") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        MainActor.assumeIsolated { drawOverlay() }
+    }
+
+    @MainActor private func drawOverlay() {
+        guard let controller, let ctx = NSGraphicsContext.current?.cgContext, displayIndex < controller.displays.count else { return }
+        let image = controller.displays[displayIndex].image
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: bounds)
+
+        let dim = NSColor.black.withAlphaComponent(0.38)
+        switch controller.mode {
+        case .area, .select:
+            if let sel = controller.selection, displayContains(sel) {
+                let r = local(sel)
+                let path = NSBezierPath(rect: bounds)
+                path.append(NSBezierPath(rect: r))
+                path.windingRule = .evenOdd
+                dim.setFill(); path.fill()
+                strokeSelection(r)
+                drawLabel("\(Int((sel.width * scale).rounded())) × \(Int((sel.height * scale).rounded()))", near: CGPoint(x: r.maxX, y: r.minY - 6), below: true)
+            } else {
+                dim.setFill(); bounds.fill()
+                if displayContains(controller.pointer) { drawCrosshair(local(controller.pointer)) }
+            }
+            drawHint(controller.mode == .select
+                     ? (controller.options.flag("allow-screen") ? "Drag an area · Space for a window · Return for the whole screen · Esc to cancel"
+                                                                : "Drag to choose an area · Esc to cancel")
+                     : (controller.releaseDelay == nil ? "Drag, then press Return · Space for a window · Esc to cancel"
+                                                       : "Drag to capture · Space for a window · Esc to cancel"))
+        case .window:
+            dim.setFill(); bounds.fill()
+            if let window = controller.hoveredWindow, displayIntersects(window.frame) {
+                let r = local(window.frame)
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(rect: r).setClip()
+                ctx.draw(image, in: bounds)
+                NSGraphicsContext.restoreGraphicsState()
+                NSColor.systemBlue.withAlphaComponent(0.18).setFill(); r.fill()
+                strokeSelection(r)
+                let name = [window.owningApplication?.applicationName, window.title].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                if !name.isEmpty { drawLabel(name, near: CGPoint(x: r.minX, y: r.maxY + 6), below: false) }
+            }
+            drawHint("Click a window · Space for an area · Esc to cancel")
+        case .picker:
+            if displayContains(controller.pointer) { drawLoupe(at: controller.pointer) }
+            drawHint("Click to copy a colour · Esc to cancel")
+        case .ruler:
+            if let a = controller.rulerStart, let b = controller.rulerEnd, displayContains(a) {
+                let pa = local(a), pb = local(b)
+                let line = NSBezierPath(); line.move(to: pa); line.line(to: pb); line.lineWidth = 2
+                NSColor.black.withAlphaComponent(0.6).setStroke(); line.lineWidth = 4; line.stroke()
+                NSColor.systemYellow.setStroke(); line.lineWidth = 2; line.stroke()
+                let dx = abs(b.x - a.x) * scale, dy = abs(b.y - a.y) * scale
+                drawLabel("\(Int(dx.rounded())) × \(Int(dy.rounded())) px · \(Int(hypot(dx, dy).rounded())) px", near: CGPoint(x: pb.x + 10, y: pb.y), below: false)
+            } else if displayContains(controller.pointer) {
+                drawCrosshair(local(controller.pointer))
+            }
+            drawHint("Drag to measure · Esc to cancel")
+        }
+    }
+
+    @MainActor private var scale: Double { info?.scale ?? 1 }
+
+    @MainActor private func displayContains(_ p: CGPoint) -> Bool { info?.frame.contains(p) ?? false }
+    @MainActor private func displayContains(_ r: CGRect) -> Bool { info?.frame.intersects(r) ?? false }
+    @MainActor private func displayIntersects(_ r: CGRect) -> Bool { info?.frame.intersects(r) ?? false }
+
+    private func strokeSelection(_ r: CGRect) {
+        let outer = NSBezierPath(rect: r.insetBy(dx: -1, dy: -1)); outer.lineWidth = 1
+        NSColor.black.withAlphaComponent(0.5).setStroke(); outer.stroke()
+        let inner = NSBezierPath(rect: r); inner.lineWidth = 1.5
+        NSColor.white.setStroke(); inner.stroke()
+    }
+
+    private func drawCrosshair(_ p: CGPoint) {
+        let path = NSBezierPath()
+        path.move(to: CGPoint(x: 0, y: p.y)); path.line(to: CGPoint(x: bounds.width, y: p.y))
+        path.move(to: CGPoint(x: p.x, y: 0)); path.line(to: CGPoint(x: p.x, y: bounds.height))
+        path.lineWidth = 1
+        NSColor.white.withAlphaComponent(0.35).setStroke(); path.stroke()
+    }
+
+    private func drawLabel(_ text: String, near point: CGPoint, below: Bool) {
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.white]
+        let size = (text as NSString).size(withAttributes: attributes)
+        var origin = CGPoint(x: point.x - size.width - 12, y: below ? point.y - size.height - 6 : point.y)
+        origin.x = max(6, min(origin.x, bounds.width - size.width - 18))
+        origin.y = max(6, min(origin.y, bounds.height - size.height - 12))
+        let box = CGRect(x: origin.x, y: origin.y, width: size.width + 12, height: size.height + 6)
+        NSColor.black.withAlphaComponent(0.75).setFill()
+        NSBezierPath(roundedRect: box, xRadius: 5, yRadius: 5).fill()
+        (text as NSString).draw(at: CGPoint(x: box.minX + 6, y: box.minY + 3), withAttributes: attributes)
+    }
+
+    private func drawHint(_ text: String) {
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white]
+        let size = (text as NSString).size(withAttributes: attributes)
+        let box = CGRect(x: (bounds.width - size.width) / 2 - 14, y: bounds.height - size.height - 60, width: size.width + 28, height: size.height + 12)
+        NSColor.black.withAlphaComponent(0.7).setFill()
+        NSBezierPath(roundedRect: box, xRadius: box.height / 2, yRadius: box.height / 2).fill()
+        (text as NSString).draw(at: CGPoint(x: box.minX + 14, y: box.minY + 6), withAttributes: attributes)
+    }
+
+    /// A magnifier of the frozen pixels around the pointer, with the colour under it.
+    @MainActor private func drawLoupe(at point: CGPoint) {
+        guard let controller, let info, let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let image = controller.displays[displayIndex].image
+        let cells = 15, zoom: CGFloat = 9
+        let px = Int(((point.x - info.frame.minX) * info.scale).rounded(.down))
+        let py = Int(((point.y - info.frame.minY) * info.scale).rounded(.down))
+        let source = CGRect(x: px - cells / 2, y: py - cells / 2, width: cells, height: cells)
+        let side = CGFloat(cells) * zoom
+        let p = local(point)
+        var box = CGRect(x: p.x + 24, y: p.y - side - 24, width: side, height: side)
+        if box.maxX > bounds.width { box.origin.x = p.x - side - 24 }
+        if box.minY < 0 { box.origin.y = p.y + 24 }
+        if let piece = image.cropping(to: source) {
+            ctx.saveGState()
+            ctx.interpolationQuality = .none
+            NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8).setClip()
+            ctx.draw(piece, in: box)
+            ctx.restoreGState()
+        }
+        let center = CGRect(x: box.minX + CGFloat(cells / 2) * zoom, y: box.minY + CGFloat(cells / 2) * zoom, width: zoom, height: zoom)
+        NSColor.white.setStroke(); NSBezierPath(rect: center).stroke()
+        let frame = NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8); frame.lineWidth = 2
+        NSColor.white.withAlphaComponent(0.9).setStroke(); frame.stroke()
+        if let (r, g, b) = controller.color(at: point) {
+            drawLabel(String(format: "#%02X%02X%02X", r, g, b), near: CGPoint(x: box.maxX, y: box.minY - 4), below: true)
+        }
+    }
+}

@@ -1,0 +1,72 @@
+name: Release (macOS)
+
+# Publishes OddSnap for Mac to a GitHub release in this repository. It runs only for tags that
+# start with "mac-v" (for example mac-v0.9.2), so it never starts the Windows release workflow,
+# whose tags start with "v". The Mac app's updater looks for exactly these releases.
+on:
+  push:
+    tags:
+      - 'mac-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    name: Build and publish the Mac release
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Read the version from the tag
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#mac-v}" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        run: dotnet test src/OddSnap.Mac.Tests/OddSnap.Mac.Tests.csproj -c Release
+
+      - name: Package OddSnap.app
+        env:
+          ODDSNAP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          scripts/mac/build-app.sh --arch arm64 --zip
+          scripts/mac/build-app.sh --arch x64 --zip
+
+      # The app's updater installs a zip only when its signature matches the public key built into
+      # the app (src/OddSnap.Mac/Packaging/update-signing-key.pem). Without the private key there is
+      # nothing the updater would accept, so the release stops here instead of publishing.
+      - name: Sign the zips for the updater
+        shell: bash
+        env:
+          MAC_UPDATE_SIGNING_KEY: ${{ secrets.MAC_UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$MAC_UPDATE_SIGNING_KEY" ]; then
+            echo "::error::The MAC_UPDATE_SIGNING_KEY secret is not set, so the updater would refuse these zips. Add it under Settings, Secrets and variables, Actions."
+            exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/update-signing-key.pem"
+          printf '%s\n' "$MAC_UPDATE_SIGNING_KEY" > "$key"
+          trap 'shred -u "$key" 2>/dev/null || rm -f "$key"' EXIT
+          for zip in artifacts/mac/OddSnap-*-macos-*.zip; do
+            openssl dgst -sha256 -sign "$key" -out "$zip.sig" "$zip"
+            openssl dgst -sha256 -verify src/OddSnap.Mac/Packaging/update-signing-key.pem -signature "$zip.sig" "$zip"
+          done
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" artifacts/mac/OddSnap-*-macos-*.zip artifacts/mac/OddSnap-*-macos-*.zip.sig \
+            --title "OddSnap for Mac $VERSION" \
+            --notes "OddSnap for Mac $VERSION. Download the arm64 zip for Apple silicon or the x64 zip for Intel Macs. These builds are signed ad hoc: the first time, open them from System Settings, Privacy & Security, Open Anyway."

@@ -1,0 +1,447 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using OddSnap.Mac.Capture;
+using OddSnap.Mac.Platform;
+using OddSnap.Mac.Services;
+
+namespace OddSnap.Mac.UI;
+
+/// <summary>
+/// The card that appears in the corner after a capture, OddSnap's toast: a preview, what already
+/// happened (copied, saved), and the next steps. It never takes focus from the app the person is
+/// working in, and it leaves on its own unless hovered. Its layout follows the menu style: Menu
+/// (buttons, with More opening a native menu), Panel (every action as a tile) or Icon bar (the
+/// picture with a strip of icons).
+/// </summary>
+internal sealed class CaptureCardWindow : Window
+{
+    private const double CardWidth = 320;
+    private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(7);
+
+    /// <summary>One thing the card can do with the capture.</summary>
+    private sealed record CardAction(string Id, string Title, string ShortTitle, Action Run);
+
+    private readonly AppController _controller;
+    private readonly MacMenuStyle _style;
+    private CaptureOutput _output;
+    private readonly DispatcherTimer _timer;
+    private readonly TextBlock _status;
+    private readonly Control _uploadButton;
+    private readonly Control _linkButton;
+    private readonly Border _content;
+    private readonly Func<Task>? _openMore;
+    private bool _busy;
+    private string? _link;
+
+    public CaptureCardWindow(AppController controller, CaptureOutput output, AfterCaptureAction afterCapture, string? uploadTarget)
+    {
+        _controller = controller;
+        _output = output;
+        _style = controller.Settings.MenuStyle;
+
+        Title = "OddSnap capture";
+        Width = CardWidth;
+        CanResize = false;
+        ShowInTaskbar = false;
+        ShowActivated = false;
+        Topmost = true;
+        SystemDecorations = SystemDecorations.None;
+        Background = Brushes.Transparent;
+        TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
+
+        var preview = new Image
+        {
+            Source = Ui.LoadBitmap(output.Png, decodeWidth: Math.Min(output.Width, 640)),
+            Stretch = Stretch.Uniform,
+            Height = 162,
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        ToolTip.SetTip(preview, "Open in the editor");
+        preview.PointerPressed += (_, e) =>
+        {
+            if (e.GetCurrentPoint(preview).Properties.IsLeftButtonPressed)
+                Edit();
+        };
+
+        _status = Ui.Caption(StatusText(output, afterCapture));
+
+        var close = new Button { Content = "✕", Padding = new Thickness(6, 2), Background = Brushes.Transparent };
+        Avalonia.Automation.AutomationProperties.SetName(close, "Close");
+        close.Click += (_, _) => Close();
+        var header = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(close, Dock.Right);
+        header.Children.Add(close);
+        header.Children.Add(new TextBlock { Text = $"{output.Width} × {output.Height}", VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold });
+
+        // The same actions in every layout; tools that hand the capture on close the card.
+        var aiName = OddSnap.Services.UploadService.GetAiChatProviderName(_controller.Settings.ImageUploadSettings.AiChatProvider);
+        var basics = new List<CardAction>
+        {
+            new("copy", L.T("Copy"), L.T("Copy"), Copy),
+            new("edit", L.T("Edit"), L.T("Edit"), Edit),
+            new("save", L.T("Save As") + "…", L.T("Save"), () => _ = SaveAsAsync()),
+            new("finder", L.T("Show in Finder"), L.T("Finder"), () => MacShell.RevealInFinder(_output.FilePath)),
+        };
+        var tools = new List<CardAction>
+        {
+            new("recognize-text", L.T("OCR"), L.T("Text"), Handing(() => _ = _controller.RecognizeTextInFileAsync(_output.FilePath))),
+            new("sticker", L.T("Sticker"), L.T("Sticker"), Handing(() => _ = _controller.MakeStickerAsync(_output.FilePath))),
+            new("upscale", L.T("Upscale"), L.T("Upscale"), Handing(() => _ = _controller.UpscaleAsync(_output.FilePath))),
+            new("ask-ai", string.Format(L.T("Ask {0}"), aiName), L.T("Ask AI"), Handing(() => _ = _controller.AskAiAsync(_output))),
+        };
+        var upload = new CardAction("upload", uploadTarget is null ? L.T("Upload") : $"{L.T("Upload")} to {uploadTarget}", L.T("Upload"),
+            () => _ = _controller.UploadAsync(_output, this));
+        var link = new CardAction("link", L.T("Open Link"), L.T("Link"), () =>
+        {
+            // The link comes from the upload host's reply, so it is opened only if it is a web link.
+            if (AppController.IsWebLink(_link))
+                MacShell.Open(_link!);
+        });
+
+        StackPanel body;
+        switch (_style)
+        {
+            case MacMenuStyle.IconBar:
+                {
+                    // C: the picture with a strip of icons over its foot.
+                    var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0, HorizontalAlignment = HorizontalAlignment.Center };
+                    foreach (var action in basics)
+                        strip.Children.Add(IconButton(action));
+                    strip.Children.Add(Divider());
+                    foreach (var action in tools)
+                        strip.Children.Add(IconButton(action));
+                    _uploadButton = IconButton(upload);
+                    _linkButton = IconButton(link);
+                    strip.Children.Add(_uploadButton);
+                    strip.Children.Add(_linkButton);
+                    var pill = new Border
+                    {
+                        CornerRadius = new CornerRadius(17),
+                        Padding = new Thickness(6, 2),
+                        Margin = new Thickness(0, 0, 0, 8),
+                        VerticalAlignment = VerticalAlignment.Bottom,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        Background = new SolidColorBrush(IsDark() ? Color.FromArgb(225, 40, 40, 42) : Color.FromArgb(230, 248, 248, 250)),
+                        BorderBrush = new SolidColorBrush(Color.FromArgb(50, 128, 128, 128)),
+                        BorderThickness = new Thickness(1),
+                        Child = strip,
+                    };
+                    var picture = new Grid { Children = { preview, pill } };
+                    body = new StackPanel { Spacing = 6, Children = { header, picture, _status } };
+                    break;
+                }
+
+            case MacMenuStyle.Menu:
+                {
+                    // A: buttons, with the tools behind a native More menu.
+                    var row = new UniformGrid { Columns = 4, Margin = new Thickness(0, 4, 0, 0) };
+                    foreach (var action in basics)
+                        row.Children.Add(Small(action.Id == "finder" ? "Finder" : action.Title, action.Run));
+                    _uploadButton = Small(upload.Title, upload.Run);
+                    _linkButton = Small(link.Title, link.Run);
+                    var more = Small(L.T("More") + "…", () => { });
+                    var flyout = new MenuFlyout();
+                    foreach (var action in tools)
+                    {
+                        var item = new MenuItem { Header = action.Title };
+                        item.Click += (_, _) => action.Run();
+                        flyout.Items.Add(item);
+                    }
+
+                    _openMore = async () =>
+                    {
+                        _timer?.Stop();
+                        var scale = Screens.ScreenFromVisual(more)?.Scaling ?? 1;
+                        var corner = more.PointToScreen(new Point(0, more.Bounds.Height + 4));
+                        var chosen = await _controller.PopupMenuAsync(tools.Select(t => (t.Id, t.Title)).ToList(), new Point(corner.X / scale, corner.Y / scale));
+                        if (chosen is not null)
+                            tools.FirstOrDefault(t => t.Id == chosen)?.Run();
+                        else if (!_controller.NativeMenusAvailable)
+                            flyout.ShowAt(more);
+                        else if (IsVisible && !_busy)
+                            _timer?.Start();
+                    };
+                    more.Click += (_, _) => _ = _openMore();
+                    var second = new UniformGrid { Columns = 2 };
+                    second.Children.Add(more);
+                    second.Children.Add(_uploadButton);
+                    second.Children.Add(_linkButton);
+                    body = new StackPanel { Spacing = 6, Children = { header, preview, _status, row, second } };
+                    break;
+                }
+
+            default:
+                {
+                    // B: every action as a tile, nothing hidden.
+                    var grid = new UniformGrid { Columns = 4, Margin = new Thickness(-2, 2) };
+                    foreach (var action in basics.Concat(tools))
+                        grid.Children.Add(Tile(action));
+                    _uploadButton = Tile(upload, wide: true);
+                    _linkButton = Tile(link, wide: true);
+                    var extra = new UniformGrid { Columns = 2, Margin = new Thickness(-2, 0) };
+                    extra.Children.Add(_uploadButton);
+                    extra.Children.Add(_linkButton);
+                    body = new StackPanel { Spacing = 6, Children = { header, preview, _status, grid, extra } };
+                    break;
+                }
+        }
+
+        _uploadButton.IsVisible = uploadTarget is not null;
+        _linkButton.IsVisible = false;
+
+        var border = new Border
+        {
+            CornerRadius = new CornerRadius(_style == MacMenuStyle.Menu ? 10 : 16),
+            Padding = new Thickness(_style == MacMenuStyle.Menu ? 10 : 12),
+            BorderThickness = new Thickness(0.5),
+            Child = body,
+        };
+        border.Bind(Border.BackgroundProperty, border.GetResourceObservable("OsGroupBrush"));
+        border.Bind(Border.BorderBrushProperty, border.GetResourceObservable("OsGroupBorderBrush"));
+        Content = border;
+        _content = border;
+
+        _timer = new DispatcherTimer { Interval = Lifetime };
+        _timer.Tick += (_, _) => Close();
+        PointerEntered += (_, _) => _timer.Stop();
+        PointerExited += (_, _) =>
+        {
+            if (!_busy)
+                _timer.Start();
+        };
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+                Close();
+        };
+        Closed += (_, _) => _timer.Stop();
+    }
+
+    /// <summary>A tool that hands the capture on: start it, then close the card.</summary>
+    private Action Handing(Action start) => () =>
+    {
+        start();
+        Close();
+    };
+
+    /// <summary>Opens the More menu (Menu style only), for --card file --more.</summary>
+    public void OpenMore() => _ = _openMore?.Invoke();
+
+    /// <summary>Shows the card in the bottom-right corner of the main display, as tall as its content.</summary>
+    public void ShowNear()
+    {
+        _content.Measure(new Size(CardWidth, double.PositiveInfinity));
+        Height = Math.Ceiling(Math.Max(120, _content.DesiredSize.Height));
+        var screen = Screens.Primary ?? Screens.All.FirstOrDefault();
+        if (screen is not null)
+        {
+            Position = CornerPosition(screen.WorkingArea, screen.Scaling, CardWidth, Height);
+            MacLog.Info("card", $"Working area {screen.WorkingArea}, scale {screen.Scaling}, card at {Position}, style {_style}.");
+        }
+
+        Show();
+        _timer.Start();
+    }
+
+    /// <summary>The top-left pixel for a card of the given size in points, 16 points in from the corner.</summary>
+    internal static PixelPoint CornerPosition(PixelRect workingArea, double scale, double width, double height)
+    {
+        var margin = (int)Math.Round(16 * scale);
+        return new PixelPoint(
+            workingArea.Right - (int)Math.Round(width * scale) - margin,
+            workingArea.Bottom - (int)Math.Round(height * scale) - margin);
+    }
+
+    // ── Upload progress, driven by AppController.UploadAsync ───────────────────────
+
+    public void ShowUploading(string target)
+    {
+        _busy = true;
+        _timer.Stop();
+        _uploadButton.IsEnabled = false;
+        _status.Text = $"Uploading to {target}…";
+    }
+
+    public void ShowUploaded(string url, bool copied)
+    {
+        _busy = false;
+        _link = url;
+        var host = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : "link";
+        _status.Text = copied ? $"Uploaded. Link copied · {host}" : $"Uploaded to {host}.";
+        _uploadButton.IsVisible = false;
+        _linkButton.IsVisible = true;
+        _timer.Start();
+    }
+
+    public void ShowUploadFailed(string message)
+    {
+        _busy = false;
+        _status.Text = message;
+        _uploadButton.IsEnabled = true;
+        _timer.Interval = Lifetime * 2;
+        _timer.Start();
+    }
+
+    internal static string StatusText(CaptureOutput output, AfterCaptureAction afterCapture)
+    {
+        var parts = new List<string>();
+        if (output.Copied)
+            parts.Add("Copied to the clipboard");
+        else if (afterCapture == AfterCaptureAction.PreviewOnly)
+            parts.Add("Not copied (preview only)");
+        if (output.SavedToFolder)
+            parts.Add($"saved as {Path.GetFileName(output.FilePath)}");
+        if (parts.Count == 0)
+            return "Captured";
+        var text = string.Join(", ", parts);
+        return char.ToUpperInvariant(text[0]) + text[1..] + ".";
+    }
+
+    // ── Building blocks ────────────────────────────────────────────────────────────
+
+    private static bool IsDark() => Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
+
+    private static IBrush SymbolBrush() => new SolidColorBrush(IsDark() ? Color.FromRgb(236, 236, 238) : Color.FromRgb(32, 32, 34));
+
+    /// <summary>A system symbol, drawn by macOS at start (see AppController.PrepareSymbolsAsync) and tinted for light or dark.</summary>
+    private Control Symbol(string id, double size)
+    {
+        if (_controller.SymbolPath(id) is { } path)
+        {
+            try
+            {
+                return new Border
+                {
+                    Width = size,
+                    Height = size,
+                    Background = SymbolBrush(),
+                    OpacityMask = new ImageBrush(new Bitmap(path)) { Stretch = Stretch.Uniform },
+                };
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException)
+            {
+                MacLog.Warn("card", $"Symbol {id} could not be read: {ex.Message}");
+            }
+        }
+
+        // Without the symbol files (no helper), a short text label stands in.
+        return new TextBlock { Text = id[..1].ToUpperInvariant(), FontSize = size * 0.7, HorizontalAlignment = HorizontalAlignment.Center };
+    }
+
+    private Control Tile(CardAction action, bool wide = false)
+    {
+        var content = wide
+            ? (Control)new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, Children = { Symbol(action.Id, 15), new TextBlock { Text = action.Title, FontSize = 11, VerticalAlignment = VerticalAlignment.Center } } }
+            : new StackPanel { Spacing = 3, HorizontalAlignment = HorizontalAlignment.Center, Children = { Symbol(action.Id, 17), new TextBlock { Text = action.ShortTitle, FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center } } };
+        var button = new Button
+        {
+            Content = content,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            Padding = new Thickness(2, wide ? 6 : 7),
+            Margin = new Thickness(2),
+            CornerRadius = new CornerRadius(9),
+        };
+        ToolTip.SetTip(button, action.Title);
+        button.Click += (_, _) => action.Run();
+        return button;
+    }
+
+    private Control IconButton(CardAction action)
+    {
+        var button = new Button
+        {
+            Content = Symbol(action.Id, 15),
+            Width = 30,
+            Height = 30,
+            Padding = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Background = Brushes.Transparent,
+            CornerRadius = new CornerRadius(15),
+        };
+        ToolTip.SetTip(button, action.Title);
+        Avalonia.Automation.AutomationProperties.SetName(button, action.Title);
+        button.Click += (_, _) => action.Run();
+        return button;
+    }
+
+    private static Control Divider() => new Border
+    {
+        Width = 1,
+        Height = 18,
+        Margin = new Thickness(4, 0),
+        VerticalAlignment = VerticalAlignment.Center,
+        Background = new SolidColorBrush(Color.FromArgb(70, 128, 128, 128)),
+    };
+
+    private static Button Small(string text, Action onClick)
+    {
+        var button = Ui.Button(text, onClick);
+        button.MinWidth = 0;
+        button.Padding = new Thickness(4, 4);
+        button.Margin = new Thickness(2, 0);
+        button.FontSize = 12;
+        button.HorizontalAlignment = HorizontalAlignment.Stretch;
+        return button;
+    }
+
+    private void Copy()
+    {
+        var ok = _controller.CopyToClipboard(_output.Png);
+        _status.Text = ok ? "Copied to the clipboard." : "The clipboard refused the image.";
+        _output = _output with { Copied = ok || _output.Copied };
+    }
+
+    private void Edit()
+    {
+        _controller.OpenEditor(_output);
+        Close();
+    }
+
+    private async Task SaveAsAsync()
+    {
+        _timer.Stop();
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Save Screenshot",
+            SuggestedFileName = Path.GetFileNameWithoutExtension(_output.FilePath) + ".png",
+            DefaultExtension = "png",
+            FileTypeChoices =
+            [
+                new FilePickerFileType("PNG image") { Patterns = ["*.png"] },
+                new FilePickerFileType("JPEG image") { Patterns = ["*.jpg", "*.jpeg"] },
+            ],
+        });
+        var path = file?.TryGetLocalPath();
+        if (path is null)
+        {
+            _timer.Start();
+            return;
+        }
+
+        try
+        {
+            var format = path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
+                ? MacImageFormat.Jpeg
+                : MacImageFormat.Png;
+            ImageFiles.Write(_output.Png, path, format, _controller.Settings.JpegQuality);
+            _status.Text = $"Saved as {Path.GetFileName(path)}.";
+        }
+        catch (Exception ex)
+        {
+            MacLog.Error("save-as", ex, "Save As failed.");
+            _status.Text = "That file couldn't be saved.";
+        }
+
+        _timer.Start();
+    }
+}

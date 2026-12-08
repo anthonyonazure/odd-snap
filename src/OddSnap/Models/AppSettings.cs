@@ -127,7 +127,7 @@ public enum ImageSearchSourceOptions
 
 public sealed class AppSettings
 {
-    public const string DefaultFileNameTemplate = "{year}-{month}-{day}-{hour}-{min}-{sec}-{rand}";
+    public const string DefaultFileNameTemplate = Helpers.FileNameTemplate.DefaultTemplate;
     public const double DefaultUiScale = 1.0;
     public const double MinUiScale = 0.8;
     public const double MaxUiScale = 1.4;

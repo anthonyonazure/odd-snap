@@ -41,6 +41,53 @@ jobs:
       - name: Run tests
         run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --logger "console;verbosity=normal"
 
+  # OddSnap for macOS (src/OddSnap.Mac) lives in its own solution so the Windows jobs above are
+  # untouched. It builds, tests and packages unsigned (ad hoc) app bundles for both Mac chips.
+  macos:
+    runs-on: macos-latest
+    name: macOS build + tests
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore Mac solution
+        run: dotnet restore OddSnap.Mac.sln
+
+      - name: Audit NuGet dependencies
+        run: dotnet list OddSnap.Mac.sln package --vulnerable --include-transitive
+
+      - name: Verify formatting and analyzers
+        run: |
+          dotnet format whitespace OddSnap.Mac.sln --verify-no-changes --no-restore
+          dotnet format style OddSnap.Mac.sln --verify-no-changes --severity warn --no-restore
+          dotnet format analyzers OddSnap.Mac.sln --verify-no-changes --severity warn --no-restore
+
+      - name: Build Mac solution (Debug)
+        run: dotnet build OddSnap.Mac.sln -c Debug --no-restore -warnaserror
+
+      - name: Run Mac tests
+        run: dotnet test src/OddSnap.Mac.Tests/OddSnap.Mac.Tests.csproj -c Debug --no-build --logger "console;verbosity=normal"
+
+      - name: Package OddSnap.app
+        run: |
+          scripts/mac/build-app.sh --arch arm64 --zip
+          scripts/mac/build-app.sh --arch x64 --zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OddSnap-macOS
+          path: artifacts/mac/*.zip
+          if-no-files-found: error
+
   site:
     runs-on: ubuntu-latest
     name: Website build
