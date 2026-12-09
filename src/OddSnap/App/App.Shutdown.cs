@@ -8,7 +8,12 @@ public partial class App
     protected override void OnExit(ExitEventArgs e)
     {
         Interlocked.Exchange(ref _isShuttingDown, 1);
+        UnhookCaptureToolbarDisplayEvents();
+        // Closing at exit keeps the toolbar's open state, so it comes back at the next start.
+        _captureToolbarWindow?.SavePosition();
         _captureToolbarWindow?.Close();
+        _captureToolbarCustomizeWindow?.Close();
+        try { _settingsService?.Save(); } catch (Exception ex) { AppDiagnostics.LogError("shutdown.save-capture-toolbar", ex); }
         _recentCapturesWindow?.Close();
         try { _settingsWindow?.Close(); } catch (Exception ex) { AppDiagnostics.LogError("shutdown.close-settings-window", ex); }
         _settingsWindow = null;

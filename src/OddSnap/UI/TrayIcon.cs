@@ -33,6 +33,10 @@ public sealed class TrayIcon : IDisposable
     public event Action? OnQuit;
     public event Action<string>? OnToolRequested;
     public event Action? OnRecentCaptures;
+    public event Action? OnCaptureToolbarToggle;
+
+    /// <summary>Reports whether the floating capture toolbar is open, for the menu's check mark.</summary>
+    public Func<bool>? IsCaptureToolbarOpen { get; set; }
 
     public TrayIcon(AppSettings? settings = null)
     {
@@ -111,6 +115,7 @@ public sealed class TrayIcon : IDisposable
                 menu.Add(T(tool.Label), HotkeyHint(id), Icon(Helpers.ToolbarLayout.GetActionIcon(id)), () => RequestTool(id));
         }
         menu.AddSeparator();
+        menu.AddCheck(T("Capture toolbar"), IsCaptureToolbarOpen?.Invoke() == true, () => OnCaptureToolbarToggle?.Invoke());
         menu.Add(T("Settings"), null, Icon("gear"), () => OnSettings?.Invoke());
         menu.Add(T("Recent captures"), null, Icon("folder"), () => OnRecentCaptures?.Invoke());
         menu.Add(T("History"), null, Icon("folder"), () => OnHistory?.Invoke());

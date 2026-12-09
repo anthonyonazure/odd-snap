@@ -305,6 +305,9 @@ public sealed class AppSettings
     public List<string>? ToolbarToolOrderIds { get; set; }
     public List<string>? ToolbarPinnedToolIds { get; set; }
 
+    // Floating capture toolbar: a separate, always-available bar of capture buttons.
+    public FloatingToolbarSettings FloatingToolbar { get; set; } = new();
+
     // Generic hotkeys for any tool by ID. Key = tool id, Value = [modifiers, virtualKey].
     // Tools with dedicated properties (rect, ocr, picker, etc.) are mapped to those properties instead.
     public Dictionary<string, uint[]>? ToolHotkeys { get; set; }

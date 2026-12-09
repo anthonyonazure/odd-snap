@@ -17,6 +17,7 @@ internal static class OddSnapUiCaptureVisibility
     }
 
     private static readonly ConditionalWeakTable<Window, TrackingMarker> TrackedWindows = new();
+    private static readonly ConditionalWeakTable<Window, TrackingMarker> AlwaysExcludedWindows = new();
     private static bool _showInScreenshots = true;
 
     public static bool ShowInScreenshots => Volatile.Read(ref _showInScreenshots);
@@ -38,6 +39,23 @@ internal static class OddSnapUiCaptureVisibility
             Track(window);
     }
 
+    /// <summary>
+    /// Keeps <paramref name="window"/> out of every capture, whatever the "show OddSnap in
+    /// screenshots" preference says. Used by the floating capture toolbar.
+    /// </summary>
+    public static void TrackAlwaysExcluded(Window window)
+    {
+        AlwaysExcludedWindows.AddOrUpdate(window, new TrackingMarker());
+        Track(window);
+    }
+
+    /// <summary>Lets a window opened with <see cref="TrackAlwaysExcluded"/> follow the preference again (photos only).</summary>
+    public static void StopAlwaysExcluding(Window window)
+    {
+        AlwaysExcludedWindows.Remove(window);
+        Track(window);
+    }
+
     /// <summary>Tracks a top-level OddSnap window and applies the current capture preference.</summary>
     public static void Track(Window window)
     {
@@ -56,10 +74,12 @@ internal static class OddSnapUiCaptureVisibility
     {
         var handle = new WindowInteropHelper(window).Handle;
         if (handle != IntPtr.Zero)
-            CaptureWindowExclusion.SetExcluded(handle, excluded: ShouldExclude(ShowInScreenshots));
+            CaptureWindowExclusion.SetExcluded(handle, excluded: ShouldExclude(ShowInScreenshots, AlwaysExcludedWindows.TryGetValue(window, out _)));
     }
 
     internal static bool ShouldExclude(bool showInScreenshots) => !showInScreenshots;
+
+    internal static bool ShouldExclude(bool showInScreenshots, bool alwaysExcluded) => alwaysExcluded || !showInScreenshots;
 
     private static void StopTracking(Window window)
     {
@@ -68,5 +88,6 @@ internal static class OddSnapUiCaptureVisibility
             CaptureWindowExclusion.SetExcluded(handle, excluded: false);
 
         TrackedWindows.Remove(window);
+        AlwaysExcludedWindows.Remove(window);
     }
 }

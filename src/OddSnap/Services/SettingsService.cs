@@ -426,6 +426,7 @@ public sealed class SettingsService : IDisposable
         settings.EnabledTools = NormalizeEnabledTools(settings.EnabledTools);
         settings.ToolbarToolOrderIds = NormalizeToolbarToolOrder(settings.ToolbarToolOrderIds);
         settings.ToolbarPinnedToolIds = NormalizeToolbarPinnedTools(settings.ToolbarPinnedToolIds);
+        settings.FloatingToolbar = FloatingToolbarSettings.Normalize(settings.FloatingToolbar);
         settings.ToolHotkeys = NormalizeToolHotkeys(settings.ToolHotkeys);
         SensitiveSettingsProtection.Unprotect(settings);
 

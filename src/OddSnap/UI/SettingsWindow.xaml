@@ -516,6 +516,8 @@
                                          Checked="TabChanged" Style="{StaticResource NavItem}"/>
                             <RadioButton x:Name="ToolbarTab" Content="Toolbar" GroupName="Main"
                                          Checked="TabChanged" Style="{StaticResource NavItem}"/>
+                            <RadioButton x:Name="CaptureToolbarTab" Content="Capture toolbar" GroupName="Main"
+                                         Checked="TabChanged" Style="{StaticResource NavItem}"/>
                             <RadioButton x:Name="CaptureTab" Content="Capture" GroupName="Main"
                                          Checked="TabChanged" Style="{StaticResource NavItem}"/>
                             <RadioButton x:Name="RecordingTab" Content="Recording" GroupName="Main"
@@ -594,6 +596,131 @@
                                 ToolTip="Restore the default toolbar layout."
                                 Click="ResetToolbarLayoutBtn_Click"/>
                     </DockPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Floating capture toolbar -->
+            <ScrollViewer x:Name="CaptureToolbarPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="26,58,26,22">
+                <StackPanel>
+                    <TextBlock Text="Capture toolbar" Style="{StaticResource SectionLabel}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <Border Style="{StaticResource SettingCard}">
+                                <Grid Style="{StaticResource SettingRow}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource SettingIconFrame}">
+                                    <TextBlock Text="&#xE722;" Style="{StaticResource SettingIconGlyph}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="Show capture toolbar" Style="{StaticResource SettingTitle}"/>
+                                    <TextBlock Text="A floating bar of capture buttons. It never appears in your captures or recordings." Style="{StaticResource SettingDescription}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ui:ToggleSwitch x:Name="CaptureToolbarShowCheck" Grid.Column="2" OffContent="Off" OnContent="On" LabelPosition="Left" FontSize="13" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Show capture toolbar"
+                                          AutomationProperties.HelpText="Open or close the floating capture toolbar."
+                                          Checked="CaptureToolbarToggle_Changed" Unchecked="CaptureToolbarToggle_Changed"/>
+                            </Grid>
+                            </Border>
+                            <Border Style="{StaticResource SettingCard}">
+                                <Grid Style="{StaticResource SettingRow}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource SettingIconFrame}">
+                                    <TextBlock Text="&#xE718;" Style="{StaticResource SettingIconGlyph}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="Pin" Style="{StaticResource SettingTitle}"/>
+                                    <TextBlock Text="Stays open after a capture and cannot be moved or resized by accident." Style="{StaticResource SettingDescription}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ui:ToggleSwitch x:Name="CaptureToolbarPinCheck" Grid.Column="2" OffContent="Off" OnContent="On" LabelPosition="Left" FontSize="13" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Pin"
+                                          AutomationProperties.HelpText="Keep the capture toolbar open and locked in place."
+                                          Checked="CaptureToolbarToggle_Changed" Unchecked="CaptureToolbarToggle_Changed"/>
+                            </Grid>
+                            </Border>
+                            <Border Style="{StaticResource SettingCard}">
+                                <Grid Style="{StaticResource SettingRow}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource SettingIconFrame}">
+                                    <TextBlock Text="&#xE8A7;" Style="{StaticResource SettingIconGlyph}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="Always in front" Style="{StaticResource SettingTitle}"/>
+                                    <TextBlock Text="Keeps the toolbar above other windows." Style="{StaticResource SettingDescription}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ui:ToggleSwitch x:Name="CaptureToolbarTopmostCheck" Grid.Column="2" OffContent="Off" OnContent="On" LabelPosition="Left" FontSize="13" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Always in front"
+                                          AutomationProperties.HelpText="Keep the capture toolbar above other windows."
+                                          Checked="CaptureToolbarToggle_Changed" Unchecked="CaptureToolbarToggle_Changed"/>
+                            </Grid>
+                            </Border>
+                            <Border Style="{StaticResource SettingCard}">
+                                <Grid Style="{StaticResource SettingRow}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource SettingIconFrame}">
+                                    <TextBlock Text="&#xE80A;" Style="{StaticResource SettingIconGlyph}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="Layout" Style="{StaticResource SettingTitle}"/>
+                                    <TextBlock Text="Horizontal strip, vertical strip, dial or panel. Drag an edge of the toolbar to resize it." Style="{StaticResource SettingDescription}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ComboBox x:Name="CaptureToolbarLayoutCombo" Grid.Column="2"
+                                          VerticalAlignment="Center"
+                                          MinWidth="170"
+                                          AutomationProperties.Name="Layout"
+                                          SelectionChanged="CaptureToolbarLayoutCombo_SelectionChanged">
+                                    <ComboBoxItem Content="Horizontal strip" Tag="Horizontal"/>
+                                    <ComboBoxItem Content="Vertical strip" Tag="Vertical"/>
+                                    <ComboBoxItem Content="Dial" Tag="Dial"/>
+                                    <ComboBoxItem Content="Panel" Tag="Panel"/>
+                                </ComboBox>
+                            </Grid>
+                            </Border>
+                            <Border Style="{StaticResource SettingCard}">
+                                <Grid Style="{StaticResource SettingRow}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource SettingIconFrame}">
+                                    <TextBlock Text="&#xE72C;" Style="{StaticResource SettingIconGlyph}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="Reset size and position" Style="{StaticResource SettingTitle}"/>
+                                    <TextBlock Text="Put the toolbar back at the top of the screen at its default size." Style="{StaticResource SettingDescription}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <Button x:Name="CaptureToolbarResetBtn" Grid.Column="2"
+                                        Content="Reset"
+                                        MinWidth="82"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Reset size and position"
+                                        Click="CaptureToolbarResetBtn_Click"/>
+                            </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,18,0,0">
+                        <StackPanel x:Name="CaptureToolbarButtonsHost" Margin="4"/>
+                    </Border>
+
+                    <TextBlock Text="Set a shortcut for Show/hide toolbar on the Tools page." Style="{StaticResource InfoText}" Margin="0,12,0,0"/>
                 </StackPanel>
             </ScrollViewer>
 

@@ -23,6 +23,29 @@ internal sealed class TrayMenu
         _menu.Items.Add(item);
     }
 
+    public void AddCheck(string text, bool isChecked, Action onClick)
+    {
+        var item = new MenuItem { Header = text, IsCheckable = true, IsChecked = isChecked };
+        item.Click += (_, _) => onClick();
+        _menu.Items.Add(item);
+    }
+
+    /// <summary>A submenu whose items show a check mark on the current choice.</summary>
+    public void AddSubmenu(string text, BitmapSource? icon, IEnumerable<(string Text, bool IsChecked, Action OnClick)> items)
+    {
+        var parent = new MenuItem { Header = text };
+        if (icon is not null)
+            parent.Icon = new System.Windows.Controls.Image { Source = icon, Width = 16, Height = 16 };
+        foreach (var (childText, isChecked, onClick) in items)
+        {
+            var child = new MenuItem { Header = childText, IsCheckable = true, IsChecked = isChecked };
+            child.Click += (_, _) => onClick();
+            parent.Items.Add(child);
+        }
+
+        _menu.Items.Add(parent);
+    }
+
     public void AddSeparator() => _menu.Items.Add(new Separator());
 
     public void ShowAtCursor()

@@ -23,10 +23,11 @@ internal static class CaptureWindowExclusion
         Apply(form.Handle);
     }
 
-    public static void Apply(IntPtr handle)
+    /// <summary>Returns true when Windows accepted the exclusion; false means OddSnap falls back to hiding the window.</summary>
+    public static bool Apply(IntPtr handle)
     {
         if (handle == IntPtr.Zero)
-            return;
+            return false;
 
         bool affinityApplied = false;
         try
@@ -48,6 +49,24 @@ internal static class CaptureWindowExclusion
         }
 
         Register(handle, RequiresPhysicalHideFallback(affinityApplied));
+        return affinityApplied;
+    }
+
+    /// <summary>True when Windows itself keeps this window out of screen captures.</summary>
+    public static bool IsExcludedByWindows(IntPtr handle)
+    {
+        if (handle == IntPtr.Zero || !User32.IsWindow(handle))
+            return false;
+
+        try
+        {
+            return User32.GetWindowDisplayAffinity(handle, out var affinity) && affinity == User32.WDA_EXCLUDEFROMCAPTURE;
+        }
+        catch (Exception ex)
+        {
+            AppDiagnostics.LogWarning("capture-window-exclusion.query", $"Could not read capture exclusion for window 0x{handle.ToInt64():X}.", ex);
+            return false;
+        }
     }
 
     /// <summary>

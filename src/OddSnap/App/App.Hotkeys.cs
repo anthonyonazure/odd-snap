@@ -136,7 +136,10 @@ public partial class App
         LaunchOverlay(CaptureMode.ColorPicker);
     }
 
-    private void OnGifHotkeyPressed()
+    private void OnGifHotkeyPressed() => StartOrStopRecording(null);
+
+    /// <param name="formatOverride">Record in this format instead of the one chosen in Settings (the toolbar's GIF button).</param>
+    private void StartOrStopRecording(RecordingFormat? formatOverride)
     {
         if (RecordingForm.Current != null)
         {
@@ -146,7 +149,7 @@ public partial class App
 
         if (Interlocked.CompareExchange(ref _isCapturing, 1, 0) != 0) return;
         HideSettingsForCapture();
-        LaunchGifRecording();
+        LaunchGifRecording(formatOverride);
     }
 
     private void OnScrollCaptureHotkeyPressed()

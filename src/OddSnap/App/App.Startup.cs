@@ -106,6 +106,7 @@ public partial class App
         ConfigureTrayIcon();
         RegisterHotkeys();
         CaptureOverlayThread.Start();
+        InitializeCaptureToolbar();
         // Fast capture prepares everything up front; otherwise it is set up on first use.
         if (_settingsService.Settings.FastCapture)
         {
@@ -188,6 +189,8 @@ public partial class App
         _trayIcon.OnQuit += () => Shutdown();
         _trayIcon.OnToolRequested += OnTrayToolRequested;
         _trayIcon.OnRecentCaptures += () => ShowRecentCaptures();
+        _trayIcon.OnCaptureToolbarToggle += ToggleCaptureToolbar;
+        _trayIcon.IsCaptureToolbarOpen = () => IsCaptureToolbarOpen;
     }
 
     private static void WarmDxgiCapture()
