@@ -17,6 +17,9 @@ internal sealed class TrayMenu
     /// <summary>Raised after the menu and its host window have closed.</summary>
     public event Action? Closed;
 
+    /// <summary>Keeps the menu and its submenus out of screen captures (the floating toolbar's menu).</summary>
+    public bool ExcludeFromCapture { get; init; }
+
     public void Add(string text, string? shortcut, BitmapSource? icon, Action onClick)
     {
         var item = new MenuItem { Header = text, InputGestureText = shortcut ?? string.Empty };
@@ -46,6 +49,11 @@ internal sealed class TrayMenu
             parent.Items.Add(child);
         }
 
+        parent.SubmenuOpened += (_, _) =>
+        {
+            if (ExcludeFromCapture && parent.Items.Count > 0 && parent.Items[0] is Visual first)
+                parent.Dispatcher.BeginInvoke(() => ExcludePopupOf(first));
+        };
         _menu.Items.Add(parent);
     }
 
@@ -70,6 +78,8 @@ internal sealed class TrayMenu
         host.Activate();
         SetForegroundWindow(new WindowInteropHelper(host).Handle);
 
+        if (ExcludeFromCapture)
+            _menu.Opened += (_, _) => ExcludePopupOf(_menu);
         _menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
         _menu.PlacementTarget = host;
         _menu.Closed += (_, _) =>
@@ -78,6 +88,12 @@ internal sealed class TrayMenu
             Closed?.Invoke();
         };
         _menu.IsOpen = true;
+    }
+
+    private static void ExcludePopupOf(Visual visual)
+    {
+        if (PresentationSource.FromVisual(visual) is HwndSource source)
+            Capture.CaptureWindowExclusion.Apply(source.Handle);
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]

@@ -936,7 +936,7 @@ internal sealed class FloatingToolbarWindow : Window
 
     private void ShowMenu()
     {
-        var menu = new TrayMenu();
+        var menu = new TrayMenu { ExcludeFromCapture = !CaptureSelfForPhotos };
         var iconColor = Theme.IsDark ? System.Drawing.Color.FromArgb(235, 255, 255, 255) : System.Drawing.Color.FromArgb(230, 0, 0, 0);
         System.Windows.Media.Imaging.BitmapSource? Icon(string id) => FluentIcons.RenderWpf(id, iconColor, 32);
 
