@@ -943,6 +943,9 @@ internal sealed class FloatingToolbarWindow : Window
         menu.AddSeparator();
         menu.Add(T("Settings"), null, Icon("gear"), () => SettingsRequested?.Invoke());
         menu.Add(T("Close"), null, Icon("close"), () => CloseRequested?.Invoke());
+        // Closing the menu hands focus back to the previous window, which would cover a toolbar
+        // that is not always in front; lift it back up without taking focus.
+        menu.Closed += () => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, BringToFront);
         menu.ShowAtCursor();
     }
 

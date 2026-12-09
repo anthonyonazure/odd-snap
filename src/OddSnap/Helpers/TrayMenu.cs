@@ -14,6 +14,9 @@ internal sealed class TrayMenu
 {
     private readonly ContextMenu _menu = new();
 
+    /// <summary>Raised after the menu and its host window have closed.</summary>
+    public event Action? Closed;
+
     public void Add(string text, string? shortcut, BitmapSource? icon, Action onClick)
     {
         var item = new MenuItem { Header = text, InputGestureText = shortcut ?? string.Empty };
@@ -69,7 +72,11 @@ internal sealed class TrayMenu
 
         _menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
         _menu.PlacementTarget = host;
-        _menu.Closed += (_, _) => host.Close();
+        _menu.Closed += (_, _) =>
+        {
+            host.Close();
+            Closed?.Invoke();
+        };
         _menu.IsOpen = true;
     }
 

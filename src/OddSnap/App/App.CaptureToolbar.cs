@@ -169,6 +169,7 @@ public partial class App
         {
             if (ReferenceEquals(_captureToolbarCustomizeWindow, window))
                 _captureToolbarCustomizeWindow = null;
+            _captureToolbarWindow?.BringToFront();
         };
         _captureToolbarCustomizeWindow = window;
         window.Show();
