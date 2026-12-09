@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Nog geen knoppen. Voeg er hieronder een paar toe.",
   "Add buttons": "Knoppen toevoegen",
   "Restore the default buttons.": "De standaardknoppen herstellen.",
-  "Move up": "Omhoog",
-  "Move down": "Omlaag",
-  "Remove": "Verwijderen",
   "Customize capture toolbar": "Opnamebalk aanpassen",
   "OddSnap could not open the capture toolbar.": "OddSnap kon de opnamebalk niet openen.",
-  "Show/hide toolbar": "Werkbalk tonen/verbergen"
+  "Show/hide toolbar": "Werkbalk tonen/verbergen",
+  "Add {0}": "{0} toevoegen",
+  "Remove {0}": "{0} verwijderen",
+  "Move {0} up": "{0} omhoog",
+  "Move {0} down": "{0} omlaag"
 }

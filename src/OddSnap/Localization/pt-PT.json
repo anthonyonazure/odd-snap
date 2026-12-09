@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Ainda não há botões. Adicione alguns abaixo.",
   "Add buttons": "Adicionar botões",
   "Restore the default buttons.": "Repor os botões predefinidos.",
-  "Move up": "Mover para cima",
-  "Move down": "Mover para baixo",
-  "Remove": "Remover",
   "Customize capture toolbar": "Personalizar a barra de captura",
   "OddSnap could not open the capture toolbar.": "O OddSnap não conseguiu abrir a barra de captura.",
-  "Show/hide toolbar": "Mostrar/ocultar barra"
+  "Show/hide toolbar": "Mostrar/ocultar barra",
+  "Add {0}": "Adicionar {0}",
+  "Remove {0}": "Remover {0}",
+  "Move {0} up": "Mover {0} para cima",
+  "Move {0} down": "Mover {0} para baixo"
 }

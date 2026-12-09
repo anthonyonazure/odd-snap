@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "لا توجد أزرار بعد. أضف بعضها أدناه.",
   "Add buttons": "إضافة أزرار",
   "Restore the default buttons.": "استعادة الأزرار الافتراضية.",
-  "Move up": "نقل لأعلى",
-  "Move down": "نقل لأسفل",
-  "Remove": "إزالة",
   "Customize capture toolbar": "تخصيص شريط أدوات الالتقاط",
   "OddSnap could not open the capture toolbar.": "تعذر على OddSnap فتح شريط أدوات الالتقاط.",
-  "Show/hide toolbar": "إظهار/إخفاء شريط الأدوات"
+  "Show/hide toolbar": "إظهار/إخفاء شريط الأدوات",
+  "Add {0}": "إضافة {0}",
+  "Remove {0}": "إزالة {0}",
+  "Move {0} up": "نقل {0} لأعلى",
+  "Move {0} down": "نقل {0} لأسفل"
 }

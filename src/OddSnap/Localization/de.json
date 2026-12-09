@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Noch keine Knöpfe. Füge unten welche hinzu.",
   "Add buttons": "Knöpfe hinzufügen",
   "Restore the default buttons.": "Die Standardknöpfe wiederherstellen.",
-  "Move up": "Nach oben",
-  "Move down": "Nach unten",
-  "Remove": "Entfernen",
   "Customize capture toolbar": "Aufnahmeleiste anpassen",
   "OddSnap could not open the capture toolbar.": "OddSnap konnte die Aufnahmeleiste nicht öffnen.",
-  "Show/hide toolbar": "Werkzeugleiste ein-/ausblenden"
+  "Show/hide toolbar": "Werkzeugleiste ein-/ausblenden",
+  "Add {0}": "{0} hinzufügen",
+  "Remove {0}": "{0} entfernen",
+  "Move {0} up": "{0} nach oben",
+  "Move {0} down": "{0} nach unten"
 }

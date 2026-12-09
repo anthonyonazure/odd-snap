@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Még nincsenek gombok. Adjon hozzá néhányat lent.",
   "Add buttons": "Gombok hozzáadása",
   "Restore the default buttons.": "Az alapértelmezett gombok visszaállítása.",
-  "Move up": "Feljebb",
-  "Move down": "Lejjebb",
-  "Remove": "Eltávolítás",
   "Customize capture toolbar": "Rögzítési eszköztár testreszabása",
   "OddSnap could not open the capture toolbar.": "Az OddSnap nem tudta megnyitni a rögzítési eszköztárat.",
-  "Show/hide toolbar": "Eszköztár megjelenítése/elrejtése"
+  "Show/hide toolbar": "Eszköztár megjelenítése/elrejtése",
+  "Add {0}": "{0} hozzáadása",
+  "Remove {0}": "{0} eltávolítása",
+  "Move {0} up": "{0} feljebb",
+  "Move {0} down": "{0} lejjebb"
 }

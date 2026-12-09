@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Inga knappar ännu. Lägg till några nedan.",
   "Add buttons": "Lägg till knappar",
   "Restore the default buttons.": "Återställ standardknapparna.",
-  "Move up": "Flytta upp",
-  "Move down": "Flytta ned",
-  "Remove": "Ta bort",
   "Customize capture toolbar": "Anpassa fångstfältet",
   "OddSnap could not open the capture toolbar.": "OddSnap kunde inte öppna fångstfältet.",
-  "Show/hide toolbar": "Visa/dölj verktygsfält"
+  "Show/hide toolbar": "Visa/dölj verktygsfält",
+  "Add {0}": "Lägg till {0}",
+  "Remove {0}": "Ta bort {0}",
+  "Move {0} up": "Flytta upp {0}",
+  "Move {0} down": "Flytta ned {0}"
 }

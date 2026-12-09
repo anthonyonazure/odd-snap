@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "אין עדיין כפתורים. הוסף כמה למטה.",
   "Add buttons": "הוסף כפתורים",
   "Restore the default buttons.": "שחזר את כפתורי ברירת המחדל.",
-  "Move up": "הזז למעלה",
-  "Move down": "הזז למטה",
-  "Remove": "הסר",
   "Customize capture toolbar": "התאם אישית את סרגל הלכידה",
   "OddSnap could not open the capture toolbar.": "OddSnap לא הצליח לפתוח את סרגל הלכידה.",
-  "Show/hide toolbar": "הצג/הסתר סרגל כלים"
+  "Show/hide toolbar": "הצג/הסתר סרגל כלים",
+  "Add {0}": "הוסף את {0}",
+  "Remove {0}": "הסר את {0}",
+  "Move {0} up": "הזז את {0} למעלה",
+  "Move {0} down": "הזז את {0} למטה"
 }

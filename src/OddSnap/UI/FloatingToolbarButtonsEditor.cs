@@ -72,9 +72,9 @@ internal sealed class FloatingToolbarButtonsEditor : StackPanel
             int index = i;
             var row = CreateRow(action);
             var actions = (StackPanel)((Grid)row.Child).Children[2];
-            actions.Children.Add(CreateIconButton(T("Move up"), "", index > 0, () => Move(index, -1)));
-            actions.Children.Add(CreateIconButton(T("Move down"), "", index < ids.Count - 1, () => Move(index, +1)));
-            actions.Children.Add(CreateIconButton(T("Remove"), "", true, () => Remove(index)));
+            actions.Children.Add(CreateIconButton(Named("Move {0} up", action), "\uE70E", index > 0, () => Move(index, -1)));
+            actions.Children.Add(CreateIconButton(Named("Move {0} down", action), "\uE70D", index < ids.Count - 1, () => Move(index, +1)));
+            actions.Children.Add(CreateIconButton(Named("Remove {0}", action), "\uE711", true, () => Remove(index)));
             _current.Children.Add(row);
         }
 
@@ -86,7 +86,7 @@ internal sealed class FloatingToolbarButtonsEditor : StackPanel
             var row = CreateRow(action);
             var actions = (StackPanel)((Grid)row.Child).Children[2];
             var id = action.Id;
-            actions.Children.Add(CreateIconButton(T("Add"), "", true, () => Add(id)));
+            actions.Children.Add(CreateIconButton(Named("Add {0}", action), "\uE710", true, () => Add(id)));
             _available.Children.Add(row);
         }
     }
@@ -228,4 +228,8 @@ internal sealed class FloatingToolbarButtonsEditor : StackPanel
     }
 
     private static string T(string text) => LocalizationService.Translate(text);
+
+    /// <summary>"Add Record GIF" rather than a bare "Add", so screen readers say which button it is.</summary>
+    private static string Named(string template, FloatingToolbarAction action)
+        => string.Format(System.Globalization.CultureInfo.CurrentCulture, T(template), T(action.Label));
 }

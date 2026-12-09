@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Ingen knapper ennå. Legg til noen nedenfor.",
   "Add buttons": "Legg til knapper",
   "Restore the default buttons.": "Gjenopprett standardknappene.",
-  "Move up": "Flytt opp",
-  "Move down": "Flytt ned",
-  "Remove": "Fjern",
   "Customize capture toolbar": "Tilpass opptakslinjen",
   "OddSnap could not open the capture toolbar.": "OddSnap kunne ikke åpne opptakslinjen.",
-  "Show/hide toolbar": "Vis/skjul verktøylinje"
+  "Show/hide toolbar": "Vis/skjul verktøylinje",
+  "Add {0}": "Legg til {0}",
+  "Remove {0}": "Fjern {0}",
+  "Move {0} up": "Flytt {0} opp",
+  "Move {0} down": "Flytt {0} ned"
 }

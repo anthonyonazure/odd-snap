@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Henüz düğme yok. Aşağıdan ekleyin.",
   "Add buttons": "Düğme ekle",
   "Restore the default buttons.": "Varsayılan düğmeleri geri yükleyin.",
-  "Move up": "Yukarı taşı",
-  "Move down": "Aşağı taşı",
-  "Remove": "Kaldır",
   "Customize capture toolbar": "Yakalama çubuğunu özelleştir",
   "OddSnap could not open the capture toolbar.": "OddSnap yakalama çubuğunu açamadı.",
-  "Show/hide toolbar": "Araç çubuğunu göster/gizle"
+  "Show/hide toolbar": "Araç çubuğunu göster/gizle",
+  "Add {0}": "{0} ekle",
+  "Remove {0}": "{0} kaldır",
+  "Move {0} up": "{0} yukarı taşı",
+  "Move {0} down": "{0} aşağı taşı"
 }

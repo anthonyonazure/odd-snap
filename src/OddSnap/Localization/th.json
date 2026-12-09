@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "ยังไม่มีปุ่ม เพิ่มได้จากด้านล่าง",
   "Add buttons": "เพิ่มปุ่ม",
   "Restore the default buttons.": "คืนค่าปุ่มเริ่มต้น",
-  "Move up": "เลื่อนขึ้น",
-  "Move down": "เลื่อนลง",
-  "Remove": "นำออก",
   "Customize capture toolbar": "ปรับแต่งแถบเครื่องมือจับภาพ",
   "OddSnap could not open the capture toolbar.": "OddSnap ไม่สามารถเปิดแถบเครื่องมือจับภาพได้",
-  "Show/hide toolbar": "แสดง/ซ่อนแถบเครื่องมือ"
+  "Show/hide toolbar": "แสดง/ซ่อนแถบเครื่องมือ",
+  "Add {0}": "เพิ่ม {0}",
+  "Remove {0}": "นำ {0} ออก",
+  "Move {0} up": "เลื่อน {0} ขึ้น",
+  "Move {0} down": "เลื่อน {0} ลง"
 }

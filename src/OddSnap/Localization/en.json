@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "No buttons yet. Add some below.",
   "Add buttons": "Add buttons",
   "Restore the default buttons.": "Restore the default buttons.",
-  "Move up": "Move up",
-  "Move down": "Move down",
-  "Remove": "Remove",
   "Customize capture toolbar": "Customize capture toolbar",
   "OddSnap could not open the capture toolbar.": "OddSnap could not open the capture toolbar.",
-  "Show/hide toolbar": "Show/hide toolbar"
+  "Show/hide toolbar": "Show/hide toolbar",
+  "Add {0}": "Add {0}",
+  "Remove {0}": "Remove {0}",
+  "Move {0} up": "Move {0} up",
+  "Move {0} down": "Move {0} down"
 }

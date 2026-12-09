@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Vēl nav pogu. Pievienojiet tās zemāk.",
   "Add buttons": "Pievienot pogas",
   "Restore the default buttons.": "Atjaunot noklusējuma pogas.",
-  "Move up": "Pārvietot augšup",
-  "Move down": "Pārvietot lejup",
-  "Remove": "Noņemt",
   "Customize capture toolbar": "Pielāgot uzņemšanas joslu",
   "OddSnap could not open the capture toolbar.": "OddSnap neizdevās atvērt uzņemšanas joslu.",
-  "Show/hide toolbar": "Rādīt/slēpt rīkjoslu"
+  "Show/hide toolbar": "Rādīt/slēpt rīkjoslu",
+  "Add {0}": "Pievienot {0}",
+  "Remove {0}": "Noņemt {0}",
+  "Move {0} up": "Pārvietot {0} augšup",
+  "Move {0} down": "Pārvietot {0} lejup"
 }

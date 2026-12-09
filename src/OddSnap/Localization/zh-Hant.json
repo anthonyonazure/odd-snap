@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "還沒有按鈕。請在下方新增。",
   "Add buttons": "新增按鈕",
   "Restore the default buttons.": "恢復預設按鈕。",
-  "Move up": "上移",
-  "Move down": "下移",
-  "Remove": "移除",
   "Customize capture toolbar": "自訂捕獲工具欄",
   "OddSnap could not open the capture toolbar.": "OddSnap 無法開啟捕獲工具欄。",
-  "Show/hide toolbar": "顯示/隱藏工具欄"
+  "Show/hide toolbar": "顯示/隱藏工具欄",
+  "Add {0}": "新增{0}",
+  "Remove {0}": "移除{0}",
+  "Move {0} up": "上移{0}",
+  "Move {0} down": "下移{0}"
 }

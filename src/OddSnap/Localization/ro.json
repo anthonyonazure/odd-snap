@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Încă nu există butoane. Adaugă câteva mai jos.",
   "Add buttons": "Adaugă butoane",
   "Restore the default buttons.": "Restabilește butoanele implicite.",
-  "Move up": "Mută în sus",
-  "Move down": "Mută în jos",
-  "Remove": "Elimină",
   "Customize capture toolbar": "Personalizează bara de captură",
   "OddSnap could not open the capture toolbar.": "OddSnap nu a putut deschide bara de captură.",
-  "Show/hide toolbar": "Afișează/ascunde bara"
+  "Show/hide toolbar": "Afișează/ascunde bara",
+  "Add {0}": "Adaugă {0}",
+  "Remove {0}": "Elimină {0}",
+  "Move {0} up": "Mută {0} în sus",
+  "Move {0} down": "Mută {0} în jos"
 }

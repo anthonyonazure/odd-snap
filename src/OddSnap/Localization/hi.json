@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "अभी कोई बटन नहीं है। नीचे से कुछ जोड़ें।",
   "Add buttons": "बटन जोड़ें",
   "Restore the default buttons.": "डिफ़ॉल्ट बटन बहाल करें।",
-  "Move up": "ऊपर ले जाएँ",
-  "Move down": "नीचे ले जाएँ",
-  "Remove": "हटाएँ",
   "Customize capture toolbar": "कैप्चर टूलबार अनुकूलित करें",
   "OddSnap could not open the capture toolbar.": "OddSnap कैप्चर टूलबार नहीं खोल सका।",
-  "Show/hide toolbar": "टूलबार दिखाएँ/छिपाएँ"
+  "Show/hide toolbar": "टूलबार दिखाएँ/छिपाएँ",
+  "Add {0}": "{0} जोड़ें",
+  "Remove {0}": "{0} हटाएँ",
+  "Move {0} up": "{0} ऊपर ले जाएँ",
+  "Move {0} down": "{0} नीचे ले जाएँ"
 }

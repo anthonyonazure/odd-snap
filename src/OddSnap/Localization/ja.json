@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "まだボタンがありません。下から追加してください。",
   "Add buttons": "ボタンを追加",
   "Restore the default buttons.": "既定のボタンに戻します。",
-  "Move up": "上へ移動",
-  "Move down": "下へ移動",
-  "Remove": "削除",
   "Customize capture toolbar": "キャプチャツールバーのカスタマイズ",
   "OddSnap could not open the capture toolbar.": "OddSnap はキャプチャツールバーを開けませんでした。",
-  "Show/hide toolbar": "ツールバーの表示/非表示"
+  "Show/hide toolbar": "ツールバーの表示/非表示",
+  "Add {0}": "{0} を追加",
+  "Remove {0}": "{0} を削除",
+  "Move {0} up": "{0} を上へ移動",
+  "Move {0} down": "{0} を下へ移動"
 }

@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Nuppe veel pole. Lisa mõni allpool.",
   "Add buttons": "Lisa nuppe",
   "Restore the default buttons.": "Taasta vaikenupud.",
-  "Move up": "Liiguta üles",
-  "Move down": "Liiguta alla",
-  "Remove": "Eemalda",
   "Customize capture toolbar": "Kohanda jäädvustusriba",
   "OddSnap could not open the capture toolbar.": "OddSnap ei saanud jäädvustusriba avada.",
-  "Show/hide toolbar": "Näita/peida tööriistariba"
+  "Show/hide toolbar": "Näita/peida tööriistariba",
+  "Add {0}": "Lisa {0}",
+  "Remove {0}": "Eemalda {0}",
+  "Move {0} up": "Liiguta {0} üles",
+  "Move {0} down": "Liiguta {0} alla"
 }

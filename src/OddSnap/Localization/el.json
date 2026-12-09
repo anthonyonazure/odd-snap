@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Δεν υπάρχουν ακόμη κουμπιά. Προσθέστε μερικά παρακάτω.",
   "Add buttons": "Προσθήκη κουμπιών",
   "Restore the default buttons.": "Επαναφορά των προεπιλεγμένων κουμπιών.",
-  "Move up": "Μετακίνηση πάνω",
-  "Move down": "Μετακίνηση κάτω",
-  "Remove": "Αφαίρεση",
   "Customize capture toolbar": "Προσαρμογή γραμμής λήψης",
   "OddSnap could not open the capture toolbar.": "Το OddSnap δεν μπόρεσε να ανοίξει τη γραμμή λήψης.",
-  "Show/hide toolbar": "Εμφάνιση/απόκρυψη γραμμής εργαλείων"
+  "Show/hide toolbar": "Εμφάνιση/απόκρυψη γραμμής εργαλείων",
+  "Add {0}": "Προσθήκη {0}",
+  "Remove {0}": "Αφαίρεση {0}",
+  "Move {0} up": "Μετακίνηση {0} πάνω",
+  "Move {0} down": "Μετακίνηση {0} κάτω"
 }

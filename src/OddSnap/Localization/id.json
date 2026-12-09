@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Belum ada tombol. Tambahkan di bawah.",
   "Add buttons": "Tambah tombol",
   "Restore the default buttons.": "Pulihkan tombol default.",
-  "Move up": "Pindah ke atas",
-  "Move down": "Pindah ke bawah",
-  "Remove": "Hapus",
   "Customize capture toolbar": "Sesuaikan bilah tangkap",
   "OddSnap could not open the capture toolbar.": "OddSnap tidak dapat membuka bilah tangkap.",
-  "Show/hide toolbar": "Tampilkan/sembunyikan bilah alat"
+  "Show/hide toolbar": "Tampilkan/sembunyikan bilah alat",
+  "Add {0}": "Tambah {0}",
+  "Remove {0}": "Hapus {0}",
+  "Move {0} up": "Pindahkan {0} ke atas",
+  "Move {0} down": "Pindahkan {0} ke bawah"
 }

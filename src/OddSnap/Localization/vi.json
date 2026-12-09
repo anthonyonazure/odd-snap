@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Chưa có nút nào. Thêm một vài nút bên dưới.",
   "Add buttons": "Thêm nút",
   "Restore the default buttons.": "Khôi phục các nút mặc định.",
-  "Move up": "Di chuyển lên",
-  "Move down": "Di chuyển xuống",
-  "Remove": "Xóa",
   "Customize capture toolbar": "Tùy chỉnh thanh chụp",
   "OddSnap could not open the capture toolbar.": "OddSnap không thể mở thanh chụp.",
-  "Show/hide toolbar": "Hiện/ẩn thanh công cụ"
+  "Show/hide toolbar": "Hiện/ẩn thanh công cụ",
+  "Add {0}": "Thêm {0}",
+  "Remove {0}": "Xóa {0}",
+  "Move {0} up": "Di chuyển {0} lên",
+  "Move {0} down": "Di chuyển {0} xuống"
 }

@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Zatiaľ žiadne tlačidlá. Pridajte ich nižšie.",
   "Add buttons": "Pridať tlačidlá",
   "Restore the default buttons.": "Obnoviť predvolené tlačidlá.",
-  "Move up": "Posunúť nahor",
-  "Move down": "Posunúť nadol",
-  "Remove": "Odstrániť",
   "Customize capture toolbar": "Prispôsobiť panel zachytávania",
   "OddSnap could not open the capture toolbar.": "OddSnap nemohol otvoriť panel zachytávania.",
-  "Show/hide toolbar": "Zobraziť/skryť panel"
+  "Show/hide toolbar": "Zobraziť/skryť panel",
+  "Add {0}": "Pridať {0}",
+  "Remove {0}": "Odstrániť {0}",
+  "Move {0} up": "Posunúť {0} nahor",
+  "Move {0} down": "Posunúť {0} nadol"
 }

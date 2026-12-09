@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Encara no hi ha botons. Afegeix-ne a sota.",
   "Add buttons": "Afegeix botons",
   "Restore the default buttons.": "Restaura els botons predeterminats.",
-  "Move up": "Mou amunt",
-  "Move down": "Mou avall",
-  "Remove": "Elimina",
   "Customize capture toolbar": "Personalitza la barra de captura",
   "OddSnap could not open the capture toolbar.": "OddSnap no ha pogut obrir la barra de captura.",
-  "Show/hide toolbar": "Mostra/amaga la barra"
+  "Show/hide toolbar": "Mostra/amaga la barra",
+  "Add {0}": "Afegeix {0}",
+  "Remove {0}": "Elimina {0}",
+  "Move {0} up": "Mou {0} amunt",
+  "Move {0} down": "Mou {0} avall"
 }

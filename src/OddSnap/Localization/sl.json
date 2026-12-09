@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Še ni gumbov. Dodaj jih spodaj.",
   "Add buttons": "Dodaj gumbe",
   "Restore the default buttons.": "Obnovi privzete gumbe.",
-  "Move up": "Premakni gor",
-  "Move down": "Premakni dol",
-  "Remove": "Odstrani",
   "Customize capture toolbar": "Prilagodi vrstico za zajem",
   "OddSnap could not open the capture toolbar.": "OddSnap ni mogel odpreti vrstice za zajem.",
-  "Show/hide toolbar": "Pokaži/skrij orodno vrstico"
+  "Show/hide toolbar": "Pokaži/skrij orodno vrstico",
+  "Add {0}": "Dodaj {0}",
+  "Remove {0}": "Odstrani {0}",
+  "Move {0} up": "Premakni {0} gor",
+  "Move {0} down": "Premakni {0} dol"
 }

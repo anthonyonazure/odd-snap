@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "아직 버튼이 없습니다. 아래에서 추가하세요.",
   "Add buttons": "버튼 추가",
   "Restore the default buttons.": "기본 버튼을 복원합니다.",
-  "Move up": "위로 이동",
-  "Move down": "아래로 이동",
-  "Remove": "제거",
   "Customize capture toolbar": "캡처 도구 모음 사용자 지정",
   "OddSnap could not open the capture toolbar.": "OddSnap에서 캡처 도구 모음을 열 수 없습니다.",
-  "Show/hide toolbar": "도구 모음 표시/숨기기"
+  "Show/hide toolbar": "도구 모음 표시/숨기기",
+  "Add {0}": "{0} 추가",
+  "Remove {0}": "{0} 제거",
+  "Move {0} up": "{0} 위로 이동",
+  "Move {0} down": "{0} 아래로 이동"
 }

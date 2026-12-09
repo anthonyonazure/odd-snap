@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Все още няма бутони. Добавете от списъка по-долу.",
   "Add buttons": "Добавяне на бутони",
   "Restore the default buttons.": "Възстановяване на бутоните по подразбиране.",
-  "Move up": "Нагоре",
-  "Move down": "Надолу",
-  "Remove": "Премахване",
   "Customize capture toolbar": "Персонализиране на лентата за заснемане",
   "OddSnap could not open the capture toolbar.": "OddSnap не успя да отвори лентата за заснемане.",
-  "Show/hide toolbar": "Показване/скриване на лентата"
+  "Show/hide toolbar": "Показване/скриване на лентата",
+  "Add {0}": "Добавяне на {0}",
+  "Remove {0}": "Премахване на {0}",
+  "Move {0} up": "Преместване на {0} нагоре",
+  "Move {0} down": "Преместване на {0} надолу"
 }

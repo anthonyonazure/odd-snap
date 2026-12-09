@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Ei vielä painikkeita. Lisää niitä alta.",
   "Add buttons": "Lisää painikkeita",
   "Restore the default buttons.": "Palauta oletuspainikkeet.",
-  "Move up": "Siirrä ylös",
-  "Move down": "Siirrä alas",
-  "Remove": "Poista",
   "Customize capture toolbar": "Mukauta kaappauspalkkia",
   "OddSnap could not open the capture toolbar.": "OddSnap ei voinut avata kaappauspalkkia.",
-  "Show/hide toolbar": "Näytä/piilota työkalurivi"
+  "Show/hide toolbar": "Näytä/piilota työkalurivi",
+  "Add {0}": "Lisää {0}",
+  "Remove {0}": "Poista {0}",
+  "Move {0} up": "Siirrä {0} ylös",
+  "Move {0} down": "Siirrä {0} alas"
 }

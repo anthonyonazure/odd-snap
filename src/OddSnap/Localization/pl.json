@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Brak przycisków. Dodaj kilka poniżej.",
   "Add buttons": "Dodaj przyciski",
   "Restore the default buttons.": "Przywróć domyślne przyciski.",
-  "Move up": "Przenieś w górę",
-  "Move down": "Przenieś w dół",
-  "Remove": "Usuń",
   "Customize capture toolbar": "Dostosuj pasek przechwytywania",
   "OddSnap could not open the capture toolbar.": "OddSnap nie mógł otworzyć paska przechwytywania.",
-  "Show/hide toolbar": "Pokaż/ukryj pasek narzędzi"
+  "Show/hide toolbar": "Pokaż/ukryj pasek narzędzi",
+  "Add {0}": "Dodaj {0}",
+  "Remove {0}": "Usuń {0}",
+  "Move {0} up": "Przenieś {0} w górę",
+  "Move {0} down": "Przenieś {0} w dół"
 }

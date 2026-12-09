@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Кнопок поки немає. Додайте їх нижче.",
   "Add buttons": "Додати кнопки",
   "Restore the default buttons.": "Відновити стандартні кнопки.",
-  "Move up": "Перемістити вгору",
-  "Move down": "Перемістити вниз",
-  "Remove": "Видалити",
   "Customize capture toolbar": "Налаштувати панель знімків",
   "OddSnap could not open the capture toolbar.": "OddSnap не вдалося відкрити панель знімків.",
-  "Show/hide toolbar": "Показати/сховати панель інструментів"
+  "Show/hide toolbar": "Показати/сховати панель інструментів",
+  "Add {0}": "Додати: {0}",
+  "Remove {0}": "Видалити: {0}",
+  "Move {0} up": "Перемістити вгору: {0}",
+  "Move {0} down": "Перемістити вниз: {0}"
 }

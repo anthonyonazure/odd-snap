@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Još nema gumba. Dodajte ih u nastavku.",
   "Add buttons": "Dodaj gumbe",
   "Restore the default buttons.": "Vrati zadane gumbe.",
-  "Move up": "Pomakni gore",
-  "Move down": "Pomakni dolje",
-  "Remove": "Ukloni",
   "Customize capture toolbar": "Prilagodi traku za snimanje",
   "OddSnap could not open the capture toolbar.": "OddSnap nije mogao otvoriti traku za snimanje.",
-  "Show/hide toolbar": "Prikaži/sakrij alatnu traku"
+  "Show/hide toolbar": "Prikaži/sakrij alatnu traku",
+  "Add {0}": "Dodaj {0}",
+  "Remove {0}": "Ukloni {0}",
+  "Move {0} up": "Pomakni {0} gore",
+  "Move {0} down": "Pomakni {0} dolje"
 }

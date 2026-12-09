@@ -2201,10 +2201,11 @@
   "No buttons yet. Add some below.": "Još nema dugmadi. Dodaj neka ispod.",
   "Add buttons": "Dodaj dugmad",
   "Restore the default buttons.": "Vrati podrazumevanu dugmad.",
-  "Move up": "Pomeri gore",
-  "Move down": "Pomeri dole",
-  "Remove": "Ukloni",
   "Customize capture toolbar": "Prilagodi traku za snimanje",
   "OddSnap could not open the capture toolbar.": "OddSnap nije uspeo da otvori traku za snimanje.",
-  "Show/hide toolbar": "Prikaži/sakrij traku sa alatkama"
+  "Show/hide toolbar": "Prikaži/sakrij traku sa alatkama",
+  "Add {0}": "Dodaj {0}",
+  "Remove {0}": "Ukloni {0}",
+  "Move {0} up": "Pomeri {0} gore",
+  "Move {0} down": "Pomeri {0} dole"
 }
