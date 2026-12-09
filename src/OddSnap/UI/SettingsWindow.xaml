@@ -132,6 +132,9 @@
                             <Trigger Property="Content" Value="Toolbar">
                                 <Setter TargetName="Icon" Property="Text" Value="&#xE7C9;"/>
                             </Trigger>
+                            <Trigger Property="Content" Value="Capture toolbar">
+                                <Setter TargetName="Icon" Property="Text" Value="&#xE71D;"/>
+                            </Trigger>
                             <Trigger Property="Content" Value="Capture">
                                 <Setter TargetName="Icon" Property="Text" Value="&#xE722;"/>
                             </Trigger>
