@@ -57,12 +57,23 @@ public sealed class FloatingToolbarGeometryTests
             {
                 double distance = Math.Sqrt(Math.Pow(button.CenterX - centre, 2) + Math.Pow(button.CenterY - centre, 2));
                 Assert.InRange(distance, radius - 0.01, radius + 0.01);
-                Assert.False(button.Overlaps(layout.Handle), $"button touches the centre at {count} buttons, size {size}");
+                // Dial buttons and the centre are round, so compare circles rather than boxes.
+                Assert.True(distance >= (size + layout.Handle.Width) / 2 + FloatingToolbarGeometry.DialGap - 0.01,
+                    $"button touches the centre at {count} buttons, size {size}");
                 // Every button stays inside the round background.
                 Assert.True(distance + size / 2 <= centre + 0.01);
             }
 
-            AssertInsideAndApart(layout);
+            for (int i = 0; i < layout.Buttons.Count; i++)
+            {
+                for (int j = i + 1; j < layout.Buttons.Count; j++)
+                {
+                    var a = layout.Buttons[i];
+                    var b = layout.Buttons[j];
+                    double apart = Math.Sqrt(Math.Pow(a.CenterX - b.CenterX, 2) + Math.Pow(a.CenterY - b.CenterY, 2));
+                    Assert.True(apart >= size + FloatingToolbarGeometry.DialGap - 0.01, $"buttons {i} and {j} touch at {count} buttons, size {size}");
+                }
+            }
         }
     }
 
