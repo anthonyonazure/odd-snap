@@ -40,6 +40,7 @@ internal sealed class FloatingToolbarWindow : Window
     private const int WmMouseActivate = 0x0021;
     private const int MaNoActivate = 3;
     private const uint SwpNoZOrder = 0x0004;
+    private static readonly IntPtr HwndNoTopmost = new(-2);
     private const double ResizeZone = 6;
     private const double ResizeCorner = 12;
     private const double ScreenMargin = 16;
@@ -115,11 +116,15 @@ internal sealed class FloatingToolbarWindow : Window
         Relayout();
         MoveToSavedPosition();
         Show();
+        // Showing without activation keeps the window's place in the stacking order, which for a
+        // toolbar that is not always in front can be behind the active window; open it on top.
+        BringToFront();
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
         {
             Relayout();
             EnsureOnScreen();
             SavePosition();
+            BringToFront();
         });
     }
 
@@ -216,8 +221,13 @@ internal sealed class FloatingToolbarWindow : Window
 
         if (!IsVisible)
             Show();
-        User32.SetWindowPos(hwnd, Settings.AlwaysOnTop ? User32.HWND_TOPMOST : IntPtr.Zero, 0, 0, 0, 0,
-            User32.SWP_NOMOVE | User32.SWP_NOSIZE | User32.SWP_NOACTIVATE);
+        const uint flags = User32.SWP_NOMOVE | User32.SWP_NOSIZE | User32.SWP_NOACTIVATE;
+        // Windows ignores a plain "raise" from an app that is not in the foreground. Becoming
+        // topmost always works, and dropping back out of the topmost band lands the window above
+        // every normal window, still without taking focus.
+        User32.SetWindowPos(hwnd, User32.HWND_TOPMOST, 0, 0, 0, 0, flags);
+        if (!Settings.AlwaysOnTop)
+            User32.SetWindowPos(hwnd, HwndNoTopmost, 0, 0, 0, 0, flags);
     }
 
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
