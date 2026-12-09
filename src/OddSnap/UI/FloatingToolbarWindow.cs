@@ -125,6 +125,8 @@ internal sealed class FloatingToolbarWindow : Window
             EnsureOnScreen();
             SavePosition();
             BringToFront();
+            // The spot may have been corrected (monitor gone, scaling changed); save it.
+            ToolbarStateChanged?.Invoke();
         });
     }
 
