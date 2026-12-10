@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Fångstfält",
   "Show capture toolbar": "Visa fångstfältet",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "Ett flytande fält med fångstknappar. Det syns aldrig i dina fångster eller inspelningar.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Förblir öppet efter en fångst och kan inte flyttas eller ändra storlek av misstag.",
   "Always in front": "Alltid överst",
   "Keeps the toolbar above other windows.": "Håller fältet ovanför andra fönster.",
   "Layout": "Layout",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Sätter tillbaka fältet överst på skärmen i standardstorlek.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Ange ett kortkommando för Visa/dölj verktygsfält på sidan Verktyg.",
   "Open or close the floating capture toolbar.": "Öppna eller stäng det flytande fångstfältet.",
-  "Keep the capture toolbar open and locked in place.": "Håll fångstfältet öppet och låst på plats.",
   "Keep the capture toolbar above other windows.": "Håll fångstfältet ovanför andra fönster.",
   "Pinned. Click for options.": "Fäst. Klicka för alternativ.",
   "Drag to move. Click for options.": "Dra för att flytta. Klicka för alternativ.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "Lägg till {0}",
   "Remove {0}": "Ta bort {0}",
   "Move {0} up": "Flytta upp {0}",
-  "Move {0} down": "Flytta ned {0}"
+  "Move {0} down": "Flytta ned {0}",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Låser fältet på plats så att det inte kan flyttas eller ändra storlek av misstag.",
+  "Lock the capture toolbar in place.": "Lås fångstfältet på plats.",
+  "Close toolbar": "Stäng fältet"
 }

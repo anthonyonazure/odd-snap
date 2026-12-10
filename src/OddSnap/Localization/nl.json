@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Opnamebalk",
   "Show capture toolbar": "Opnamebalk tonen",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "Een zwevende balk met opnameknoppen. Hij verschijnt nooit in je opnamen of video's.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Blijft open na een opname en kan niet per ongeluk worden verplaatst of van formaat veranderd.",
   "Always in front": "Altijd vooraan",
   "Keeps the toolbar above other windows.": "Houdt de balk boven andere vensters.",
   "Layout": "Indeling",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Zet de balk terug boven aan het scherm op het standaardformaat.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Stel op de pagina Hulpmiddelen een sneltoets in voor Werkbalk tonen/verbergen.",
   "Open or close the floating capture toolbar.": "De zwevende opnamebalk openen of sluiten.",
-  "Keep the capture toolbar open and locked in place.": "De opnamebalk open en op zijn plek vergrendeld houden.",
   "Keep the capture toolbar above other windows.": "De opnamebalk boven andere vensters houden.",
   "Pinned. Click for options.": "Vastgezet. Klik voor opties.",
   "Drag to move. Click for options.": "Sleep om te verplaatsen. Klik voor opties.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "{0} toevoegen",
   "Remove {0}": "{0} verwijderen",
   "Move {0} up": "{0} omhoog",
-  "Move {0} down": "{0} omlaag"
+  "Move {0} down": "{0} omlaag",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Zet de balk vast op zijn plek, zodat hij niet per ongeluk wordt verplaatst of van formaat veranderd.",
+  "Lock the capture toolbar in place.": "De opnamebalk op zijn plek vastzetten.",
+  "Close toolbar": "Balk sluiten"
 }

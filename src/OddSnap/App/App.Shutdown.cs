@@ -1,19 +1,27 @@
 using System.Windows;
+using OddSnap.Helpers;
 using OddSnap.Services;
 
 namespace OddSnap;
 
 public partial class App
 {
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        base.OnSessionEnding(e);
+        // Windows may end the process soon after this, so write everything now.
+        if (!e.Cancel)
+            PersistCaptureToolbarForExit(e.ReasonSessionEnding == ReasonSessionEnding.Shutdown ? "Windows shutting down" : "signing out");
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         Interlocked.Exchange(ref _isShuttingDown, 1);
         UnhookCaptureToolbarDisplayEvents();
-        // Closing at exit keeps the toolbar's open state, so it comes back at the next start.
-        _captureToolbarWindow?.SavePosition();
-        _captureToolbarWindow?.Close();
+        // Quitting keeps the toolbar's on/off state, so a toolbar that was showing comes back next start.
+        PersistCaptureToolbarForExit("quit");
+        CloseCaptureToolbar(FloatingToolbarCloseReason.AppClosing, "quit");
         _captureToolbarCustomizeWindow?.Close();
-        try { _settingsService?.Save(); } catch (Exception ex) { AppDiagnostics.LogError("shutdown.save-capture-toolbar", ex); }
         _recentCapturesWindow?.Close();
         try { _settingsWindow?.Close(); } catch (Exception ex) { AppDiagnostics.LogError("shutdown.close-settings-window", ex); }
         _settingsWindow = null;

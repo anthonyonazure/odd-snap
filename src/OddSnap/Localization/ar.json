@@ -2167,7 +2167,6 @@
   "Capture toolbar": "شريط أدوات الالتقاط",
   "Show capture toolbar": "إظهار شريط أدوات الالتقاط",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "شريط عائم لأزرار الالتقاط. لا يظهر أبدًا في لقطاتك أو تسجيلاتك.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "يبقى مفتوحًا بعد الالتقاط ولا يمكن نقله أو تغيير حجمه عن طريق الخطأ.",
   "Always in front": "دائمًا في المقدمة",
   "Keeps the toolbar above other windows.": "يبقي شريط الأدوات فوق النوافذ الأخرى.",
   "Layout": "التخطيط",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "أعد شريط الأدوات إلى أعلى الشاشة بحجمه الافتراضي.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "عيّن اختصارًا لـ إظهار/إخفاء شريط الأدوات في صفحة الأدوات.",
   "Open or close the floating capture toolbar.": "فتح شريط أدوات الالتقاط العائم أو إغلاقه.",
-  "Keep the capture toolbar open and locked in place.": "إبقاء شريط أدوات الالتقاط مفتوحًا ومثبتًا في مكانه.",
   "Keep the capture toolbar above other windows.": "إبقاء شريط أدوات الالتقاط فوق النوافذ الأخرى.",
   "Pinned. Click for options.": "مثبّت. انقر لعرض الخيارات.",
   "Drag to move. Click for options.": "اسحب للنقل. انقر لعرض الخيارات.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "إضافة {0}",
   "Remove {0}": "إزالة {0}",
   "Move {0} up": "نقل {0} لأعلى",
-  "Move {0} down": "نقل {0} لأسفل"
+  "Move {0} down": "نقل {0} لأسفل",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "يثبّت شريط الأدوات في مكانه فلا يمكن نقله أو تغيير حجمه عن طريق الخطأ.",
+  "Lock the capture toolbar in place.": "تثبيت شريط أدوات الالتقاط في مكانه.",
+  "Close toolbar": "إغلاق شريط الأدوات"
 }

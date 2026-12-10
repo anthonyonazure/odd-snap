@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Bilah tangkap",
   "Show capture toolbar": "Tampilkan bilah tangkap",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "Bilah mengambang berisi tombol tangkap. Bilah ini tidak pernah muncul di tangkapan atau rekaman Anda.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Tetap terbuka setelah menangkap dan tidak bisa dipindah atau diubah ukurannya secara tidak sengaja.",
   "Always in front": "Selalu di depan",
   "Keeps the toolbar above other windows.": "Menjaga bilah di atas jendela lain.",
   "Layout": "Tata letak",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Mengembalikan bilah ke bagian atas layar dengan ukuran default.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Atur pintasan untuk Tampilkan/sembunyikan bilah alat di halaman Alat.",
   "Open or close the floating capture toolbar.": "Buka atau tutup bilah tangkap mengambang.",
-  "Keep the capture toolbar open and locked in place.": "Biarkan bilah tangkap terbuka dan terkunci di tempatnya.",
   "Keep the capture toolbar above other windows.": "Biarkan bilah tangkap di atas jendela lain.",
   "Pinned. Click for options.": "Disematkan. Klik untuk opsi.",
   "Drag to move. Click for options.": "Seret untuk memindahkan. Klik untuk opsi.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "Tambah {0}",
   "Remove {0}": "Hapus {0}",
   "Move {0} up": "Pindahkan {0} ke atas",
-  "Move {0} down": "Pindahkan {0} ke bawah"
+  "Move {0} down": "Pindahkan {0} ke bawah",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Mengunci bilah di tempatnya agar tidak bisa dipindah atau diubah ukurannya secara tidak sengaja.",
+  "Lock the capture toolbar in place.": "Kunci bilah tangkap di tempatnya.",
+  "Close toolbar": "Tutup bilah"
 }

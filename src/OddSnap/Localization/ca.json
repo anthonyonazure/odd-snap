@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Barra de captura",
   "Show capture toolbar": "Mostra la barra de captura",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "Una barra flotant de botons de captura. No apareix mai a les teves captures ni enregistraments.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Es queda oberta després d'una captura i no es pot moure ni redimensionar per accident.",
   "Always in front": "Sempre al davant",
   "Keeps the toolbar above other windows.": "Manté la barra per sobre de les altres finestres.",
   "Layout": "Disposició",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Torna a posar la barra a la part superior de la pantalla amb la mida predeterminada.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Defineix una drecera per a Mostra/amaga la barra a la pàgina Eines.",
   "Open or close the floating capture toolbar.": "Obre o tanca la barra de captura flotant.",
-  "Keep the capture toolbar open and locked in place.": "Mantén la barra de captura oberta i bloquejada al seu lloc.",
   "Keep the capture toolbar above other windows.": "Mantén la barra de captura per sobre de les altres finestres.",
   "Pinned. Click for options.": "Fixada. Fes clic per veure opcions.",
   "Drag to move. Click for options.": "Arrossega per moure. Fes clic per veure opcions.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "Afegeix {0}",
   "Remove {0}": "Elimina {0}",
   "Move {0} up": "Mou {0} amunt",
-  "Move {0} down": "Mou {0} avall"
+  "Move {0} down": "Mou {0} avall",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Bloqueja la barra al seu lloc perquè no es pugui moure ni redimensionar per accident.",
+  "Lock the capture toolbar in place.": "Bloqueja la barra de captura al seu lloc.",
+  "Close toolbar": "Tanca la barra"
 }

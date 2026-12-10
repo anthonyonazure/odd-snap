@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Uzņemšanas josla",
   "Show capture toolbar": "Rādīt uzņemšanas joslu",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "Peldoša uzņemšanas pogu josla. Tā nekad neparādās jūsu uzņēmumos vai ierakstos.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Paliek atvērta pēc uzņemšanas, un to nevar nejauši pārvietot vai mainīt tās izmēru.",
   "Always in front": "Vienmēr priekšā",
   "Keeps the toolbar above other windows.": "Tur joslu virs citiem logiem.",
   "Layout": "Izkārtojums",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Novieto joslu atpakaļ ekrāna augšā noklusējuma izmērā.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Lapā Rīki iestatiet īsinājumtaustiņu darbībai Rādīt/slēpt rīkjoslu.",
   "Open or close the floating capture toolbar.": "Atvērt vai aizvērt peldošo uzņemšanas joslu.",
-  "Keep the capture toolbar open and locked in place.": "Paturēt uzņemšanas joslu atvērtu un nofiksētu vietā.",
   "Keep the capture toolbar above other windows.": "Paturēt uzņemšanas joslu virs citiem logiem.",
   "Pinned. Click for options.": "Piesprausta. Noklikšķiniet, lai skatītu opcijas.",
   "Drag to move. Click for options.": "Velciet, lai pārvietotu. Noklikšķiniet, lai skatītu opcijas.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "Pievienot {0}",
   "Remove {0}": "Noņemt {0}",
   "Move {0} up": "Pārvietot {0} augšup",
-  "Move {0} down": "Pārvietot {0} lejup"
+  "Move {0} down": "Pārvietot {0} lejup",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Nofiksē joslu vietā, lai to nevarētu nejauši pārvietot vai mainīt tās izmēru.",
+  "Lock the capture toolbar in place.": "Nofiksēt uzņemšanas joslu vietā.",
+  "Close toolbar": "Aizvērt joslu"
 }

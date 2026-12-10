@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Rögzítési eszköztár",
   "Show capture toolbar": "Rögzítési eszköztár megjelenítése",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "Lebegő sáv rögzítőgombokkal. Soha nem jelenik meg a képernyőképeken vagy felvételeken.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Rögzítés után nyitva marad, és véletlenül nem lehet áthelyezni vagy átméretezni.",
   "Always in front": "Mindig felül",
   "Keeps the toolbar above other windows.": "Az eszköztárat a többi ablak fölött tartja.",
   "Layout": "Elrendezés",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Visszateszi az eszköztárat a képernyő tetejére alapértelmezett méretben.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Az Eszközök lapon adjon meg billentyűparancsot az Eszköztár megjelenítése/elrejtése művelethez.",
   "Open or close the floating capture toolbar.": "A lebegő rögzítési eszköztár megnyitása vagy bezárása.",
-  "Keep the capture toolbar open and locked in place.": "A rögzítési eszköztár nyitva és a helyén zárolva marad.",
   "Keep the capture toolbar above other windows.": "A rögzítési eszköztár a többi ablak fölött marad.",
   "Pinned. Click for options.": "Rögzítve. Kattintson a beállításokért.",
   "Drag to move. Click for options.": "Húzza az áthelyezéshez. Kattintson a beállításokért.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "{0} hozzáadása",
   "Remove {0}": "{0} eltávolítása",
   "Move {0} up": "{0} feljebb",
-  "Move {0} down": "{0} lejjebb"
+  "Move {0} down": "{0} lejjebb",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "A helyén rögzíti az eszköztárat, így véletlenül nem lehet áthelyezni vagy átméretezni.",
+  "Lock the capture toolbar in place.": "A rögzítési eszköztár zárolása a helyén.",
+  "Close toolbar": "Eszköztár bezárása"
 }

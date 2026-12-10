@@ -27,41 +27,50 @@ public partial class App
             _captureToolbarDisplayHooked = true;
         }
 
-        if (_settingsService?.Settings.FloatingToolbar.Visible == true)
-            OpenCaptureToolbar();
+        if (_settingsService is null)
+            return;
+
+        bool open = FloatingToolbarVisibility.ShouldOpenAtStartup(_settingsService.Settings.FloatingToolbar);
+        AppDiagnostics.LogInfo("capture-toolbar.state", $"Started with the toolbar saved as {(open ? "on" : "off")}.");
+        if (open)
+            OpenCaptureToolbar("start");
     }
 
-    private void ToggleCaptureToolbar() => SetCaptureToolbarOpen(!IsCaptureToolbarOpen);
+    private void ToggleCaptureToolbar(string trigger) => SetCaptureToolbarOpen(!IsCaptureToolbarOpen, trigger);
 
-    private void SetCaptureToolbarOpen(bool open)
+    private void SetCaptureToolbarOpen(bool open, string trigger)
     {
         if (open)
-            OpenCaptureToolbar();
+            OpenCaptureToolbar(trigger);
         else
-            CloseCaptureToolbar();
+            CloseCaptureToolbar(FloatingToolbarCloseReason.TurnedOff, trigger);
     }
 
-    private void OpenCaptureToolbar()
+    private void OpenCaptureToolbar(string trigger)
     {
         if (_settingsService is null || Volatile.Read(ref _isShuttingDown) != 0)
             return;
 
         var settings = _settingsService.Settings;
-        settings.FloatingToolbar.Visible = true;
+        bool wasOn = settings.FloatingToolbar.Visible;
+        FloatingToolbarVisibility.MarkOpened(settings.FloatingToolbar);
+        if (!wasOn)
+            AppDiagnostics.LogInfo("capture-toolbar.state", $"Turned on ({trigger}).");
         if (_captureToolbarWindow is { } existing)
         {
             existing.Relayout();
             existing.BringToFront();
-            SaveCaptureToolbarState();
+            SaveCaptureToolbarState(writeNow: !wasOn);
             return;
         }
 
         var window = new FloatingToolbarWindow(settings);
         window.ActionRequested += OnCaptureToolbarAction;
-        window.ToolbarStateChanged += SaveCaptureToolbarState;
+        window.ToolbarStateChanged += () => SaveCaptureToolbarState();
         window.CustomizeRequested += ShowCaptureToolbarCustomizer;
         window.SettingsRequested += () => ShowSettings();
-        window.CloseRequested += CloseCaptureToolbar;
+        window.CloseRequested += () => CloseCaptureToolbar(FloatingToolbarCloseReason.TurnedOff, "toolbar menu");
+        window.QuitRequested += () => Shutdown();
         window.Closed += (_, _) =>
         {
             if (ReferenceEquals(_captureToolbarWindow, window))
@@ -81,16 +90,22 @@ public partial class App
             ToastWindow.ShowError("Capture toolbar", "OddSnap could not open the capture toolbar.");
         }
 
-        SaveCaptureToolbarState();
+        // Written straight away, not only at exit, so it survives a crash or a killed process.
+        SaveCaptureToolbarState(writeNow: !wasOn);
     }
 
-    /// <summary>Closes the toolbar because the person asked to; it stays closed at the next start.</summary>
-    private void CloseCaptureToolbar()
+    /// <summary>
+    /// Closes the toolbar window. Only <see cref="FloatingToolbarCloseReason.TurnedOff"/> records it
+    /// as off; closing because OddSnap is quitting keeps it on for the next start.
+    /// </summary>
+    private void CloseCaptureToolbar(FloatingToolbarCloseReason reason, string trigger)
     {
         if (_settingsService is null)
             return;
 
-        _settingsService.Settings.FloatingToolbar.Visible = false;
+        bool turnedOff = FloatingToolbarVisibility.ApplyClose(_settingsService.Settings.FloatingToolbar, reason);
+        if (turnedOff)
+            AppDiagnostics.LogInfo("capture-toolbar.state", $"Turned off ({trigger}).");
         _captureToolbarHiddenForCapture = false;
         var window = _captureToolbarWindow;
         _captureToolbarWindow = null;
@@ -100,13 +115,43 @@ public partial class App
             window.Close();
         }
 
-        SaveCaptureToolbarState();
+        SaveCaptureToolbarState(writeNow: true);
     }
 
-    private void SaveCaptureToolbarState()
+    /// <summary>Saves the toolbar's settings; <paramref name="writeNow"/> skips the usual short delay.</summary>
+    private void SaveCaptureToolbarState(bool writeNow = false)
     {
-        _settingsService?.Save();
+        if (_settingsService is not null)
+        {
+            _settingsService.Save();
+            if (writeNow)
+                _settingsService.FlushPendingWrites();
+        }
+
         _settingsWindow?.RefreshCaptureToolbarSettings();
+    }
+
+    /// <summary>
+    /// OddSnap is quitting or Windows is signing out or shutting down: keep the toolbar's on/off
+    /// state, remember where it is, and write the settings to disk before the process goes away.
+    /// </summary>
+    private void PersistCaptureToolbarForExit(string trigger)
+    {
+        if (_settingsService is null)
+            return;
+
+        var toolbar = _settingsService.Settings.FloatingToolbar;
+        _captureToolbarWindow?.SavePosition();
+        AppDiagnostics.LogInfo("capture-toolbar.state", $"Saving before exit ({trigger}); the toolbar stays {(toolbar.Visible ? "on" : "off")} for the next start.");
+        try
+        {
+            _settingsService.Save();
+            _settingsService.FlushPendingWrites();
+        }
+        catch (Exception ex)
+        {
+            AppDiagnostics.LogError("capture-toolbar.exit-save", ex);
+        }
     }
 
     /// <summary>Settings changed from the Settings window: open, close or redraw to match.</summary>
@@ -118,7 +163,18 @@ public partial class App
         var toolbar = _settingsService.Settings.FloatingToolbar;
         if (toolbar.Visible != IsCaptureToolbarOpen)
         {
-            SetCaptureToolbarOpen(toolbar.Visible);
+            // The Settings switch already changed the saved value; open or close the window to match.
+            if (toolbar.Visible)
+            {
+                toolbar.Visible = false;
+                OpenCaptureToolbar("settings");
+            }
+            else
+            {
+                toolbar.Visible = true;
+                CloseCaptureToolbar(FloatingToolbarCloseReason.TurnedOff, "settings");
+            }
+
             return;
         }
 
@@ -192,10 +248,7 @@ public partial class App
             return;
         }
 
-        // Unpinned, the toolbar works like a launcher: it closes once you pick something.
-        if (!settings.FloatingToolbar.Pinned)
-            CloseCaptureToolbar();
-
+        // The toolbar stays put after a capture, pinned or not (it never appears in captures).
         switch (action.Kind)
         {
             case FloatingToolbarActionKind.Overlay when action.Mode is { } mode:

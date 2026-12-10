@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Capture toolbar",
   "Show capture toolbar": "Show capture toolbar",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "A floating bar of capture buttons. It never appears in your captures or recordings.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Stays open after a capture and cannot be moved or resized by accident.",
   "Always in front": "Always in front",
   "Keeps the toolbar above other windows.": "Keeps the toolbar above other windows.",
   "Layout": "Layout",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Put the toolbar back at the top of the screen at its default size.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Set a shortcut for Show/hide toolbar on the Tools page.",
   "Open or close the floating capture toolbar.": "Open or close the floating capture toolbar.",
-  "Keep the capture toolbar open and locked in place.": "Keep the capture toolbar open and locked in place.",
   "Keep the capture toolbar above other windows.": "Keep the capture toolbar above other windows.",
   "Pinned. Click for options.": "Pinned. Click for options.",
   "Drag to move. Click for options.": "Drag to move. Click for options.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "Add {0}",
   "Remove {0}": "Remove {0}",
   "Move {0} up": "Move {0} up",
-  "Move {0} down": "Move {0} down"
+  "Move {0} down": "Move {0} down",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Locks the toolbar in place so it cannot be moved or resized by accident.",
+  "Lock the capture toolbar in place.": "Lock the capture toolbar in place.",
+  "Close toolbar": "Close toolbar"
 }

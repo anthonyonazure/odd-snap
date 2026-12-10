@@ -311,7 +311,7 @@ public sealed class FloatingToolbarActionTests
             Assert.True(english.ContainsKey(action.ShortLabel), $"'{action.ShortLabel}' is missing from the catalogs");
         }
 
-        foreach (var menuText in new[] { "Capture toolbar", "Pin", "Always in front", "Layout", "Horizontal strip", "Vertical strip", "Dial", "Panel", "Customize buttons...", "Reset size and position", "Show/hide toolbar" })
+        foreach (var menuText in new[] { "Capture toolbar", "Pin", "Always in front", "Layout", "Horizontal strip", "Vertical strip", "Dial", "Panel", "Customize buttons...", "Reset size and position", "Show/hide toolbar", "Close toolbar", "Quit", "Locks the toolbar in place so it cannot be moved or resized by accident." })
             Assert.True(english.ContainsKey(menuText), $"'{menuText}' is missing from the catalogs");
     }
 
@@ -428,5 +428,79 @@ public sealed class FloatingToolbarSettingsTests
     public void Toolbar_StaysOutOfCapturesEvenWhenOddSnapUiIsAllowedIn(bool showOddSnapUi, bool alwaysExcluded, bool expected)
     {
         Assert.Equal(expected, OddSnapUiCaptureVisibility.ShouldExclude(showOddSnapUi, alwaysExcluded));
+    }
+}
+
+public sealed class FloatingToolbarVisibilityTests
+{
+    [Fact]
+    public void BrandNewInstall_StartsWithTheToolbarOff()
+    {
+        Assert.False(FloatingToolbarVisibility.ShouldOpenAtStartup(new AppSettings().FloatingToolbar));
+    }
+
+    [Fact]
+    public void TurnedOn_OpensAgainAtTheNextStart()
+    {
+        var settings = new FloatingToolbarSettings();
+        FloatingToolbarVisibility.MarkOpened(settings);
+        Assert.True(FloatingToolbarVisibility.ShouldOpenAtStartup(settings));
+    }
+
+    [Fact]
+    public void QuittingOddSnap_KeepsAToolbarThatWasShowing()
+    {
+        var settings = new FloatingToolbarSettings { Visible = true };
+
+        Assert.False(FloatingToolbarVisibility.ApplyClose(settings, FloatingToolbarCloseReason.AppClosing));
+        Assert.True(FloatingToolbarVisibility.ShouldOpenAtStartup(settings));
+    }
+
+    [Fact]
+    public void TurningItOff_IsTheOnlyThingThatKeepsItClosed()
+    {
+        var settings = new FloatingToolbarSettings { Visible = true };
+
+        Assert.True(FloatingToolbarVisibility.ApplyClose(settings, FloatingToolbarCloseReason.TurnedOff));
+        Assert.False(FloatingToolbarVisibility.ShouldOpenAtStartup(settings));
+        Assert.False(FloatingToolbarVisibility.ApplyClose(settings, FloatingToolbarCloseReason.TurnedOff));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnOffState_SurvivesTheSettingsFileWhetherPinnedOrNot(bool pinned)
+    {
+        var original = new AppSettings();
+        original.FloatingToolbar.Pinned = pinned;
+        FloatingToolbarVisibility.MarkOpened(original.FloatingToolbar);
+        FloatingToolbarVisibility.ApplyClose(original.FloatingToolbar, FloatingToolbarCloseReason.AppClosing);
+
+        Assert.True(SettingsService.TryDeserialize(JsonSerializer.Serialize(original), out var loaded));
+        Assert.True(FloatingToolbarVisibility.ShouldOpenAtStartup(loaded.FloatingToolbar));
+        Assert.Equal(pinned, loaded.FloatingToolbar.Pinned);
+    }
+
+    [Fact]
+    public void SettingsService_WritesTheToolbarStateImmediatelyWhenFlushed()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"oddsnap-toolbar-{Guid.NewGuid():N}.json");
+        try
+        {
+            using (var service = new SettingsService(path, TimeSpan.FromHours(1)))
+            {
+                FloatingToolbarVisibility.MarkOpened(service.Settings.FloatingToolbar);
+                service.Save();
+                service.FlushPendingWrites();
+
+                // Read back while the service is still alive: nothing waited for exit.
+                Assert.True(SettingsService.TryDeserialize(File.ReadAllText(path), out var onDisk));
+                Assert.True(onDisk.FloatingToolbar.Visible);
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 }

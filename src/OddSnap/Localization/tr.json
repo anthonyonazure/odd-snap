@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Yakalama çubuğu",
   "Show capture toolbar": "Yakalama çubuğunu göster",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "Yakalama düğmelerinden oluşan kayan bir çubuk. Yakalamalarınızda veya kayıtlarınızda asla görünmez.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Yakalamadan sonra açık kalır ve yanlışlıkla taşınamaz ya da yeniden boyutlandırılamaz.",
   "Always in front": "Her zaman önde",
   "Keeps the toolbar above other windows.": "Çubuğu diğer pencerelerin üstünde tutar.",
   "Layout": "Düzen",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Çubuğu varsayılan boyutta ekranın üstüne geri koyar.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Araçlar sayfasında Araç çubuğunu göster/gizle için bir kısayol belirleyin.",
   "Open or close the floating capture toolbar.": "Kayan yakalama çubuğunu açın veya kapatın.",
-  "Keep the capture toolbar open and locked in place.": "Yakalama çubuğunu açık ve yerinde kilitli tutun.",
   "Keep the capture toolbar above other windows.": "Yakalama çubuğunu diğer pencerelerin üstünde tutun.",
   "Pinned. Click for options.": "Sabitlendi. Seçenekler için tıklayın.",
   "Drag to move. Click for options.": "Taşımak için sürükleyin. Seçenekler için tıklayın.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "{0} ekle",
   "Remove {0}": "{0} kaldır",
   "Move {0} up": "{0} yukarı taşı",
-  "Move {0} down": "{0} aşağı taşı"
+  "Move {0} down": "{0} aşağı taşı",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Çubuğu yerinde kilitler, böylece yanlışlıkla taşınamaz veya yeniden boyutlandırılamaz.",
+  "Lock the capture toolbar in place.": "Yakalama çubuğunu yerinde kilitleyin.",
+  "Close toolbar": "Çubuğu kapat"
 }

@@ -640,11 +640,11 @@
                                 </Border>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
                                     <TextBlock Text="Pin" Style="{StaticResource SettingTitle}"/>
-                                    <TextBlock Text="Stays open after a capture and cannot be moved or resized by accident." Style="{StaticResource SettingDescription}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Locks the toolbar in place so it cannot be moved or resized by accident." Style="{StaticResource SettingDescription}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <ui:ToggleSwitch x:Name="CaptureToolbarPinCheck" Grid.Column="2" OffContent="Off" OnContent="On" LabelPosition="Left" FontSize="13" VerticalAlignment="Center"
                                           AutomationProperties.Name="Pin"
-                                          AutomationProperties.HelpText="Keep the capture toolbar open and locked in place."
+                                          AutomationProperties.HelpText="Lock the capture toolbar in place."
                                           Checked="CaptureToolbarToggle_Changed" Unchecked="CaptureToolbarToggle_Changed"/>
                             </Grid>
                             </Border>

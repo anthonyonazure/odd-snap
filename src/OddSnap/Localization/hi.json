@@ -2167,7 +2167,6 @@
   "Capture toolbar": "कैप्चर टूलबार",
   "Show capture toolbar": "कैप्चर टूलबार दिखाएँ",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "कैप्चर बटनों की एक तैरती पट्टी। यह आपके कैप्चर या रिकॉर्डिंग में कभी नहीं दिखती।",
-  "Stays open after a capture and cannot be moved or resized by accident.": "कैप्चर के बाद खुली रहती है और गलती से खिसकाई या छोटी-बड़ी नहीं की जा सकती।",
   "Always in front": "हमेशा सामने",
   "Keeps the toolbar above other windows.": "टूलबार को दूसरी विंडो के ऊपर रखता है।",
   "Layout": "लेआउट",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "टूलबार को डिफ़ॉल्ट आकार में स्क्रीन के ऊपर वापस रखता है।",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "टूल पेज पर टूलबार दिखाएँ/छिपाएँ के लिए शॉर्टकट सेट करें।",
   "Open or close the floating capture toolbar.": "तैरता कैप्चर टूलबार खोलें या बंद करें।",
-  "Keep the capture toolbar open and locked in place.": "कैप्चर टूलबार को खुला और अपनी जगह पर लॉक रखें।",
   "Keep the capture toolbar above other windows.": "कैप्चर टूलबार को दूसरी विंडो के ऊपर रखें।",
   "Pinned. Click for options.": "पिन किया गया। विकल्पों के लिए क्लिक करें।",
   "Drag to move. Click for options.": "खिसकाने के लिए खींचें। विकल्पों के लिए क्लिक करें।",
@@ -2207,5 +2205,8 @@
   "Add {0}": "{0} जोड़ें",
   "Remove {0}": "{0} हटाएँ",
   "Move {0} up": "{0} ऊपर ले जाएँ",
-  "Move {0} down": "{0} नीचे ले जाएँ"
+  "Move {0} down": "{0} नीचे ले जाएँ",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "टूलबार को उसकी जगह पर लॉक करता है ताकि वह गलती से खिसके या छोटा-बड़ा न हो।",
+  "Lock the capture toolbar in place.": "कैप्चर टूलबार को उसकी जगह पर लॉक करें।",
+  "Close toolbar": "टूलबार बंद करें"
 }

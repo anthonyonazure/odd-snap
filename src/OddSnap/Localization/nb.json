@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Opptakslinje",
   "Show capture toolbar": "Vis opptakslinjen",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "En flytende linje med opptaksknapper. Den kommer aldri med i opptakene eller videoene dine.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Forblir åpen etter et opptak og kan ikke flyttes eller endre størrelse ved et uhell.",
   "Always in front": "Alltid øverst",
   "Keeps the toolbar above other windows.": "Holder linjen over andre vinduer.",
   "Layout": "Oppsett",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Setter linjen tilbake øverst på skjermen i standardstørrelse.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Angi en snarvei for Vis/skjul verktøylinje på siden Verktøy.",
   "Open or close the floating capture toolbar.": "Åpne eller lukk den flytende opptakslinjen.",
-  "Keep the capture toolbar open and locked in place.": "Hold opptakslinjen åpen og låst på plass.",
   "Keep the capture toolbar above other windows.": "Hold opptakslinjen over andre vinduer.",
   "Pinned. Click for options.": "Festet. Klikk for alternativer.",
   "Drag to move. Click for options.": "Dra for å flytte. Klikk for alternativer.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "Legg til {0}",
   "Remove {0}": "Fjern {0}",
   "Move {0} up": "Flytt {0} opp",
-  "Move {0} down": "Flytt {0} ned"
+  "Move {0} down": "Flytt {0} ned",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Låser linjen på plass, så den ikke kan flyttes eller endre størrelse ved et uhell.",
+  "Lock the capture toolbar in place.": "Lås opptakslinjen på plass.",
+  "Close toolbar": "Lukk linjen"
 }

@@ -189,7 +189,7 @@ public partial class App
         _trayIcon.OnQuit += () => Shutdown();
         _trayIcon.OnToolRequested += OnTrayToolRequested;
         _trayIcon.OnRecentCaptures += () => ShowRecentCaptures();
-        _trayIcon.OnCaptureToolbarToggle += ToggleCaptureToolbar;
+        _trayIcon.OnCaptureToolbarToggle += () => ToggleCaptureToolbar("tray menu");
         _trayIcon.IsCaptureToolbarOpen = () => IsCaptureToolbarOpen;
     }
 

@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Traka za snimanje",
   "Show capture toolbar": "Prikaži traku za snimanje",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "Plutajuća traka s gumbima za snimanje. Nikada se ne pojavljuje na vašim snimkama ni videozapisima.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Ostaje otvorena nakon snimanja i ne može se slučajno pomaknuti ni promijeniti joj veličinu.",
   "Always in front": "Uvijek na vrhu",
   "Keeps the toolbar above other windows.": "Drži traku iznad ostalih prozora.",
   "Layout": "Raspored",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Vraća traku na vrh zaslona u zadanoj veličini.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Postavite prečac za Prikaži/sakrij alatnu traku na stranici Alati.",
   "Open or close the floating capture toolbar.": "Otvori ili zatvori plutajuću traku za snimanje.",
-  "Keep the capture toolbar open and locked in place.": "Drži traku za snimanje otvorenom i zaključanom na mjestu.",
   "Keep the capture toolbar above other windows.": "Drži traku za snimanje iznad ostalih prozora.",
   "Pinned. Click for options.": "Prikvačeno. Kliknite za mogućnosti.",
   "Drag to move. Click for options.": "Povucite za pomicanje. Kliknite za mogućnosti.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "Dodaj {0}",
   "Remove {0}": "Ukloni {0}",
   "Move {0} up": "Pomakni {0} gore",
-  "Move {0} down": "Pomakni {0} dolje"
+  "Move {0} down": "Pomakni {0} dolje",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Zaključava traku na mjestu kako se ne bi slučajno pomaknula ni promijenila veličinu.",
+  "Lock the capture toolbar in place.": "Zaključaj traku za snimanje na mjestu.",
+  "Close toolbar": "Zatvori traku"
 }

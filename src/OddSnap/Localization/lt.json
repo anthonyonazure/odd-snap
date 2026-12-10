@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Fiksavimo juosta",
   "Show capture toolbar": "Rodyti fiksavimo juostą",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "Slankioji fiksavimo mygtukų juosta. Ji niekada nepatenka į jūsų nuotraukas ar įrašus.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Lieka atidaryta po fiksavimo ir jos negalima netyčia perkelti ar pakeisti jos dydžio.",
   "Always in front": "Visada priekyje",
   "Keeps the toolbar above other windows.": "Laiko juostą virš kitų langų.",
   "Layout": "Išdėstymas",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Grąžina juostą į ekrano viršų numatytojo dydžio.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Puslapyje Įrankiai nustatykite spartųjį klavišą veiksmui Rodyti/slėpti įrankių juostą.",
   "Open or close the floating capture toolbar.": "Atidaryti arba uždaryti slankiąją fiksavimo juostą.",
-  "Keep the capture toolbar open and locked in place.": "Laikyti fiksavimo juostą atidarytą ir užfiksuotą vietoje.",
   "Keep the capture toolbar above other windows.": "Laikyti fiksavimo juostą virš kitų langų.",
   "Pinned. Click for options.": "Prisegta. Spustelėkite parinktims.",
   "Drag to move. Click for options.": "Vilkite, kad perkeltumėte. Spustelėkite parinktims.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "Pridėti {0}",
   "Remove {0}": "Pašalinti {0}",
   "Move {0} up": "Perkelti {0} aukštyn",
-  "Move {0} down": "Perkelti {0} žemyn"
+  "Move {0} down": "Perkelti {0} žemyn",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Užfiksuoja juostą vietoje, kad jos nebūtų galima netyčia perkelti ar pakeisti jos dydžio.",
+  "Lock the capture toolbar in place.": "Užfiksuoti fiksavimo juostą vietoje.",
+  "Close toolbar": "Uždaryti juostą"
 }

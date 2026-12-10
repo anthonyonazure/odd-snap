@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Jäädvustusriba",
   "Show capture toolbar": "Näita jäädvustusriba",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "Hõljuv jäädvustusnuppude riba. See ei ilmu kunagi sinu jäädvustustele ega salvestistele.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Jääb pärast jäädvustamist avatuks ja seda ei saa kogemata liigutada ega selle suurust muuta.",
   "Always in front": "Alati ees",
   "Keeps the toolbar above other windows.": "Hoiab riba teiste akende kohal.",
   "Layout": "Paigutus",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Paneb riba vaikesuuruses tagasi ekraani ülaossa.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Määra lehel Tööriistad kiirklahv toimingule Näita/peida tööriistariba.",
   "Open or close the floating capture toolbar.": "Ava või sulge hõljuv jäädvustusriba.",
-  "Keep the capture toolbar open and locked in place.": "Hoia jäädvustusriba avatuna ja paigale lukustatuna.",
   "Keep the capture toolbar above other windows.": "Hoia jäädvustusriba teiste akende kohal.",
   "Pinned. Click for options.": "Kinnitatud. Klõpsa valikute nägemiseks.",
   "Drag to move. Click for options.": "Lohista liigutamiseks. Klõpsa valikute nägemiseks.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "Lisa {0}",
   "Remove {0}": "Eemalda {0}",
   "Move {0} up": "Liiguta {0} üles",
-  "Move {0} down": "Liiguta {0} alla"
+  "Move {0} down": "Liiguta {0} alla",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Lukustab riba paigale, et seda ei saaks kogemata liigutada ega selle suurust muuta.",
+  "Lock the capture toolbar in place.": "Lukusta jäädvustusriba paigale.",
+  "Close toolbar": "Sulge riba"
 }

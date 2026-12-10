@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Лента за заснемане",
   "Show capture toolbar": "Показване на лентата за заснемане",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "Плаваща лента с бутони за заснемане. Никога не се появява в снимките или записите ви.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Остава отворена след заснемане и не може да бъде преместена или преоразмерена по невнимание.",
   "Always in front": "Винаги отпред",
   "Keeps the toolbar above other windows.": "Държи лентата над другите прозорци.",
   "Layout": "Оформление",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Връща лентата горе на екрана с размера по подразбиране.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Задайте клавишна комбинация за Показване/скриване на лентата в страницата Инструменти.",
   "Open or close the floating capture toolbar.": "Отваряне или затваряне на плаващата лента за заснемане.",
-  "Keep the capture toolbar open and locked in place.": "Лентата за заснемане остава отворена и заключена на място.",
   "Keep the capture toolbar above other windows.": "Лентата за заснемане остава над другите прозорци.",
   "Pinned. Click for options.": "Закачена. Щракнете за опции.",
   "Drag to move. Click for options.": "Плъзнете, за да преместите. Щракнете за опции.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "Добавяне на {0}",
   "Remove {0}": "Премахване на {0}",
   "Move {0} up": "Преместване на {0} нагоре",
-  "Move {0} down": "Преместване на {0} надолу"
+  "Move {0} down": "Преместване на {0} надолу",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Заключва лентата на място, така че да не може да бъде преместена или преоразмерена по невнимание.",
+  "Lock the capture toolbar in place.": "Заключване на лентата за заснемане на място.",
+  "Close toolbar": "Затваряне на лентата"
 }

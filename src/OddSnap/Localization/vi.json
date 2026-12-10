@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Thanh chụp",
   "Show capture toolbar": "Hiện thanh chụp",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "Một thanh nổi chứa các nút chụp. Thanh này không bao giờ xuất hiện trong ảnh chụp hay bản ghi của bạn.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Vẫn mở sau khi chụp và không thể vô tình bị di chuyển hay đổi kích thước.",
   "Always in front": "Luôn ở trên cùng",
   "Keeps the toolbar above other windows.": "Giữ thanh nằm trên các cửa sổ khác.",
   "Layout": "Bố cục",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Đưa thanh về đầu màn hình với kích thước mặc định.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Đặt phím tắt cho Hiện/ẩn thanh công cụ trong trang Công cụ.",
   "Open or close the floating capture toolbar.": "Mở hoặc đóng thanh chụp nổi.",
-  "Keep the capture toolbar open and locked in place.": "Giữ thanh chụp mở và khóa tại chỗ.",
   "Keep the capture toolbar above other windows.": "Giữ thanh chụp nằm trên các cửa sổ khác.",
   "Pinned. Click for options.": "Đã ghim. Bấm để xem tùy chọn.",
   "Drag to move. Click for options.": "Kéo để di chuyển. Bấm để xem tùy chọn.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "Thêm {0}",
   "Remove {0}": "Xóa {0}",
   "Move {0} up": "Di chuyển {0} lên",
-  "Move {0} down": "Di chuyển {0} xuống"
+  "Move {0} down": "Di chuyển {0} xuống",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Khóa thanh tại chỗ để không thể vô tình di chuyển hay đổi kích thước.",
+  "Lock the capture toolbar in place.": "Khóa thanh chụp tại chỗ.",
+  "Close toolbar": "Đóng thanh"
 }

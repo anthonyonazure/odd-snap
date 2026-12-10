@@ -2167,7 +2167,6 @@
   "Capture toolbar": "แถบเครื่องมือจับภาพ",
   "Show capture toolbar": "แสดงแถบเครื่องมือจับภาพ",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "แถบลอยที่มีปุ่มจับภาพ จะไม่ปรากฏในภาพหรือวิดีโอที่คุณจับเลย",
-  "Stays open after a capture and cannot be moved or resized by accident.": "เปิดค้างไว้หลังการจับภาพ และไม่ถูกย้ายหรือปรับขนาดโดยไม่ได้ตั้งใจ",
   "Always in front": "อยู่ด้านหน้าเสมอ",
   "Keeps the toolbar above other windows.": "ให้แถบเครื่องมืออยู่เหนือหน้าต่างอื่น",
   "Layout": "เค้าโครง",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "ย้ายแถบเครื่องมือกลับไปด้านบนของหน้าจอด้วยขนาดเริ่มต้น",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "ตั้งปุ่มลัดสำหรับ แสดง/ซ่อนแถบเครื่องมือ ได้ที่หน้าเครื่องมือ",
   "Open or close the floating capture toolbar.": "เปิดหรือปิดแถบเครื่องมือจับภาพแบบลอย",
-  "Keep the capture toolbar open and locked in place.": "ให้แถบเครื่องมือจับภาพเปิดค้างและล็อกอยู่กับที่",
   "Keep the capture toolbar above other windows.": "ให้แถบเครื่องมือจับภาพอยู่เหนือหน้าต่างอื่น",
   "Pinned. Click for options.": "ปักหมุดแล้ว คลิกเพื่อดูตัวเลือก",
   "Drag to move. Click for options.": "ลากเพื่อย้าย คลิกเพื่อดูตัวเลือก",
@@ -2207,5 +2205,8 @@
   "Add {0}": "เพิ่ม {0}",
   "Remove {0}": "นำ {0} ออก",
   "Move {0} up": "เลื่อน {0} ขึ้น",
-  "Move {0} down": "เลื่อน {0} ลง"
+  "Move {0} down": "เลื่อน {0} ลง",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "ล็อกแถบเครื่องมือไว้กับที่ เพื่อไม่ให้ถูกย้ายหรือปรับขนาดโดยไม่ได้ตั้งใจ",
+  "Lock the capture toolbar in place.": "ล็อกแถบเครื่องมือจับภาพไว้กับที่",
+  "Close toolbar": "ปิดแถบเครื่องมือ"
 }

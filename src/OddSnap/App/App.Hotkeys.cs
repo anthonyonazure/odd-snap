@@ -28,7 +28,7 @@ public partial class App
         _hotkeyService.ScrollCaptureHotkeyPressed += OnScrollCaptureHotkeyPressed;
         _hotkeyService.AiRedirectHotkeyPressed += OnAiRedirectHotkeyPressed;
         _hotkeyService.LastRegionHotkeyPressed += OnLastRegionHotkeyPressed;
-        _hotkeyService.ToolbarHotkeyPressed += ToggleCaptureToolbar;
+        _hotkeyService.ToolbarHotkeyPressed += () => ToggleCaptureToolbar("shortcut");
 
         var s = _settingsService!.Settings;
         var failed = new List<string>();

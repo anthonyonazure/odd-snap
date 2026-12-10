@@ -2167,7 +2167,6 @@
   "Capture toolbar": "캡처 도구 모음",
   "Show capture toolbar": "캡처 도구 모음 표시",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "캡처 버튼이 있는 떠 있는 막대입니다. 캡처나 녹화에 절대 나타나지 않습니다.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "캡처 후에도 열려 있으며 실수로 이동하거나 크기를 바꿀 수 없습니다.",
   "Always in front": "항상 위에",
   "Keeps the toolbar above other windows.": "도구 모음을 다른 창 위에 둡니다.",
   "Layout": "레이아웃",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "도구 모음을 기본 크기로 화면 위쪽에 되돌립니다.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "도구 페이지에서 도구 모음 표시/숨기기 바로 가기를 설정하세요.",
   "Open or close the floating capture toolbar.": "떠 있는 캡처 도구 모음을 열거나 닫습니다.",
-  "Keep the capture toolbar open and locked in place.": "캡처 도구 모음을 열어 두고 제자리에 고정합니다.",
   "Keep the capture toolbar above other windows.": "캡처 도구 모음을 다른 창 위에 둡니다.",
   "Pinned. Click for options.": "고정됨. 클릭하면 옵션이 열립니다.",
   "Drag to move. Click for options.": "끌어서 이동합니다. 클릭하면 옵션이 열립니다.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "{0} 추가",
   "Remove {0}": "{0} 제거",
   "Move {0} up": "{0} 위로 이동",
-  "Move {0} down": "{0} 아래로 이동"
+  "Move {0} down": "{0} 아래로 이동",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "도구 모음을 제자리에 고정하여 실수로 이동하거나 크기를 바꿀 수 없게 합니다.",
+  "Lock the capture toolbar in place.": "캡처 도구 모음을 제자리에 고정합니다.",
+  "Close toolbar": "도구 모음 닫기"
 }

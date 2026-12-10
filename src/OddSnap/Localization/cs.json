@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Panel zachytávání",
   "Show capture toolbar": "Zobrazit panel zachytávání",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "Plovoucí panel s tlačítky pro zachytávání. Nikdy se neobjeví ve vašich snímcích ani nahrávkách.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Zůstane otevřený i po zachycení a nelze jej omylem přesunout ani změnit jeho velikost.",
   "Always in front": "Vždy navrchu",
   "Keeps the toolbar above other windows.": "Udržuje panel nad ostatními okny.",
   "Layout": "Rozložení",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Vrátí panel nahoru na obrazovku ve výchozí velikosti.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Klávesovou zkratku pro Zobrazit/skrýt panel nastavíte na stránce Nástroje.",
   "Open or close the floating capture toolbar.": "Otevřít nebo zavřít plovoucí panel zachytávání.",
-  "Keep the capture toolbar open and locked in place.": "Ponechat panel zachytávání otevřený a uzamčený na místě.",
   "Keep the capture toolbar above other windows.": "Ponechat panel zachytávání nad ostatními okny.",
   "Pinned. Click for options.": "Připnuto. Kliknutím zobrazíte možnosti.",
   "Drag to move. Click for options.": "Tažením přesunete. Kliknutím zobrazíte možnosti.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "Přidat {0}",
   "Remove {0}": "Odebrat {0}",
   "Move {0} up": "Posunout {0} nahoru",
-  "Move {0} down": "Posunout {0} dolů"
+  "Move {0} down": "Posunout {0} dolů",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Uzamkne panel na místě, takže jej nelze omylem přesunout ani změnit jeho velikost.",
+  "Lock the capture toolbar in place.": "Uzamknout panel zachytávání na místě.",
+  "Close toolbar": "Zavřít panel"
 }

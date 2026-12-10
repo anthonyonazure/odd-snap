@@ -2167,7 +2167,6 @@
   "Capture toolbar": "捕獲工具欄",
   "Show capture toolbar": "顯示捕獲工具欄",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "一個放有捕獲按鈕的浮動工具欄。它永遠不會出現在你的截圖或錄製中。",
-  "Stays open after a capture and cannot be moved or resized by accident.": "捕獲後仍保持開啟，且不會被意外移動或調整大小。",
   "Always in front": "永遠在最前",
   "Keeps the toolbar above other windows.": "讓工具欄保持在其他視窗之上。",
   "Layout": "佈局",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "將工具欄以預設大小放回螢幕頂部。",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "可在工具頁面為顯示/隱藏工具欄設定快捷鍵。",
   "Open or close the floating capture toolbar.": "開啟或關閉浮動捕獲工具欄。",
-  "Keep the capture toolbar open and locked in place.": "讓捕獲工具欄保持開啟並鎖定在原位。",
   "Keep the capture toolbar above other windows.": "讓捕獲工具欄保持在其他視窗之上。",
   "Pinned. Click for options.": "已固定。點擊查看選項。",
   "Drag to move. Click for options.": "拖動以移動。點擊查看選項。",
@@ -2207,5 +2205,8 @@
   "Add {0}": "新增{0}",
   "Remove {0}": "移除{0}",
   "Move {0} up": "上移{0}",
-  "Move {0} down": "下移{0}"
+  "Move {0} down": "下移{0}",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "將工具欄鎖定在原位，避免被意外移動或調整大小。",
+  "Lock the capture toolbar in place.": "將捕獲工具欄鎖定在原位。",
+  "Close toolbar": "關閉工具欄"
 }

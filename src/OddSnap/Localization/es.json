@@ -2167,7 +2167,6 @@
   "Capture toolbar": "Barra de captura",
   "Show capture toolbar": "Mostrar la barra de captura",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "Una barra flotante de botones de captura. Nunca aparece en tus capturas ni grabaciones.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "Se queda abierta después de una captura y no se puede mover ni cambiar de tamaño por accidente.",
   "Always in front": "Siempre delante",
   "Keeps the toolbar above other windows.": "Mantiene la barra por encima de las demás ventanas.",
   "Layout": "Diseño",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "Vuelve a poner la barra en la parte superior de la pantalla con su tamaño predeterminado.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "Define un atajo para Mostrar/ocultar barra en la página Herramientas.",
   "Open or close the floating capture toolbar.": "Abrir o cerrar la barra de captura flotante.",
-  "Keep the capture toolbar open and locked in place.": "Mantener la barra de captura abierta y fija en su sitio.",
   "Keep the capture toolbar above other windows.": "Mantener la barra de captura por encima de las demás ventanas.",
   "Pinned. Click for options.": "Fijada. Haz clic para ver opciones.",
   "Drag to move. Click for options.": "Arrastra para mover. Haz clic para ver opciones.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "Añadir {0}",
   "Remove {0}": "Quitar {0}",
   "Move {0} up": "Subir {0}",
-  "Move {0} down": "Bajar {0}"
+  "Move {0} down": "Bajar {0}",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "Fija la barra en su sitio para que no se pueda mover ni cambiar de tamaño por accidente.",
+  "Lock the capture toolbar in place.": "Fijar la barra de captura en su sitio.",
+  "Close toolbar": "Cerrar barra"
 }

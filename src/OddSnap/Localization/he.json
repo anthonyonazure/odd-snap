@@ -2167,7 +2167,6 @@
   "Capture toolbar": "סרגל לכידה",
   "Show capture toolbar": "הצג סרגל לכידה",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "סרגל צף של כפתורי לכידה. הוא אף פעם לא מופיע בלכידות או בהקלטות שלך.",
-  "Stays open after a capture and cannot be moved or resized by accident.": "נשאר פתוח אחרי לכידה ולא ניתן להזיז אותו או לשנות את גודלו בטעות.",
   "Always in front": "תמיד מלפנים",
   "Keeps the toolbar above other windows.": "שומר את הסרגל מעל חלונות אחרים.",
   "Layout": "פריסה",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "מחזיר את הסרגל לראש המסך בגודל ברירת המחדל.",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "הגדר קיצור דרך עבור הצג/הסתר סרגל כלים בדף כלים.",
   "Open or close the floating capture toolbar.": "פתח או סגור את סרגל הלכידה הצף.",
-  "Keep the capture toolbar open and locked in place.": "השאר את סרגל הלכידה פתוח ונעול במקומו.",
   "Keep the capture toolbar above other windows.": "השאר את סרגל הלכידה מעל חלונות אחרים.",
   "Pinned. Click for options.": "נעוץ. לחץ לאפשרויות.",
   "Drag to move. Click for options.": "גרור כדי להזיז. לחץ לאפשרויות.",
@@ -2207,5 +2205,8 @@
   "Add {0}": "הוסף את {0}",
   "Remove {0}": "הסר את {0}",
   "Move {0} up": "הזז את {0} למעלה",
-  "Move {0} down": "הזז את {0} למטה"
+  "Move {0} down": "הזז את {0} למטה",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "נועל את הסרגל במקומו כדי שלא ניתן יהיה להזיז אותו או לשנות את גודלו בטעות.",
+  "Lock the capture toolbar in place.": "נעל את סרגל הלכידה במקומו.",
+  "Close toolbar": "סגור את הסרגל"
 }

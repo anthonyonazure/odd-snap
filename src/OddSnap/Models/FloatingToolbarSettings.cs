@@ -27,10 +27,10 @@ public sealed class FloatingToolbarSettings
     public const double DefaultPanelTileSize = 96;
     public const int DefaultPanelColumns = 3;
 
-    /// <summary>Open now, and reopened at the next start.</summary>
+    /// <summary>Turned on: open now and reopened at the next start, until someone turns it off.</summary>
     public bool Visible { get; set; }
 
-    /// <summary>Pinned: stays open after a capture and is locked where it was put (no drag, no resize).</summary>
+    /// <summary>Pinned: locked where it was put (no drag, no resize).</summary>
     public bool Pinned { get; set; }
 
     /// <summary>Keeps the toolbar above other windows.</summary>

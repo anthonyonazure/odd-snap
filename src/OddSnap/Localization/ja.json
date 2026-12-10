@@ -2167,7 +2167,6 @@
   "Capture toolbar": "キャプチャツールバー",
   "Show capture toolbar": "キャプチャツールバーを表示",
   "A floating bar of capture buttons. It never appears in your captures or recordings.": "キャプチャボタンを並べたフローティングバーです。キャプチャや録画に写り込むことはありません。",
-  "Stays open after a capture and cannot be moved or resized by accident.": "キャプチャ後も開いたままになり、誤って移動やサイズ変更をすることがありません。",
   "Always in front": "常に手前に表示",
   "Keeps the toolbar above other windows.": "ツールバーをほかのウィンドウより手前に表示します。",
   "Layout": "レイアウト",
@@ -2180,7 +2179,6 @@
   "Put the toolbar back at the top of the screen at its default size.": "ツールバーを既定のサイズで画面上部に戻します。",
   "Set a shortcut for Show/hide toolbar on the Tools page.": "ツールバーの表示/非表示のショートカットはツールページで設定できます。",
   "Open or close the floating capture toolbar.": "フローティングのキャプチャツールバーを開閉します。",
-  "Keep the capture toolbar open and locked in place.": "キャプチャツールバーを開いたまま、その場所に固定します。",
   "Keep the capture toolbar above other windows.": "キャプチャツールバーをほかのウィンドウより手前に表示します。",
   "Pinned. Click for options.": "固定中。クリックでオプション。",
   "Drag to move. Click for options.": "ドラッグで移動。クリックでオプション。",
@@ -2207,5 +2205,8 @@
   "Add {0}": "{0} を追加",
   "Remove {0}": "{0} を削除",
   "Move {0} up": "{0} を上へ移動",
-  "Move {0} down": "{0} を下へ移動"
+  "Move {0} down": "{0} を下へ移動",
+  "Locks the toolbar in place so it cannot be moved or resized by accident.": "ツールバーをその場所に固定し、誤って移動やサイズ変更をしないようにします。",
+  "Lock the capture toolbar in place.": "キャプチャツールバーをその場所に固定します。",
+  "Close toolbar": "ツールバーを閉じる"
 }

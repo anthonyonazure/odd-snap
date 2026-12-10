@@ -100,7 +100,10 @@ internal sealed class FloatingToolbarWindow : Window
     public event Action? ToolbarStateChanged;
     public event Action? CustomizeRequested;
     public event Action? SettingsRequested;
+    /// <summary>"Close toolbar" on its menu: turns the toolbar off until it is turned on again.</summary>
     public event Action? CloseRequested;
+    /// <summary>"Quit" on its menu: closes OddSnap; the toolbar comes back at the next start.</summary>
+    public event Action? QuitRequested;
 
     private FloatingToolbarSettings Settings => _appSettings.FloatingToolbar;
 
@@ -954,7 +957,8 @@ internal sealed class FloatingToolbarWindow : Window
         menu.Add(T("Reset size and position"), null, null, ResetSizeAndPosition);
         menu.AddSeparator();
         menu.Add(T("Settings"), null, Icon("gear"), () => SettingsRequested?.Invoke());
-        menu.Add(T("Close"), null, Icon("close"), () => CloseRequested?.Invoke());
+        menu.Add(T("Close toolbar"), null, Icon("close"), () => CloseRequested?.Invoke());
+        menu.Add(T("Quit"), null, null, () => QuitRequested?.Invoke());
         // Closing the menu hands focus back to the previous window, which would cover a toolbar
         // that is not always in front; lift it back up without taking focus.
         menu.Closed += () => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, BringToFront);
