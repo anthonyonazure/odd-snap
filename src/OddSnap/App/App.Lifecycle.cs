@@ -120,13 +120,19 @@ public partial class App
         PerformanceTrace.LogElapsed("perf.settings.construct", constructStarted);
         Action hotkeyHandler = ApplyRuntimeSettings;
         Action uninstallHandler = BeginUninstall;
-        Action localizationHandler = () => _trayIcon?.RefreshLocalization();
+        Action localizationHandler = () =>
+        {
+            _trayIcon?.RefreshLocalization();
+            _captureToolbarWindow?.Relayout();
+        };
         Action traySettingsHandler = () => _trayIcon?.UpdateSettings(_settingsService?.Settings);
         win.HotkeyChanged += hotkeyHandler;
         win.UninstallRequested += uninstallHandler;
         win.LocalizationChanged += localizationHandler;
         win.TraySettingsChanged += traySettingsHandler;
         win.SettingsImported += ApplyImportedSettings;
+        win.CaptureToolbarSettingsChanged += ApplyCaptureToolbarSettings;
+        win.CaptureToolbarResetRequested += ResetCaptureToolbarSizeAndPosition;
         win.Closed += (_, _) =>
         {
             win.HotkeyChanged -= hotkeyHandler;
@@ -134,6 +140,8 @@ public partial class App
             win.LocalizationChanged -= localizationHandler;
             win.TraySettingsChanged -= traySettingsHandler;
             win.SettingsImported -= ApplyImportedSettings;
+            win.CaptureToolbarSettingsChanged -= ApplyCaptureToolbarSettings;
+            win.CaptureToolbarResetRequested -= ResetCaptureToolbarSizeAndPosition;
             _settingsWindow = null;
             ScheduleIdleMemoryTrim();
         };
@@ -181,6 +189,7 @@ public partial class App
         SyncStartupRegistry(settings.StartWithWindows);
         _trayIcon?.RefreshLocalization();
         ApplyRuntimeSettings();
+        ApplyCaptureToolbarSettings();
     }
 
     private void HandleSingleInstanceActivation(SingleInstanceActivationRequest request)

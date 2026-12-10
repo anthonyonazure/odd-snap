@@ -41,6 +41,12 @@ OddSnap.Mac.sln (separate, so the Windows build is untouched)
 - **UI (`UI/`):** WPF windows (Settings, Toast, Preview, OCR/Upscale results,
   SetupWizard) + WinForms capture surfaces. No MVVM layer today; settings
   logic lives in `UI/Settings/*` partials.
+- **Floating capture toolbar:** `UI/FloatingToolbarWindow.cs` (driven by
+  `App/App.CaptureToolbar.cs`) never takes focus, so Active window still
+  captures the app behind it, and registers with
+  `OddSnapUiCaptureVisibility.TrackAlwaysExcluded` so it stays out of every
+  capture whatever the screenshot preference says. Its layout and resize maths
+  live in `Helpers/FloatingToolbarGeometry.cs` and are unit tested.
 
 ### src/OddSnap.Mac (macOS app)
 

@@ -17,11 +17,13 @@ public partial class App
     {
         Volatile.Write(ref _isCapturing, 0);
         RestoreSettingsAfterCapture();
+        RestoreCaptureToolbarAfterCapture();
     }
 
     private void HideSettingsForCapture()
     {
         _captureForegroundProcessName = GetForegroundProcessName();
+        PrepareCaptureToolbarForCapture();
         // Capture visibility is managed by OddSnapUiCaptureVisibility. Hiding the
         // settings window here would also change the active-window capture target.
     }
@@ -63,7 +65,7 @@ public partial class App
         public Services.HistoryEntry? HistoryEntry { get; init; }
     }
 
-    private void LaunchGifRecording()
+    private void LaunchGifRecording(RecordingFormat? formatOverride = null)
     {
         var thread = new Thread(() =>
         {
@@ -79,7 +81,7 @@ public partial class App
                 selectionScreenshot = capture.Bitmap;
                 var bounds = capture.Bounds;
                 var s = settings;
-                var fmt = s.RecordingFormat;
+                var fmt = formatOverride ?? s.RecordingFormat;
 
                 string baseDir = s.SaveDirectory;
                 string ext = fmt switch { RecordingFormat.MP4 => ".mp4", RecordingFormat.WebM => ".webm", RecordingFormat.MKV => ".mkv", _ => ".gif" };
@@ -106,7 +108,7 @@ public partial class App
                 form.Shown += (_, _) =>
                 {
                     _ = TryPostToAppDispatcher(
-                        () => _trayIcon?.UpdateRecordingState(true),
+                        () => UpdateRecordingUi(true),
                         DispatcherPriority.Background,
                         "capture.recording-shown-post");
                 };
@@ -123,7 +125,7 @@ public partial class App
                 {
                     if (!TryPostToAppDispatcher(() =>
                     {
-                        _trayIcon?.UpdateRecordingState(false);
+                        UpdateRecordingUi(false);
 
                         Services.HistoryEntry? historyEntry = null;
                         try
@@ -187,7 +189,7 @@ public partial class App
                 {
                     if (!TryPostToAppDispatcher(() =>
                     {
-                        _trayIcon?.UpdateRecordingState(false);
+                        UpdateRecordingUi(false);
                         ResetCapturing();
                         ShowCaptureProcessingFailed(
                             "Recording error",
@@ -205,7 +207,7 @@ public partial class App
                 {
                     if (!TryPostToAppDispatcher(() =>
                     {
-                        _trayIcon?.UpdateRecordingState(false);
+                        UpdateRecordingUi(false);
                         ResetCapturing();
                     }, DispatcherPriority.Background, "capture.recording-cancelled-post"))
                     {
@@ -217,7 +219,7 @@ public partial class App
                 {
                     if (!TryPostToAppDispatcher(() =>
                     {
-                        _trayIcon?.UpdateRecordingState(false);
+                        UpdateRecordingUi(false);
                         ResetCapturing();
                     }, DispatcherPriority.Background, "capture.recording-closed-post"))
                     {

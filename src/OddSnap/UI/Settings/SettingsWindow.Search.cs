@@ -186,6 +186,7 @@ public partial class SettingsWindow
         yield return (ToastTab, "Toast", ToastPanel);
         yield return (HotkeysTab, "Tools", HotkeysPanel);
         yield return (ToolbarTab, "Toolbar", ToolbarPanel);
+        yield return (CaptureToolbarTab, "Capture toolbar", CaptureToolbarPanel);
         yield return (CaptureTab, "Capture", CapturePanel);
         yield return (RecordingTab, "Recording", RecordingPanel);
         yield return (OcrTab, "OCR", OcrPanel);
