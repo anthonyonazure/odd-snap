@@ -60,17 +60,20 @@ final class ScrollSession: @unchecked Sendable {
             CGWarpMouseCursorPosition(park)
             // Natural scrolling turns posted wheel events around, so match the person's setting.
             let natural = UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? Bool ?? true
-            let sign: Int32 = natural ? 1 : -1
+            var sign: Int32 = natural ? 1 : -1
             // Each step moves the content about 70% of the area, so frames overlap for joining.
             let distance = max(30, area.height * 0.72)
 
-            // Apps take posted scrolling differently, so until the content first moves, a step
-            // that changes nothing is retried as the next kind (precise steps, a trackpad swipe,
-            // mouse wheel lines) before deciding the end is reached.
+            // Apps and mouse tools take posted scrolling differently. A trackpad swipe goes first:
+            // tools that turn mouse wheels around or speed them up leave the trackpad alone. Until
+            // the content first moves, a step that changes nothing is retried as the next kind
+            // (precise steps, then mouse wheel lines) before deciding the end is reached.
             var untried = Array(ScrollStyle.allCases.dropFirst())
             var style = ScrollStyle.allCases[0]
             var moved = false
+            var flipped = false
             var frames: [String] = []
+            var first: [UInt8]?
             var previous: [UInt8]?
             var still = 0
             var stoppedBy = "max-frames"
@@ -86,8 +89,18 @@ final class ScrollSession: @unchecked Sendable {
                         still += 1
                         if still >= 2 { stoppedBy = moved ? "end" : "no-movement"; break }
                     }
+                } else if let previous, !moved, !flipped, let shift = verticalShift(from: previous, to: print), shift < 0 {
+                    // The content went down: something between OddSnap and the app (a mouse tool
+                    // that inverts scrolling) turned it around. Scroll the other way from now on,
+                    // and keep this frame out of the picture.
+                    sign = -sign
+                    flipped = true
+                    Output.progress(["event": "direction", "flipped": true])
+                } else if let start = first, frames.count == 1, flipped, difference(start, print) < 0.6 {
+                    // Back where it began after turning around: nothing new to keep yet.
                 } else {
                     if previous != nil { moved = true }
+                    if first == nil { first = print }
                     still = 0
                     let path = (dir as NSString).appendingPathComponent(String(format: "frame-%03d.png", index))
                     guard writePNG(image, to: path, scale: info.scale) else { Output.fail("Could not write a frame.") }
@@ -99,7 +112,7 @@ final class ScrollSession: @unchecked Sendable {
                 try await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000))
             }
             CGWarpMouseCursorPosition(original)
-            Output.success(["frames": frames, "scale": info.scale, "stoppedBy": stoppedBy, "style": style.rawValue, "moved": moved,
+            Output.success(["frames": frames, "scale": info.scale, "stoppedBy": stoppedBy, "style": style.rawValue, "moved": moved, "flipped": flipped,
                             "x": area.minX, "y": area.minY, "width": area.width, "height": area.height])
         } catch {
             Output.fail("Scrolling capture failed: \(error.localizedDescription)")
@@ -144,6 +157,32 @@ final class ScrollSession: @unchecked Sendable {
         event.location = point
         if let phase { event.setIntegerValueField(ScrollStyle.phaseField, value: phase) }
         event.post(tap: .cghidEventTap)
+    }
+
+    /// How far, in thumbnail rows, the content moved between two thumbnails: positive when it went
+    /// up (the view scrolled down, as wanted), negative when it went down. Nil when no shift
+    /// explains the change clearly better than none.
+    func verticalShift(from a: [UInt8], to b: [UInt8], width: Int = 64) -> Int? {
+        let rows = a.count / width
+        guard rows >= 8, a.count == b.count else { return nil }
+        func cost(_ shift: Int) -> Double {
+            var total = 0
+            var count = 0
+            for row in 0..<rows {
+                let source = row + shift
+                guard source >= 0, source < rows else { continue }
+                for column in 0..<width { total += abs(Int(a[source * width + column]) - Int(b[row * width + column])) }
+                count += width
+            }
+            return count < width * rows / 3 ? .infinity : Double(total) / Double(count)
+        }
+        let unmoved = cost(0)
+        var best = (cost: Double.infinity, shift: 0)
+        for shift in -(rows * 2 / 3)...(rows * 2 / 3) where shift != 0 {
+            let value = cost(shift)
+            if value < best.cost { best = (value, shift) }
+        }
+        return best.cost < unmoved * 0.7 ? best.shift : nil
     }
 
     /// A tiny grey thumbnail used only to tell whether the view still moves.
@@ -195,7 +234,7 @@ final class ScrollSession: @unchecked Sendable {
 
 /// The kinds of scrolling OddSnap can post, in the order it tries them.
 enum ScrollStyle: String, CaseIterable {
-    case precise, gesture, lines
+    case gesture, precise, lines
 
     /// kCGScrollWheelEventScrollPhase and its values (began, changed, ended), as a trackpad sets them.
     static let phaseField = CGEventField(rawValue: 99)!
