@@ -30,9 +30,14 @@ internal sealed partial class AppController
             args.AddRange(["--script", script]);
         var result = await _native.RunAsync(args);
         if (result.Cancelled)
+        {
+            MacLog.Info("overlay", $"The {mode} selection was cancelled ({result.String("reason") ?? "cancelled"}).");
             return null;
+        }
+
         if (!result.Ok)
         {
+            MacLog.Warn("overlay", $"The {mode} selection failed: {result.Error}");
             NoticeWindow.Show(L.T("That didn't work"), result.Error);
             return null;
         }
@@ -333,13 +338,16 @@ internal sealed partial class AppController
             var probe = await _native.RunAsync(["probe"]);
             if (probe.Bool("postEvents") != true)
             {
+                MacLog.Info("scroll", "Accessibility is off for OddSnap, so it showed how to turn it on.");
                 ShowAccessibilityHelp();
                 return;
             }
 
-            var selection = await OverlayAsync("select");
+            // A single click picks the part of a window that scrolls; a dragged box works too.
+            var selection = await OverlayAsync("select", null, "--pick-scroll");
             if (selection is null)
                 return;
+            MacLog.Info("scroll", $"Scrolling {Fmt(selection.Number("width"))} x {Fmt(selection.Number("height"))} at {Fmt(selection.Number("x"))}, {Fmt(selection.Number("y"))}.");
             var dir = Path.Combine(_paths.CacheDirectory, $"scroll-{Guid.NewGuid():N}");
             var args = new List<string>
             {
@@ -352,9 +360,20 @@ internal sealed partial class AppController
             if (!result.Ok)
             {
                 if (result.Error == "accessibility")
+                {
+                    MacLog.Info("scroll", "Accessibility is off for OddSnap, so it showed how to turn it on.");
                     ShowAccessibilityHelp();
-                else if (!result.Cancelled)
+                }
+                else if (result.Cancelled)
+                {
+                    MacLog.Info("scroll", "Scrolling capture was cancelled.");
+                }
+                else
+                {
+                    MacLog.Warn("scroll", $"Scrolling capture failed: {result.Error}");
                     NoticeWindow.Show(L.T("Scrolling capture failed"), result.Error);
+                }
+
                 TryDeleteDirectory(dir);
                 return;
             }
@@ -417,7 +436,7 @@ internal sealed partial class AppController
         NoticeWindow.Show(
             L.T("OddSnap needs Accessibility to scroll"),
             "Scrolling capture scrolls the window for you, which macOS only allows with the Accessibility switch. " +
-            "Open System Settings, Privacy & Security, Accessibility, and turn on OddSnap. Then quit and reopen OddSnap.");
+            "Open System Settings, Privacy & Security, Accessibility, and turn on OddSnap. Then start scrolling capture again.");
         MacShell.Open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
     }
 

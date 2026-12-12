@@ -3,14 +3,17 @@ import ScreenCaptureKit
 
 /// OddSnap's selection overlay: every display is frozen first, then shown full screen so the person
 /// picks an area, a window, a colour or a distance on a still picture. Modes:
-///   area    drag a box; it captures when the mouse comes up (instantly, after a short pause that
-///           a move or key cancels, or only on Return, per --release-delay)
+///   area    drag a box; it captures when the mouse comes up (instantly, after a short pause, or
+///           only on Return, per --release-delay). Moving well away or pressing a key pauses it,
+///           and the hint then says so: a click on the box or Return captures it.
 ///   window  hover to highlight a window, click to capture it alone
 ///   picker  a magnifier follows the pointer; click copies the colour
 ///   ruler   drag to measure
-///   select  like area, but only reports the box (for recording and scrolling capture)
+///   select  like area, but only reports the box (for recording and scrolling capture). With
+///           --pick-scroll (scrolling capture) a single click picks the part of the window under
+///           it that scrolls, outlined while the pointer hovers, as well as a dragged box.
 /// --script drives the same code path without a mouse (rect:x,y,w,h | window:x,y | point:x,y |
-/// line:x1,y1,x2,y2, in global points) so every mode can be checked automatically.
+/// line:x1,y1,x2,y2 | click:x,y, in global points) so every mode can be checked automatically.
 enum OverlayCommand {
     static func run(_ options: Options) -> Never {
         MainActor.assumeIsolated {
@@ -57,12 +60,26 @@ final class OverlayController {
     var releasePoint: CGPoint?
     var finished = false
     var previousMode: OverlayMode = .area
+    /// Shown in place of the hint when something stopped a pending release capture, so a pause
+    /// never ends silently.
+    var pausedNotice: String?
+    var pausedNoticeWasShown = false
+
+    // Scrolling capture's click to pick.
+    let pickScroll: Bool
+    var scrollPick: ScrollPick?
+    var lastPickLookup: TimeInterval = 0
+
+    /// How far the pointer may drift after the button comes up before the release pause stops: a
+    /// hand letting go of a mouse always moves a little.
+    static let releaseDeadZone: CGFloat = 16
 
     init(options: Options) {
         self.options = options
         self.mode = OverlayMode(rawValue: options.string("mode") ?? "area") ?? .area
         let ms = options.double("release-delay") ?? 500
         self.releaseDelay = ms < 0 ? nil : ms / 1000
+        self.pickScroll = options.flag("pick-scroll")
     }
 
     func load() async {
@@ -110,6 +127,7 @@ final class OverlayController {
         if under < panels.count { panels[under].makeKey() }
         NSCursor.crosshair.set()
         updateHover()
+        if pickScroll, mode == .select { updateScrollPick() }
         redraw()
     }
 
@@ -127,6 +145,8 @@ final class OverlayController {
 
     func mouseDown(_ point: CGPoint) {
         cancelRelease()
+        pausedNoticeWasShown = pausedNotice != nil
+        pausedNotice = nil
         pointer = point
         switch mode {
         case .window:
@@ -161,9 +181,23 @@ final class OverlayController {
     func mouseUp(_ point: CGPoint) {
         pointer = point
         let changed = gestureChanged
+        let pressedInsideBox = moveOffset != nil
         dragStart = nil
         moveOffset = nil
         gestureChanged = false
+        if !changed, mode == .area || mode == .select {
+            // A click on a box whose pause was stopped captures it, as the notice says.
+            if pressedInsideBox, pausedNoticeWasShown, let sel = selection {
+                finishArea(sel)
+                return
+            }
+            // Scrolling capture: a single click picks the part of the window under it that scrolls.
+            if pickScroll, mode == .select, !pressedInsideBox, let pick = scrollPick(at: point) {
+                finishArea(pick.rect)
+                return
+            }
+        }
+        pausedNoticeWasShown = false
         guard let sel = selection else { redraw(); return }
         if mode == .ruler {
             finishRuler(sel)
@@ -188,14 +222,16 @@ final class OverlayController {
 
     func mouseMoved(_ point: CGPoint) {
         pointer = point
-        if let release = releasePoint, hypot(point.x - release.x, point.y - release.y) > 6 {
-            cancelRelease()
+        if let release = releasePoint, hypot(point.x - release.x, point.y - release.y) > Self.releaseDeadZone {
+            pauseRelease(because: "the mouse moved")
         }
         if mode == .window { updateHover() }
+        if pickScroll, mode == .select, selection == nil, dragStart == nil { updateScrollPick() }
         redraw()
     }
 
     func keyDown(_ event: NSEvent) {
+        let pending = releaseTimer != nil
         cancelRelease()
         switch event.keyCode {
         case 53: // Esc
@@ -208,11 +244,12 @@ final class OverlayController {
                 finishScreen(displays[index].info)
             }
         case 49: // Space switches between area and window
+            pausedNotice = nil
             if mode == .area || mode == .select { previousMode = mode; mode = .window; selection = nil; updateHover() }
             else if mode == .window { mode = previousMode; hoveredWindow = nil }
             redraw()
         default:
-            break
+            if pending { showPaused(because: "a key was pressed") }
         }
     }
 
@@ -220,6 +257,47 @@ final class OverlayController {
         releaseTimer?.invalidate()
         releaseTimer = nil
         releasePoint = nil
+    }
+
+    /// Something stopped a pending release capture: say so on screen, so it never ends silently.
+    func pauseRelease(because reason: String) {
+        guard releaseTimer != nil else { return }
+        cancelRelease()
+        showPaused(because: reason)
+    }
+
+    func showPaused(because reason: String) {
+        pausedNotice = "Paused because \(reason) · Click the box or press Return to capture · Esc to cancel"
+        redraw()
+    }
+
+    // MARK: Scrolling capture's click to pick
+
+    /// The part of the window under a point that scrolls: the scroll area there, the window's main
+    /// scroll area when the point is on a title bar or toolbar, or else the whole window, kept on
+    /// the display under the point. Nil over the desktop.
+    func scrollPick(at point: CGPoint) -> ScrollPick? {
+        guard let window = windows.first(where: { $0.frame.contains(point) }) else { return nil }
+        var rect = window.frame
+        if let pid = window.owningApplication?.processID,
+           let area = ScrollAreaFinder.area(pid: pid, at: point, window: window.frame) {
+            rect = area
+        }
+        if let index = displayIndex(containing: point) { rect = rect.intersection(displays[index].info.frame) }
+        rect = rect.intersection(window.frame)
+        guard !rect.isNull, rect.width >= 20, rect.height >= 20 else { return nil }
+        let name = [window.owningApplication?.applicationName, window.title].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return ScrollPick(rect: rect, name: name, windowID: window.windowID)
+    }
+
+    /// Keeps the hover outline current without asking the other app on every pointer move.
+    func updateScrollPick() {
+        let windowID = windows.first(where: { $0.frame.contains(pointer) })?.windowID
+        if let current = scrollPick, current.windowID == windowID, current.rect.contains(pointer) { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if scrollPick != nil, windowID != nil, now - lastPickLookup < 0.1 { return }
+        lastPickLookup = now
+        scrollPick = scrollPick(at: pointer)
     }
 
     func updateHover() {
@@ -378,6 +456,12 @@ final class OverlayController {
             rulerEnd = end
             mouseDragged(end)
             mouseUp(end)
+        case ("click", 2):
+            let point = CGPoint(x: numbers[0], y: numbers[1])
+            mouseMoved(point)
+            mouseDown(point)
+            mouseUp(point)
+            if !finished { Output.fail("A click there picks nothing.") }
         default:
             Output.fail("bad --script")
         }
@@ -468,15 +552,33 @@ final class OverlayView: NSView {
                 dim.setFill(); path.fill()
                 strokeSelection(r)
                 drawLabel("\(Int((sel.width * scale).rounded())) × \(Int((sel.height * scale).rounded()))", near: CGPoint(x: r.maxX, y: r.minY - 6), below: true)
+            } else if controller.selection == nil, controller.dragStart == nil,
+                      let pick = controller.scrollPick, displayIntersects(pick.rect) {
+                // Scrolling capture: what a click here would pick.
+                dim.setFill(); bounds.fill()
+                let r = local(pick.rect)
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(rect: r).setClip()
+                ctx.draw(image, in: bounds)
+                NSGraphicsContext.restoreGraphicsState()
+                NSColor.systemBlue.withAlphaComponent(0.14).setFill(); r.fill()
+                strokeSelection(r)
+                drawLabel(pick.name.isEmpty ? "Click to scroll this" : "Click to scroll this · \(pick.name)",
+                          near: CGPoint(x: r.minX, y: r.maxY + 6), below: false)
             } else {
                 dim.setFill(); bounds.fill()
                 if displayContains(controller.pointer) { drawCrosshair(local(controller.pointer)) }
             }
-            drawHint(controller.mode == .select
-                     ? (controller.options.flag("allow-screen") ? "Drag an area · Space for a window · Return for the whole screen · Esc to cancel"
-                                                                : "Drag to choose an area · Esc to cancel")
-                     : (controller.releaseDelay == nil ? "Drag, then press Return · Space for a window · Esc to cancel"
-                                                       : "Drag to capture · Space for a window · Esc to cancel"))
+            if let notice = controller.pausedNotice {
+                drawHint(notice)
+            } else if controller.mode == .select {
+                drawHint(controller.pickScroll ? "Click what to scroll, or drag an area · Esc to cancel"
+                         : controller.options.flag("allow-screen") ? "Drag an area · Space for a window · Return for the whole screen · Esc to cancel"
+                         : "Drag to choose an area · Esc to cancel")
+            } else {
+                drawHint(controller.releaseDelay == nil ? "Drag, then press Return · Space for a window · Esc to cancel"
+                                                        : "Drag to capture · Space for a window · Esc to cancel")
+            }
         case .window:
             dim.setFill(); bounds.fill()
             if let window = controller.hoveredWindow, displayIntersects(window.frame) {
