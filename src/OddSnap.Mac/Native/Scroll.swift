@@ -69,7 +69,11 @@ final class ScrollSession: @unchecked Sendable {
             // for one, counts any phaseless scroll as a mouse wheel) leave the trackpad alone. Until
             // the content first moves, a step that changes nothing is retried as the next kind
             // (precise steps, then mouse wheel lines) before deciding the end is reached.
-            var untried = Array(ScrollStyle.allCases.dropFirst())
+            // When another program can change scroll events on their way (a mouse tool that inverts,
+            // smooths or speeds up wheels), the phaseless kinds are at its mercy and could scroll the
+            // wrong way, so only the trackpad swipe, which such tools leave alone, is used.
+            let rewritten = ScrollStyle.scrollIsRewritten()
+            var untried = rewritten ? [] : Array(ScrollStyle.allCases.dropFirst())
             var style = ScrollStyle.allCases[0]
             var moved = false
             var frames: [String] = []
@@ -101,7 +105,7 @@ final class ScrollSession: @unchecked Sendable {
                 try await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000))
             }
             CGWarpMouseCursorPosition(original)
-            Output.success(["frames": frames, "scale": info.scale, "stoppedBy": stoppedBy, "style": style.rawValue, "moved": moved,
+            Output.success(["frames": frames, "scale": info.scale, "stoppedBy": stoppedBy, "style": style.rawValue, "moved": moved, "swipesOnly": rewritten,
                             "x": area.minX, "y": area.minY, "width": area.width, "height": area.height])
         } catch {
             Output.fail("Scrolling capture failed: \(error.localizedDescription)")
@@ -145,6 +149,8 @@ final class ScrollSession: @unchecked Sendable {
 
     func post(_ units: CGScrollEventUnit, _ delta: Int32, phase: Int64?, at point: CGPoint) {
         guard let event = CGEvent(scrollWheelEvent2Source: nil, units: units, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0) else { return }
+        // A held key (Control zooms, Shift scrolls sideways) must not change what a step does.
+        event.flags = []
         event.location = point
         if let phase { event.setIntegerValueField(ScrollStyle.phaseField, value: phase) }
         event.post(tap: .cghidEventTap)
@@ -206,6 +212,20 @@ enum ScrollStyle: String, CaseIterable {
     static let phaseBegan: Int64 = 1
     static let phaseChanged: Int64 = 2
     static let phaseEnded: Int64 = 4
+
+    /// True when another program has an active event tap that can change or drop scroll events
+    /// (macOS lists them; the MacBook Pro has macArmyKnife, CapsFix and Wharf, the test Air none).
+    static func scrollIsRewritten() -> Bool {
+        var count: UInt32 = 0
+        guard CGGetEventTapList(0, nil, &count) == .success, count > 0 else { return false }
+        var taps = [CGEventTapInformation](repeating: CGEventTapInformation(), count: Int(count))
+        guard CGGetEventTapList(count, &taps, &count) == .success else { return false }
+        let scrollBit: UInt64 = 1 << UInt64(CGEventType.scrollWheel.rawValue)
+        let me = getpid()
+        return taps.prefix(Int(count)).contains { tap in
+            tap.enabled && tap.options == .defaultTap && (tap.eventsOfInterest & scrollBit) != 0 && pid_t(tap.tappingProcess) != me
+        }
+    }
 }
 
 final class HudPanel: NSPanel {
