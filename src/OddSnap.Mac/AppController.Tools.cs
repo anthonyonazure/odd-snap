@@ -401,10 +401,19 @@ internal sealed partial class AppController
                 return;
             }
 
-            MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {result.String("stoppedBy")}{(stitch.Truncated ? ", cut at the size limit" : "")}.");
+            var stoppedBy = result.String("stoppedBy");
+            MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {stoppedBy}, scrolled with {result.String("style") ?? "?"} steps{(stitch.Truncated ? ", cut at the size limit" : "")}.");
             await FinishCaptureAsync(joined, MacShell.FrontmostAppName());
-            if (stitch.Truncated)
+            if (stoppedBy == "no-movement")
+            {
+                // Say so, rather than leave one screen looking like a finished scroll.
+                MacLog.Warn("scroll", "Nothing moved: every kind of scrolling was tried on that window.");
+                ToastWindow.Show(L.T("Nothing scrolled"), ScrollDidNotMoveText);
+            }
+            else if (stitch.Truncated)
+            {
                 ToastWindow.Show(L.T("Page cut short"), "The page was longer than OddSnap can join into one picture, so the capture stops part way down.");
+            }
         });
 
     /// <summary>Joins the frame files, reading one at a time, and writes the PNG. Null when nothing could be joined.</summary>
@@ -430,6 +439,11 @@ internal sealed partial class AppController
 
         return result;
     }
+
+    /// <summary>Shown when no kind of scrolling moved the window, so the capture is a single screen.</summary>
+    internal const string ScrollDidNotMoveText =
+        "The window didn't move when OddSnap scrolled it, so this capture is one screen. " +
+        "If the page was already at the bottom, scroll back up and try again.";
 
     private void ShowAccessibilityHelp()
     {

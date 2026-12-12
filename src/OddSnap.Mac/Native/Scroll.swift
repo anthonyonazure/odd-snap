@@ -61,8 +61,15 @@ final class ScrollSession: @unchecked Sendable {
             // Natural scrolling turns posted wheel events around, so match the person's setting.
             let natural = UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? Bool ?? true
             let sign: Int32 = natural ? 1 : -1
-            let step = Int32(max(20, area.height * 0.18))
+            // Each step moves the content about 70% of the area, so frames overlap for joining.
+            let distance = max(30, area.height * 0.72)
 
+            // Apps take posted scrolling differently, so until the content first moves, a step
+            // that changes nothing is retried as the next kind (precise steps, a trackpad swipe,
+            // mouse wheel lines) before deciding the end is reached.
+            var untried = Array(ScrollStyle.allCases.dropFirst())
+            var style = ScrollStyle.allCases[0]
+            var moved = false
             var frames: [String] = []
             var previous: [UInt8]?
             var still = 0
@@ -72,9 +79,15 @@ final class ScrollSession: @unchecked Sendable {
                 let image = try await SCK.region(info, local, content)
                 let print = fingerprint(image)
                 if let previous, difference(previous, print) < 0.6 {
-                    still += 1
-                    if still >= 2 { stoppedBy = "end"; break }
+                    if !moved, !untried.isEmpty {
+                        style = untried.removeFirst()
+                        Output.progress(["event": "style", "style": style.rawValue])
+                    } else {
+                        still += 1
+                        if still >= 2 { stoppedBy = moved ? "end" : "no-movement"; break }
+                    }
                 } else {
+                    if previous != nil { moved = true }
                     still = 0
                     let path = (dir as NSString).appendingPathComponent(String(format: "frame-%03d.png", index))
                     guard writePNG(image, to: path, scale: info.scale) else { Output.fail("Could not write a frame.") }
@@ -82,22 +95,55 @@ final class ScrollSession: @unchecked Sendable {
                     Output.progress(["event": "frame", "count": frames.count])
                 }
                 previous = print
-                // A few small steps scroll more reliably than one big one.
-                for _ in 0..<4 {
-                    if let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -step * sign, wheel2: 0, wheel3: 0) {
-                        event.location = park
-                        event.post(tap: .cghidEventTap)
-                    }
-                    try await Task.sleep(nanoseconds: 25_000_000)
-                }
+                try await scroll(style, distance: distance, sign: sign, at: park)
                 try await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000))
             }
             CGWarpMouseCursorPosition(original)
-            Output.success(["frames": frames, "scale": info.scale, "stoppedBy": stoppedBy,
+            Output.success(["frames": frames, "scale": info.scale, "stoppedBy": stoppedBy, "style": style.rawValue, "moved": moved,
                             "x": area.minX, "y": area.minY, "width": area.width, "height": area.height])
         } catch {
             Output.fail("Scrolling capture failed: \(error.localizedDescription)")
         }
+    }
+
+    /// One step down of about `distance` points, posted at the parked pointer the way `style` says.
+    /// Every kind keeps each event small: Apple notes large values can surprise apps.
+    func scroll(_ style: ScrollStyle, distance: Double, sign: Int32, at park: CGPoint) async throws {
+        switch style {
+        case .precise:
+            // Pixel steps of at most 100 points, as a trackpad sends without a gesture.
+            let count = max(4, Int((distance / 100).rounded(.up)))
+            let each = Int32((distance / Double(count)).rounded())
+            for _ in 0..<count {
+                post(.pixel, -each * sign, phase: nil, at: park)
+                try await Task.sleep(nanoseconds: 16_000_000)
+            }
+        case .gesture:
+            // A trackpad swipe: began, a run of changed steps of at most 60 points, ended.
+            let count = max(4, Int((distance / 60).rounded(.up)))
+            let each = Int32((distance / Double(count)).rounded())
+            post(.pixel, 0, phase: ScrollStyle.phaseBegan, at: park)
+            for _ in 0..<count {
+                try await Task.sleep(nanoseconds: 16_000_000)
+                post(.pixel, -each * sign, phase: ScrollStyle.phaseChanged, at: park)
+            }
+            try await Task.sleep(nanoseconds: 16_000_000)
+            post(.pixel, 0, phase: ScrollStyle.phaseEnded, at: park)
+        case .lines:
+            // A mouse wheel: notches of three lines; apps turn a line into roughly 10 to 40 points.
+            let notches = max(1, Int((distance / 100).rounded()))
+            for _ in 0..<notches {
+                post(.line, -3 * sign, phase: nil, at: park)
+                try await Task.sleep(nanoseconds: 30_000_000)
+            }
+        }
+    }
+
+    func post(_ units: CGScrollEventUnit, _ delta: Int32, phase: Int64?, at point: CGPoint) {
+        guard let event = CGEvent(scrollWheelEvent2Source: nil, units: units, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0) else { return }
+        event.location = point
+        if let phase { event.setIntegerValueField(ScrollStyle.phaseField, value: phase) }
+        event.post(tap: .cghidEventTap)
     }
 
     /// A tiny grey thumbnail used only to tell whether the view still moves.
@@ -145,6 +191,17 @@ final class ScrollSession: @unchecked Sendable {
         panel.makeKey()
         hud = panel
     }
+}
+
+/// The kinds of scrolling OddSnap can post, in the order it tries them.
+enum ScrollStyle: String, CaseIterable {
+    case precise, gesture, lines
+
+    /// kCGScrollWheelEventScrollPhase and its values (began, changed, ended), as a trackpad sets them.
+    static let phaseField = CGEventField(rawValue: 99)!
+    static let phaseBegan: Int64 = 1
+    static let phaseChanged: Int64 = 2
+    static let phaseEnded: Int64 = 4
 }
 
 final class HudPanel: NSPanel {
