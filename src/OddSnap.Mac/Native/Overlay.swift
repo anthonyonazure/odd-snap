@@ -625,8 +625,9 @@ final class OverlayView: NSView {
                 NSGraphicsContext.restoreGraphicsState()
                 NSColor.systemBlue.withAlphaComponent(0.14).setFill(); r.fill()
                 strokeSelection(r)
+                // Above the outline's top right corner, where it never covers what will be captured.
                 drawLabel(pick.name.isEmpty ? "Click to scroll this" : "Click to scroll this · \(pick.name)",
-                          near: CGPoint(x: r.minX, y: r.maxY + 6), below: false)
+                          near: CGPoint(x: r.maxX, y: r.maxY + 6), below: false)
             } else {
                 dim.setFill(); bounds.fill()
                 if displayContains(controller.pointer) { drawCrosshair(local(controller.pointer)) }
