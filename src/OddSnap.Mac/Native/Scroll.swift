@@ -150,7 +150,9 @@ final class ScrollSession: @unchecked Sendable {
     func post(_ units: CGScrollEventUnit, _ delta: Int32, phase: Int64?, at point: CGPoint) {
         guard let event = CGEvent(scrollWheelEvent2Source: nil, units: units, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0) else { return }
         // A held key (Control zooms, Shift scrolls sideways) must not change what a step does.
-        event.flags = []
+        // Only the modifier keys are cleared: the flag that keeps macOS from merging quick steps
+        // stays (without it Edge scrolled about a third as far and never settled at the end).
+        event.flags.subtract([.maskShift, .maskControl, .maskAlternate, .maskCommand, .maskAlphaShift, .maskSecondaryFn])
         event.location = point
         if let phase { event.setIntegerValueField(ScrollStyle.phaseField, value: phase) }
         event.post(tap: .cghidEventTap)
