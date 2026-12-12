@@ -19,32 +19,35 @@ enum ScrollAreaFinder {
     static let maxVisited = 800
     /// A scroll area smaller than this on either side is a control, not content.
     static let minimumSide: CGFloat = 40
+    /// The longest the whole search may take; past it the caller uses the whole window.
+    static let budget: TimeInterval = 2.5
 
     static func area(pid: pid_t, at point: CGPoint, window: CGRect) -> CGRect? {
+        let deadline = Date().addingTimeInterval(budget)
         let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.3)
+        AXUIElementSetMessagingTimeout(app, 1)
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success,
               let start = hit else { return nil }
         var element = start
         var windowElement: AXUIElement?
-        for _ in 0..<maxSteps {
+        for _ in 0..<maxSteps where Date() < deadline {
             let role = string(element, kAXRoleAttribute)
             if role == kAXScrollAreaRole, let frame = usableFrame(element, in: window) { return frame }
             if role == kAXWindowRole { windowElement = element; break }
             guard let parent = child(element, kAXParentAttribute) else { break }
             element = parent
         }
-        guard let root = windowElement ?? child(start, kAXWindowAttribute) else { return nil }
-        return largestScrollArea(in: root, window: window)
+        guard Date() < deadline, let root = windowElement ?? child(start, kAXWindowAttribute) else { return nil }
+        return largestScrollArea(in: root, window: window, deadline: deadline)
     }
 
     /// The biggest scroll area in a window: its main content, for a click on its title bar or toolbar.
-    static func largestScrollArea(in root: AXUIElement, window: CGRect) -> CGRect? {
+    static func largestScrollArea(in root: AXUIElement, window: CGRect, deadline: Date = .distantFuture) -> CGRect? {
         var queue = [root]
         var next = 0
         var best: CGRect?
-        while next < queue.count, next < maxVisited {
+        while next < queue.count, next < maxVisited, Date() < deadline {
             let element = queue[next]
             next += 1
             if string(element, kAXRoleAttribute) == kAXScrollAreaRole, let frame = usableFrame(element, in: window) {
