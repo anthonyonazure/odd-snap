@@ -421,6 +421,8 @@ internal sealed class CaptureCardWindow : Window
             CornerRadius = new CornerRadius(9),
         };
         ToolTip.SetTip(button, action.Title);
+        // VoiceOver reads this, rather than the type of the tile's content.
+        Avalonia.Automation.AutomationProperties.SetName(button, action.Title);
         button.Click += (_, _) => action.Run();
         return button;
     }

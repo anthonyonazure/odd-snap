@@ -18,9 +18,10 @@ internal static class ScreenPlacement
     internal const double Margin = 8;
 
     /// <summary>
-    /// The top-left pixel for a window <paramref name="width"/> by <paramref name="height"/> points,
-    /// centred just under the captured area, or just above it when there is no room below. Null when
-    /// neither fits (a capture as tall as the screen), so the caller uses the corner instead.
+    /// The top-left pixel for a window <paramref name="width"/> by <paramref name="height"/> points
+    /// next to the captured area without covering it: centred just under it, else just above it,
+    /// else beside it on the right, else on the left. Null when none fits (a capture almost as big as
+    /// the screen), so the caller uses the corner instead.
     /// </summary>
     internal static PixelPoint? UnderArea(CaptureArea area, IReadOnlyList<ScreenInfo> screens, double width, double height)
     {
@@ -28,15 +29,20 @@ internal static class ScreenPlacement
             return null;
         var work = InPoints(screen.WorkingArea, screen.Scaling);
         var x = Math.Max(work.X + Margin, Math.Min(area.MidX - (width / 2), work.Right - width - Margin));
-        var y = area.Bottom + Gap;
-        if (y + height > work.Bottom - Margin)
-        {
-            y = area.Y - Gap - height;
-            if (y < work.Y + Margin)
-                return null;
-        }
+        if (area.Bottom + Gap + height <= work.Bottom - Margin)
+            return ToPixels(x, area.Bottom + Gap, screen.Scaling);
+        if (area.Y - Gap - height >= work.Y + Margin)
+            return ToPixels(x, area.Y - Gap - height, screen.Scaling);
 
-        return ToPixels(x, y, screen.Scaling);
+        // Beside it, top-aligned with the capture and kept on the screen.
+        if (height > work.Height - (2 * Margin))
+            return null;
+        var y = Math.Max(work.Y + Margin, Math.Min(area.Y, work.Bottom - height - Margin));
+        var right = area.X + area.Width + Gap;
+        if (right + width <= work.Right - Margin)
+            return ToPixels(right, y, screen.Scaling);
+        var left = area.X - Gap - width;
+        return left >= work.X + Margin ? ToPixels(left, y, screen.Scaling) : null;
     }
 
     /// <summary>The top-left pixel for a window placed exactly over the captured area, kept on its screen.</summary>
