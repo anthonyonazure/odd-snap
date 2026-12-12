@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using OddSnap.Mac.Hotkeys;
 using OddSnap.Mac.Platform;
 using OddSnap.Mac.Services;
+using OddSnap.Mac.UI;
 
 namespace OddSnap.Mac;
 
@@ -101,6 +102,23 @@ internal sealed partial class AppController
             case "action" when message.String("id") is { } id:
                 RunMenuAction(id);
                 break;
+            case "share":
+                MacLog.Info("share", message.String("error") is { Length: > 0 } shareError
+                    ? $"Share failed: {shareError}"
+                    : $"Share menu chose: {(message.String("service") is { Length: > 0 } service ? service : "nothing")}.");
+                break;
+            case "open-with":
+                if (message.String("error") is { Length: > 0 } openError)
+                {
+                    MacLog.Warn("open-with", openError);
+                    NoticeWindow.Show(L.T("Couldn't open the capture"), openError);
+                }
+                else
+                {
+                    MacLog.Info("open-with", $"Opened in: {(message.String("app") is { Length: > 0 } app ? app : "nothing chosen")}.");
+                }
+
+                break;
             case "delay" when message.Number("seconds") is { } seconds:
                 var updated = _settings.Clone();
                 updated.CaptureDelaySeconds = (int)seconds;
@@ -133,6 +151,22 @@ internal sealed partial class AppController
 
     /// <summary>Opens the menu bar look as if its icon were clicked (--menu, for checks and pictures).</summary>
     private void OpenMenuBar() => _menuBar?.Send("""{"type":"open"}""");
+
+    /// <summary>
+    /// The capture menu shortcut: the menu bar look (Panel, Menu or Icon bar, as set) opens at the
+    /// pointer, with every kind of capture and every tool.
+    /// </summary>
+    internal void OpenCaptureMenu()
+    {
+        if (_menuBar is null)
+        {
+            MacLog.Warn("menubar", "The capture menu needs the menu bar helper, which is not running.");
+            ToastWindow.Show(L.T("Capture menu unavailable"), L.T("Use the menu bar icon, or reopen OddSnap."));
+            return;
+        }
+
+        _menuBar.Send("""{"type":"open","at":"pointer"}""");
+    }
 
     /// <summary>Closes an open panel or icon bar, for example before a capture started by a shortcut.</summary>
     private void CloseMenuBarPanel() => _menuBar?.Send("""{"type":"close"}""");

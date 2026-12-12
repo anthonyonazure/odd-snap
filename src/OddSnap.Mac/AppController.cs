@@ -252,7 +252,9 @@ internal sealed partial class AppController : IDisposable
 
     private void RunAction(string actionId)
     {
-        if (actionId == HotkeyCatalog.CaptureArea.Id)
+        if (actionId == HotkeyCatalog.CaptureMenu.Id)
+            OpenCaptureMenu();
+        else if (actionId == HotkeyCatalog.CaptureArea.Id)
             _ = CaptureAsync(CaptureKind.Area);
         else if (actionId == HotkeyCatalog.CaptureWindow.Id)
             _ = CaptureAsync(CaptureKind.Window);
@@ -291,7 +293,8 @@ internal sealed partial class AppController : IDisposable
             switch (result.Outcome)
             {
                 case CaptureOutcome.Captured:
-                    await FinishCaptureAsync(result.FilePath!, frontmost);
+                    var source = kind switch { CaptureKind.Window => CaptureSource.Window, CaptureKind.FullScreen => CaptureSource.FullScreen, _ => CaptureSource.Area };
+                    await FinishCaptureAsync(result.FilePath!, frontmost, source, result.Area);
                     break;
                 case CaptureOutcome.Cancelled:
                     MacLog.Info("capture", $"{kind} capture cancelled.");
@@ -304,10 +307,11 @@ internal sealed partial class AppController : IDisposable
         });
 
     /// <summary>Saves, copies and records a finished image, then shows the card (and uploads if set to).</summary>
-    private async Task<CaptureOutput> FinishCaptureAsync(string temporaryPng, string? frontmost)
+    private async Task<CaptureOutput> FinishCaptureAsync(string temporaryPng, string? frontmost, CaptureSource? source = null, CaptureArea? area = null)
     {
         var capturedAt = DateTime.Now;
         var output = await Task.Run(() => _pipeline.Process(temporaryPng, capturedAt, frontmost));
+        output = output with { Source = source, Area = area };
         ShowCard(output);
         if (_settings.ShouldAutoUpload(hasFile: true))
             _ = UploadAsync(output, _card);

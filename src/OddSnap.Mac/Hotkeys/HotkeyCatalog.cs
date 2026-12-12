@@ -22,6 +22,10 @@ public static class HotkeyCatalog
     public static readonly HotkeyAction CaptureFullScreen = new(
         "capture-full-screen", "Fullscreen capture", new HotkeyCombo(MacKeyCodes.Digit3, HotkeyModifiers.Control | HotkeyModifiers.Option));
 
+    // One shortcut that opens the menu bar look at the pointer, to choose any kind of capture or tool.
+    public static readonly HotkeyAction CaptureMenu = new(
+        "capture-menu", "Capture menu", new HotkeyCombo(MacKeyCodes.Digit2, HotkeyModifiers.Control | HotkeyModifiers.Option));
+
     // The tools below start without a shortcut, as most of them do on Windows; pick one in Settings.
     public static readonly HotkeyAction ScrollingCapture = new("capture-scrolling", "Scroll capture", null);
     public static readonly HotkeyAction RecordScreen = new("record-screen", "Record", null);
@@ -34,7 +38,7 @@ public static class HotkeyCatalog
 
     public static IReadOnlyList<HotkeyAction> All { get; } =
     [
-        CaptureArea, CaptureWindow, CaptureFullScreen, ScrollingCapture, RecordScreen,
+        CaptureMenu, CaptureArea, CaptureWindow, CaptureFullScreen, ScrollingCapture, RecordScreen,
         RecognizeText, ScanCode, PickColor, Ruler, Sticker, Upscale,
     ];
 

@@ -18,7 +18,7 @@ internal sealed partial class AppController
     internal static readonly UploadDestination[] LensTemporaryHosts =
         [UploadDestination.Litterbox, UploadDestination.TmpFiles, UploadDestination.Uguu];
 
-    public async Task AskAiAsync(CaptureOutput output)
+    public void AskAi(CaptureOutput output)
     {
         var settings = _settings.ImageUploadSettings;
         var provider = settings.AiChatProvider == AiChatProvider.ClaudeOpus ? AiChatProvider.Claude : settings.AiChatProvider;
@@ -31,18 +31,7 @@ internal sealed partial class AppController
 
         if (provider == AiChatProvider.GoogleLens)
         {
-            if (LensHostChosen(settings))
-            {
-                await SendToLensAsync(output, settings);
-                return;
-            }
-
-            MacLog.Info("lens", "No Google Lens host chosen; asking before using a temporary public host.");
-            var hold = HoldCacheFile(output.FilePath);
-            NoticeWindow.Show(L.T("Upload for Google Lens?"),
-                "Google Lens needs the capture online. OddSnap can upload it to a temporary public host: Litterbox, or tmpfiles.org or Uguu if Litterbox is busy. " +
-                "Anyone with the link can see it until the host deletes it, within three days. To skip this question, choose a host in Settings, Uploads, Google Lens upload host.",
-                L.T("Upload"), () => _ = SendToLensAsync(output, settings), closed: hold.Dispose, dismissLabel: L.T("Cancel"));
+            VisualSearch(output);
             return;
         }
 
@@ -50,6 +39,27 @@ internal sealed partial class AppController
         new MacPasteboard().WritePng(output.Png);
         MacShell.Open(start);
         ToastWindow.Show(L.T("AI Redirect Ready"), string.Format(L.T("Opened {0}. Press ⌘V in the chat box to paste the capture."), name));
+    }
+
+    /// <summary>
+    /// Searches the web for the capture with Google Lens (the card's Visual Search). Lens needs the
+    /// picture online, so without a chosen host OddSnap asks before using a temporary public one.
+    /// </summary>
+    public void VisualSearch(CaptureOutput output)
+    {
+        var settings = _settings.ImageUploadSettings;
+        if (LensHostChosen(settings))
+        {
+            _ = SendToLensAsync(output, settings);
+            return;
+        }
+
+        MacLog.Info("lens", "No Google Lens host chosen; asking before using a temporary public host.");
+        var hold = HoldCacheFile(output.FilePath);
+        NoticeWindow.Show(L.T("Upload for Google Lens?"),
+            "Google Lens needs the capture online. OddSnap can upload it to a temporary public host: Litterbox, or tmpfiles.org or Uguu if Litterbox is busy. " +
+            "Anyone with the link can see it until the host deletes it, within three days. To skip this question, choose a host in Settings, Uploads, Google Lens upload host.",
+            L.T("Upload"), () => _ = SendToLensAsync(output, settings), closed: hold.Dispose, dismissLabel: L.T("Cancel"));
     }
 
     private async Task SendToLensAsync(CaptureOutput output, UploadSettings settings)

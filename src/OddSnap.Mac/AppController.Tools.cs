@@ -66,7 +66,8 @@ internal sealed partial class AppController
             await RecognizeTextInFileAsync(image, deleteAfter: true);
         });
 
-    public async Task RecognizeTextInFileAsync(string imagePath, bool deleteAfter = false)
+    /// <summary>Reads the text in a picture and shows it; <paramref name="translate"/> also translates it at once.</summary>
+    public async Task RecognizeTextInFileAsync(string imagePath, bool deleteAfter = false, bool translate = false)
     {
         using var hold = HoldCacheFile(imagePath);
         var args = new List<string> { "ocr", "--in", imagePath };
@@ -92,7 +93,7 @@ internal sealed partial class AppController
             _history.AddOcr(text);
         if (_settings.CopyRecognizedText)
             new MacPasteboard().WriteText(text);
-        var window = new OcrResultWindow(this, text);
+        var window = new OcrResultWindow(this, text, translateNow: translate);
         MacShell.ActivateApp();
         window.Show();
         window.Activate();
@@ -126,33 +127,43 @@ internal sealed partial class AppController
             var image = await SelectAreaImageAsync();
             if (image is null)
                 return;
-            var result = await _native.RunAsync(["barcodes", "--in", image]);
-            TryDelete(image);
-            if (!result.Ok)
-            {
-                NoticeWindow.Show(L.T("Scan failed"), result.Error);
-                return;
-            }
-
-            var codes = ReadCodes(result);
-            if (codes.Count == 0)
-            {
-                ToastWindow.Show(L.T("No code found"), L.T("OddSnap couldn't find a QR code or barcode in that area."));
-                return;
-            }
-
-            if (_settings.SaveHistory)
-            {
-                foreach (var (text, format) in codes)
-                    _history.AddCode(text, format);
-            }
-
-            var joined = string.Join(Environment.NewLine, codes.Select(c => c.Text));
-            new MacPasteboard().WriteText(joined);
-            var first = codes[0].Text;
-            var isLink = IsWebLink(first);
-            ToastWindow.Show(L.T("Code copied"), first, actionLabel: isLink ? L.T("Open link") : null, action: isLink ? () => MacShell.Open(first) : null);
+            await ScanCodesInFileAsync(image, deleteAfter: true);
         });
+
+    /// <summary>Reads the QR codes and barcodes in a picture, copies them and offers to open a link.</summary>
+    public async Task ScanCodesInFileAsync(string imagePath, bool deleteAfter = false)
+    {
+        if (!RequireNative())
+            return;
+        using var hold = HoldCacheFile(imagePath);
+        var result = await _native.RunAsync(["barcodes", "--in", imagePath]);
+        if (deleteAfter)
+            TryDelete(imagePath);
+        if (!result.Ok)
+        {
+            NoticeWindow.Show(L.T("Scan failed"), result.Error);
+            return;
+        }
+
+        var codes = ReadCodes(result);
+        if (codes.Count == 0)
+        {
+            ToastWindow.Show(L.T("No code found"), L.T("OddSnap couldn't find a QR code or barcode in that picture."));
+            return;
+        }
+
+        if (_settings.SaveHistory)
+        {
+            foreach (var (text, format) in codes)
+                _history.AddCode(text, format);
+        }
+
+        var joined = string.Join(Environment.NewLine, codes.Select(c => c.Text));
+        new MacPasteboard().WriteText(joined);
+        var first = codes[0].Text;
+        var isLink = IsWebLink(first);
+        ToastWindow.Show(L.T("Code copied"), first, actionLabel: isLink ? L.T("Open link") : null, action: isLink ? () => MacShell.Open(first) : null);
+    }
 
     /// <summary>Only http and https links are ever opened; anything else could launch an app or a file.</summary>
     internal static bool IsWebLink(string? text) =>
@@ -402,7 +413,7 @@ internal sealed partial class AppController
             }
 
             MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {result.String("stoppedBy")}{(stitch.Truncated ? ", cut at the size limit" : "")}.");
-            await FinishCaptureAsync(joined, MacShell.FrontmostAppName());
+            await FinishCaptureAsync(joined, MacShell.FrontmostAppName(), CaptureSource.Scrolling, CaptureArea.From(selection));
             if (stitch.Truncated)
                 ToastWindow.Show(L.T("Page cut short"), "The page was longer than OddSnap can join into one picture, so the capture stops part way down.");
         });
