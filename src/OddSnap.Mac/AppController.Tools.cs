@@ -30,9 +30,14 @@ internal sealed partial class AppController
             args.AddRange(["--script", script]);
         var result = await _native.RunAsync(args);
         if (result.Cancelled)
+        {
+            MacLog.Info("overlay", $"Selection screen ({mode} mode) cancelled: {result.String("reason") ?? "cancelled"}.");
             return null;
+        }
+
         if (!result.Ok)
         {
+            MacLog.Warn("overlay", $"Selection screen ({mode} mode) failed: {result.Error}");
             NoticeWindow.Show(L.T("That didn't work"), result.Error);
             return null;
         }
@@ -333,13 +338,16 @@ internal sealed partial class AppController
             var probe = await _native.RunAsync(["probe"]);
             if (probe.Bool("postEvents") != true)
             {
+                MacLog.Info("scroll", "Accessibility is off for OddSnap, so it showed how to turn it on.");
                 ShowAccessibilityHelp();
                 return;
             }
 
-            var selection = await OverlayAsync("select");
+            // A single click picks the part of a window that scrolls; a dragged box works too.
+            var selection = await OverlayAsync("select", null, "--pick-scroll");
             if (selection is null)
                 return;
+            MacLog.Info("scroll", $"Scrolling {Fmt(selection.Number("width"))} x {Fmt(selection.Number("height"))} at {Fmt(selection.Number("x"))}, {Fmt(selection.Number("y"))}.");
             var dir = Path.Combine(_paths.CacheDirectory, $"scroll-{Guid.NewGuid():N}");
             var args = new List<string>
             {
@@ -352,9 +360,20 @@ internal sealed partial class AppController
             if (!result.Ok)
             {
                 if (result.Error == "accessibility")
+                {
+                    MacLog.Info("scroll", "Accessibility is off for OddSnap, so it showed how to turn it on.");
                     ShowAccessibilityHelp();
-                else if (!result.Cancelled)
+                }
+                else if (result.Cancelled)
+                {
+                    MacLog.Info("scroll", "Scrolling capture was cancelled.");
+                }
+                else
+                {
+                    MacLog.Warn("scroll", $"Scrolling capture failed: {result.Error}");
                     NoticeWindow.Show(L.T("Scrolling capture failed"), result.Error);
+                }
+
                 TryDeleteDirectory(dir);
                 return;
             }
@@ -382,10 +401,19 @@ internal sealed partial class AppController
                 return;
             }
 
-            MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {result.String("stoppedBy")}{(stitch.Truncated ? ", cut at the size limit" : "")}.");
+            var stoppedBy = result.String("stoppedBy");
+            MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {stoppedBy}, scrolled with {result.String("style") ?? "?"} steps{(stitch.Truncated ? ", cut at the size limit" : "")}.");
             await FinishCaptureAsync(joined, MacShell.FrontmostAppName());
-            if (stitch.Truncated)
+            if (stoppedBy == "no-movement")
+            {
+                // Say so, rather than leave one screen looking like a finished scroll.
+                MacLog.Warn("scroll", "Nothing moved: every kind of scrolling was tried on that window.");
+                ToastWindow.Show(L.T("Nothing scrolled"), ScrollDidNotMoveText);
+            }
+            else if (stitch.Truncated)
+            {
                 ToastWindow.Show(L.T("Page cut short"), "The page was longer than OddSnap can join into one picture, so the capture stops part way down.");
+            }
         });
 
     /// <summary>Joins the frame files, reading one at a time, and writes the PNG. Null when nothing could be joined.</summary>
@@ -412,12 +440,17 @@ internal sealed partial class AppController
         return result;
     }
 
+    /// <summary>Shown when no kind of scrolling moved the window, so the capture is a single screen.</summary>
+    internal const string ScrollDidNotMoveText =
+        "The window didn't move when OddSnap scrolled it, so this capture is one screen. " +
+        "If the page was already at the bottom, scroll back up and try again.";
+
     private void ShowAccessibilityHelp()
     {
         NoticeWindow.Show(
             L.T("OddSnap needs Accessibility to scroll"),
             "Scrolling capture scrolls the window for you, which macOS only allows with the Accessibility switch. " +
-            "Open System Settings, Privacy & Security, Accessibility, and turn on OddSnap. Then quit and reopen OddSnap.");
+            "Open System Settings, Privacy & Security, Accessibility, and turn on OddSnap. Then start scrolling capture again.");
         MacShell.Open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
     }
 

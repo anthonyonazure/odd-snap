@@ -17,7 +17,8 @@ software under GPL-3.0-or-later.
   no Dock icon.
 - **OddSnap's own overlay**: the screen freezes, then you drag an area or press Space and click a
   window. A dragged area captures when you let go of the mouse, at once or after a short pause
-  that moving the mouse or pressing a key cancels (Settings, Capture). Esc cancels.
+  (Settings, Capture). Moving the mouse well away or pressing a key during that pause stops it,
+  and the screen says so: click the box or press Return to capture it. Esc cancels.
 - **Global shortcuts**, changeable in Settings:
 
   | Action | Default |
@@ -47,8 +48,9 @@ software under GPL-3.0-or-later.
 - **QR and barcode scanning**, **colour picker** (with a magnifier) and **ruler**, kept in history.
 - **Stickers** (the subject cut out on the Mac, with optional outline and shadow) and **upscaling**
   (Apple's on-device super resolution on macOS 26 and later, high-quality resampling otherwise).
-- **Scrolling capture**: choose an area and OddSnap scrolls it and joins the frames into one tall
-  image. It needs the Accessibility switch for OddSnap.
+- **Scrolling capture**: click the window, or the part of it that scrolls (it is outlined as the
+  pointer moves over it), or drag an area, and OddSnap scrolls it and joins the frames into one
+  tall image. It needs the Accessibility switch for OddSnap.
 - **Screen recording** of an area, a window or a whole screen to MP4 (with system audio and the
   microphone as options) or GIF.
 - **AI redirects** from the capture card's More menu: ChatGPT, Claude, Gemini or Google Lens, as
