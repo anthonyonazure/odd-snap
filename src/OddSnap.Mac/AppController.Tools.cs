@@ -31,13 +31,13 @@ internal sealed partial class AppController
         var result = await _native.RunAsync(args);
         if (result.Cancelled)
         {
-            MacLog.Info("overlay", $"The {mode} selection was cancelled ({result.String("reason") ?? "cancelled"}).");
+            MacLog.Info("overlay", $"Selection screen ({mode} mode) cancelled: {result.String("reason") ?? "cancelled"}.");
             return null;
         }
 
         if (!result.Ok)
         {
-            MacLog.Warn("overlay", $"The {mode} selection failed: {result.Error}");
+            MacLog.Warn("overlay", $"Selection screen ({mode} mode) failed: {result.Error}");
             NoticeWindow.Show(L.T("That didn't work"), result.Error);
             return null;
         }
