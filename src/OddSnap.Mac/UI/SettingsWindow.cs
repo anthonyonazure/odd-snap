@@ -154,7 +154,7 @@ internal sealed class SettingsWindow : Window
             Ui.SettingRow("Capture delay", "Time to open a menu or hover something before the capture. Also in the menu bar.",
                 Ui.Popup(delays.Select(c => c == 0 ? L.T("No delay") : $"{c} {L.T("seconds")}").ToList(), delays.ToList().IndexOf(_draft.CaptureDelaySeconds),
                     i => Change(s => s.CaptureDelaySeconds = delays[i]), 130, "Capture delay")),
-            Ui.SettingRow("When you let go of the mouse", "After dragging an area. Moving the mouse or pressing a key during the pause keeps the box; Return always captures.",
+            Ui.SettingRow("When you let go of the mouse", "After dragging an area. Moving the mouse well away or pressing a key during the pause keeps the box and says so; click it or press Return to capture.",
                 Ui.Popup(release.Select(v => v switch { 0 => "Capture at once", -1 => "Wait for Return", _ => $"Capture after {v / 1000.0:0.#} s" }).ToList(),
                     release.ToList().IndexOf(_draft.ReleaseCaptureDelayMs), i => Change(s => s.ReleaseCaptureDelayMs = release[i]), 170, "When you let go of the mouse")),
             Ui.SettingRow("Play the shutter sound", null, Ui.Switch(!_draft.MuteSounds, v => Change(s => s.MuteSounds = !v), "Play the shutter sound")),
