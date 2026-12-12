@@ -402,7 +402,7 @@ internal sealed partial class AppController
             }
 
             var stoppedBy = result.String("stoppedBy");
-            MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {stoppedBy}, scrolled with {result.String("style") ?? "?"} steps{(result.Bool("flipped") == true ? ", direction turned around (something on this Mac inverts scrolling)" : "")}{(stitch.Truncated ? ", cut at the size limit" : "")}.");
+            MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {stoppedBy}, scrolled with {result.String("style") ?? "?"} steps{(stitch.Truncated ? ", cut at the size limit" : "")}.");
             await FinishCaptureAsync(joined, MacShell.FrontmostAppName());
             if (stoppedBy == "no-movement")
             {
