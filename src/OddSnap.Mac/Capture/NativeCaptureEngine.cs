@@ -62,7 +62,7 @@ internal sealed class NativeCaptureEngine : ICaptureEngine
             return CaptureResult.Failed(result.Error);
         var path = result.String("path") ?? outputPath;
         return File.Exists(path) && new FileInfo(path).Length > 0
-            ? new CaptureResult(CaptureOutcome.Captured, path)
+            ? new CaptureResult(CaptureOutcome.Captured, path) { Area = CaptureArea.From(result) }
             : CaptureResult.Failed("The capture was not written.");
     }
 

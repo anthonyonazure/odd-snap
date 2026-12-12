@@ -26,7 +26,10 @@ software under GPL-3.0-or-later.
   | Capture Area | Control Option 4 |
   | Capture Window | Control Option 5 |
   | Capture Full Screen | Control Option 3 |
+  | Capture menu | Control Option 2 |
 
+  **Capture menu** opens the menu bar look (Panel, Menu or Icon bar, as set) at the pointer, with
+  every kind of capture and every tool, for those who would rather remember one shortcut.
   The other tools start without a shortcut, as most do on Windows; give them one in Settings.
   The defaults mirror the Mac's own Command Shift 3, 4 and 5, which OddSnap leaves alone. They also
   stay clear of Control Shift 1 to 4 and Control Command S, which other screenshot tools on the
@@ -34,7 +37,13 @@ software under GPL-3.0-or-later.
   swallow a typed character.
 - **After each capture**: the image is saved (by default to `~/Pictures/OddSnap`, in monthly
   folders, named by the same template as on Windows), recorded in history, copied to the
-  clipboard as PNG, and a card appears in the corner with Copy, Edit, Save As and Show in Finder.
+  clipboard as PNG, and a card appears just under the capture (or in the corner, in Settings)
+  with what can be done next: Copy, Save As, Markup, Show in Finder, Copy Text, Translate Text,
+  Scan QR Code, Pin to Screen, Sticker, Upscale, Visual Search (Google Lens), Ask AI, Share (the
+  Mac's own Share menu), Open In (any app that opens images), Copy as File, Capture Again, Record
+  This Area, Move to Trash, and Upload when a destination is set. Settings, Capture, On the card
+  hides the ones you don't use. A pinned capture floats above other windows; drag it to move it,
+  and Esc or a double-click closes it.
 - **Markup editor**: arrow, box, pen, highlighter and redact (a solid box), six colours, three
   line weights, undo and redo. Done writes the marks into the capture and copies it.
 - **History** of past captures with thumbnails: copy, edit, show in Finder, copy an upload

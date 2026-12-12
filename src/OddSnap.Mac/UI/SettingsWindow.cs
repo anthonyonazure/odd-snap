@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using OddSnap.AppModel.Settings;
 using OddSnap.Helpers;
+using OddSnap.Mac.Capture;
 using OddSnap.Mac.Hotkeys;
 using OddSnap.Mac.Services;
 using OddSnap.Services;
@@ -162,11 +163,25 @@ internal sealed class SettingsWindow : Window
                 Ui.Switch(_draft.IncludeWindowShadow, v => Change(s => s.IncludeWindowShadow = v), "Include the window's shadow")));
 
         var after = new[] { AfterCaptureAction.PreviewAndCopy, AfterCaptureAction.CopyToClipboard, AfterCaptureAction.PreviewOnly };
+        var placements = new[] { CardPlacement.UnderCapture, CardPlacement.Corner };
         yield return Ui.Group("After a capture", null,
             Ui.SettingRow(Definition("after_capture")?.Label ?? "After capture", "The card shows a preview and the next steps, and closes on its own.",
                 Ui.Popup(["Copy and show the card", "Copy only", "Show the card only"], Array.IndexOf(after, _draft.AfterCapture),
                     i => Change(s => s.AfterCapture = after[i]), 190, "After capture")),
+            Ui.SettingRow("Where the card appears", "Under the capture when there is room (above it otherwise), or always in the corner of the main display.",
+                Ui.Popup(["Under the capture", "In the corner"], Array.IndexOf(placements, _draft.CardPlacement),
+                    i => Change(s => s.CardPlacement = placements[i]), 170, "Where the card appears")),
             ToggleRow("save_history", _draft.SaveHistory, v => Change(s => s.SaveHistory = v)));
+
+        // Every action the card offers, each with a switch to show or hide it.
+        yield return Ui.Group("On the card", "The actions the card after a capture offers. Turn off the ones you don't use. Upload appears when an upload destination is set.",
+            AfterCaptureActions.All.Select(action => (Control)Ui.SettingRow(L.T(action.Title), action.Description,
+                Ui.Switch(!_draft.HiddenCardActions.Contains(action.Id), on => Change(s =>
+                {
+                    s.HiddenCardActions.Remove(action.Id);
+                    if (!on)
+                        s.HiddenCardActions.Add(action.Id);
+                }), action.Title))).ToArray());
     }
 
     private IEnumerable<Control> SavingPage()

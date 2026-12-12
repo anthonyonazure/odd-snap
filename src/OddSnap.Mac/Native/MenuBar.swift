@@ -108,6 +108,15 @@ enum MenuSymbols {
         case "xmark": return "xmark"
         case "trash": return "trash"
         case "translate": return "character.bubble"
+        case "pin": return "pin"
+        case "visual-search": return "eye"
+        case "share": return "square.and.arrow.up"
+        case "open-with": return "arrow.up.forward.app"
+        case "copy-file": return "doc.badge.plus"
+        case "capture-again": return "arrow.clockwise"
+        case "record-area": return "record.circle"
+        case "discard": return "trash"
+        case "capture-menu": return "square.grid.2x2"
         default: return "circle"
         }
     }
@@ -190,7 +199,7 @@ final class MenuBarHost: NSObject, NSMenuDelegate {
         case "state":
             if let state = try? JSONDecoder().decode(MenuState.self, from: data) { apply(state) }
         case "open":
-            open()
+            if object["at"] as? String == "pointer" { openAtPointer() } else { open() }
         case "close":
             closePanel()
             statusItem.menu?.cancelTracking()
@@ -200,12 +209,15 @@ final class MenuBarHost: NSObject, NSMenuDelegate {
                 guard let id = item["id"] as? String, let title = item["title"] as? String else { return nil }
                 return (id, title)
             }
-            var anchor: NSPoint?
-            if let x = object["x"] as? Double, let y = object["y"] as? Double, let primary = NSScreen.screens.first {
-                // OddSnap measures from the top left of the main display; AppKit from the bottom left.
-                anchor = NSPoint(x: x, y: primary.frame.height - y)
+            popup(token: token, items: items, at: Self.anchor(object))
+        case "share", "open-with":
+            guard let path = object["path"] as? String, FileManager.default.fileExists(atPath: path) else {
+                Output.progress(["event": type, "error": "The file is no longer there."])
+                break
             }
-            popup(token: token, items: items, at: anchor)
+            let url = URL(fileURLWithPath: path)
+            let point = Self.anchor(object) ?? NSEvent.mouseLocation
+            if type == "share" { share(url, at: point) } else { openWith(url, at: point) }
         default:
             break
         }
@@ -223,6 +235,19 @@ final class MenuBarHost: NSObject, NSMenuDelegate {
     /// Opens the look through the icon's own click, exactly as a person does.
     private func open() {
         if panel == nil { statusItem.button?.performClick(nil) }
+    }
+
+    /// The capture menu shortcut: the same look, opened where the pointer is. The standard menu
+    /// pops up at the pointer; the panel and the icon bar open with their corner there.
+    private func openAtPointer() {
+        closePanel()
+        statusItem.menu?.cancelTracking()
+        let pointer = NSEvent.mouseLocation
+        if model.state.style == "menu" {
+            buildMenu(model.state).popUp(positioning: nil, at: pointer, in: nil)
+        } else {
+            showPanel(at: pointer)
+        }
     }
 
     @objc private func iconClicked(_ sender: Any?) {
@@ -309,6 +334,77 @@ final class MenuBarHost: NSObject, NSMenuDelegate {
     }
 
     /// A native menu for one of OddSnap's own windows (the capture card's More button), at the pointer.
+    /// A message's x and y, which OddSnap measures from the top left of the main display, as an
+    /// AppKit point (from the bottom left). Nil when the message has none.
+    private static func anchor(_ object: [String: Any]) -> NSPoint? {
+        guard let x = object["x"] as? Double, let y = object["y"] as? Double, let primary = NSScreen.screens.first else { return nil }
+        return NSPoint(x: x, y: primary.frame.height - y)
+    }
+
+    // ── Share and Open In, for the card after a capture ───────────────────────
+
+    private var shareAnchor: NSPanel?
+    private var sharePicker: NSSharingServicePicker?
+
+    /// The Mac's own Share menu for a file (AirDrop, Mail, Messages, Notes and the rest), at a point.
+    private func share(_ url: URL, at point: NSPoint) {
+        shareAnchor?.orderOut(nil)
+        // The picker opens from a view, so a one-point clear panel stands at the point for it.
+        let anchor = NSPanel(contentRect: NSRect(x: point.x, y: point.y - 1, width: 1, height: 1),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        anchor.isOpaque = false
+        anchor.backgroundColor = .clear
+        anchor.hasShadow = false
+        anchor.level = .popUpMenu
+        anchor.orderFrontRegardless()
+        let picker = NSSharingServicePicker(items: [url])
+        picker.delegate = self
+        shareAnchor = anchor
+        sharePicker = picker
+        if let view = anchor.contentView {
+            picker.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        }
+    }
+
+    /// A menu of the apps that can open the file, the default first; the chosen one opens it.
+    private func openWith(_ url: URL, at point: NSPoint) {
+        let workspace = NSWorkspace.shared
+        let preferred = workspace.urlForApplication(toOpen: url)
+        var apps = workspace.urlsForApplications(toOpen: url).filter { $0 != preferred }
+        apps.sort { FileManager.default.displayName(atPath: $0.path).localizedCaseInsensitiveCompare(FileManager.default.displayName(atPath: $1.path)) == .orderedAscending }
+        if let preferred { apps.insert(preferred, at: 0) }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let chooser = MenuChooser()
+        for app in apps.prefix(30) {
+            let name = FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
+            let item = NSMenuItem(title: app == preferred ? "\(name) (default)" : name, action: #selector(MenuChooser.choose(_:)), keyEquivalent: "")
+            item.target = chooser
+            item.representedObject = app.path
+            let icon = workspace.icon(forFile: app.path)
+            icon.size = NSSize(width: 16, height: 16)
+            item.image = icon
+            menu.addItem(item)
+            if app == preferred && apps.count > 1 { menu.addItem(.separator()) }
+        }
+        if apps.isEmpty {
+            let none = NSMenuItem(title: "No app can open this file", action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            menu.addItem(none)
+        }
+        menu.popUp(positioning: nil, at: point, in: nil)
+        guard !chooser.chosen.isEmpty else {
+            Output.progress(["event": "open-with", "app": ""])
+            return
+        }
+        let app = URL(fileURLWithPath: chooser.chosen)
+        workspace.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            DispatchQueue.main.async {
+                Output.progress(["event": "open-with", "app": app.lastPathComponent, "error": error?.localizedDescription ?? ""])
+            }
+        }
+    }
+
     private func popup(token: String, items: [(String, String)], at anchor: NSPoint?) {
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -331,10 +427,10 @@ final class MenuBarHost: NSObject, NSMenuDelegate {
 
     // ── The panel and the icon bar ───────────────────────────────────────────
 
-    private func showPanel() {
+    private func showPanel(at pointer: NSPoint? = nil) {
         guard let button = statusItem.button, let window = button.window else { return }
         let iconFrame = window.convertToScreen(button.convert(button.bounds, to: nil))
-        let screen = window.screen ?? NSScreen.main!
+        let screen = pointer.flatMap { p in NSScreen.screens.first { $0.frame.contains(p) } } ?? window.screen ?? NSScreen.main!
         let root: AnyView = model.state.style == "bar"
             ? AnyView(IconBarView(model: model).padding(12))
             : AnyView(PanelView(model: model).padding(12))
@@ -349,14 +445,23 @@ final class MenuBarHost: NSObject, NSMenuDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = host
         let size = panel.frame.size
-        var x = model.state.style == "bar" ? iconFrame.minX - 24 : iconFrame.midX - size.width / 2
-        x = min(max(screen.visibleFrame.minX + 4, x), screen.visibleFrame.maxX - size.width - 4)
-        // The padding around the look is transparent, so the panel's top edge sits just under the bar.
-        panel.setFrameOrigin(NSPoint(x: x, y: iconFrame.minY - size.height + 8))
+        let visible = screen.visibleFrame
+        if let pointer {
+            // The look's top-left corner at the pointer (the transparent padding is 12 points),
+            // kept fully on the screen the pointer is on.
+            let x = min(max(visible.minX + 4, pointer.x - 12), visible.maxX - size.width - 4)
+            let y = min(max(visible.minY + 4, pointer.y - size.height + 12), visible.maxY - size.height - 4)
+            panel.setFrameOrigin(NSPoint(x: x, y: y))
+        } else {
+            var x = model.state.style == "bar" ? iconFrame.minX - 24 : iconFrame.midX - size.width / 2
+            x = min(max(visible.minX + 4, x), visible.maxX - size.width - 4)
+            // The padding around the look is transparent, so the panel's top edge sits just under the bar.
+            panel.setFrameOrigin(NSPoint(x: x, y: iconFrame.minY - size.height + 8))
+        }
         panel.orderFrontRegardless()
         panel.makeKey()
         self.panel = panel
-        button.highlight(true)
+        if pointer == nil { button.highlight(true) }
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             self?.closePanel()
         }
@@ -561,6 +666,17 @@ struct IconBarView: View {
 
 /// Renders symbols to PNG files for OddSnap's windows (--names a,b --size pixels --out dir): black
 /// shapes on transparent, which the app tints for light or dark mode.
+extension MenuBarHost: NSSharingServicePickerDelegate {
+    func sharingServicePicker(_ picker: NSSharingServicePicker, didChoose service: NSSharingService?) {
+        Output.progress(["event": "share", "service": service?.title ?? ""])
+        // Some services (AirDrop) present from the anchor, so it stays a moment after a choice.
+        let anchor = shareAnchor
+        DispatchQueue.main.asyncAfter(deadline: .now() + (service == nil ? 0 : 30)) {
+            anchor?.orderOut(nil)
+        }
+    }
+}
+
 enum SymbolsCommand {
     static func run(_ options: Options) -> Never {
         let out = options.required("out")

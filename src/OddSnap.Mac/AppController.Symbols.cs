@@ -14,6 +14,7 @@ internal sealed partial class AppController
         "settings", "capture-area", "open-folder", "record-screen", "tools", "keyboard", "lock",
         "tool-arrow", "tool-rect", "tool-pen", "tool-highlighter", "tool-redact", "undo", "redo",
         "play", "photo", "film", "gif", "xmark", "trash", "translate",
+        "scan-code", "pin", "visual-search", "share", "open-with", "copy-file", "capture-again", "record-area", "discard",
     ];
 
     private string SymbolDirectory => Path.Combine(_paths.CacheDirectory, "symbols");

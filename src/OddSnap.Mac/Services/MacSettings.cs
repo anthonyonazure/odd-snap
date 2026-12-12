@@ -31,6 +31,13 @@ public enum MacMenuStyle
     IconBar
 }
 
+/// <summary>Where the card after a capture appears: just under (or above) the capture, or in the corner of the main display.</summary>
+public enum CardPlacement
+{
+    UnderCapture,
+    Corner
+}
+
 /// <summary>Recording formats the Mac can write with its own encoders (WebM and MKV need ffmpeg, which the Mac app does not bundle).</summary>
 public enum MacRecordingFormat
 {
@@ -53,6 +60,13 @@ internal sealed class MacSettings
     public int JpegQuality { get; set; } = 85;
     public string FileNameTemplate { get; set; } = OddSnap.Helpers.FileNameTemplate.DefaultTemplate;
     public AfterCaptureAction AfterCapture { get; set; } = AfterCaptureAction.PreviewAndCopy;
+
+    /// <summary>Where the card after a capture appears. Under the capture when there is room, else the corner.</summary>
+    public CardPlacement CardPlacement { get; set; } = CardPlacement.UnderCapture;
+
+    /// <summary>Ids from <see cref="OddSnap.Mac.Capture.AfterCaptureActions"/> the person hid from the card.</summary>
+    public List<string> HiddenCardActions { get; set; } = [];
+
     public bool SaveHistory { get; set; } = true;
     public bool MuteSounds { get; set; }
     public bool IncludeWindowShadow { get; set; }
@@ -138,6 +152,9 @@ internal sealed class MacSettings
             CaptureImageFormat = MacImageFormat.Png;
         if (!Enum.IsDefined(AfterCapture))
             AfterCapture = AfterCaptureAction.PreviewAndCopy;
+        if (!Enum.IsDefined(CardPlacement))
+            CardPlacement = CardPlacement.UnderCapture;
+        HiddenCardActions = (HiddenCardActions ?? []).Where(id => OddSnap.Mac.Capture.AfterCaptureActions.Find(id) is not null).Distinct().ToList();
         if (!DelayChoices.Contains(CaptureDelaySeconds))
             CaptureDelaySeconds = 0;
         if (!ReleaseDelayChoices.Contains(ReleaseCaptureDelayMs))
