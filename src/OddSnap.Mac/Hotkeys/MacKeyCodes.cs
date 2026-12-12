@@ -5,6 +5,7 @@ namespace OddSnap.Mac.Hotkeys;
 /// <summary>macOS virtual key codes (kVK_* in HIToolbox/Events.h) for the keys a shortcut may use.</summary>
 public static class MacKeyCodes
 {
+    public const int Digit2 = 0x13;
     public const int Digit3 = 0x14;
     public const int Digit4 = 0x15;
     public const int Digit5 = 0x17;

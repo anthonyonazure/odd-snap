@@ -53,7 +53,7 @@ public sealed class HotkeyTests
         };
 
         var defaults = HotkeyCatalog.All.Where(a => a.DefaultCombo is not null).Select(a => a.DefaultCombo!).ToList();
-        Assert.Equal(3, defaults.Count);
+        Assert.Equal(4, defaults.Count);
         Assert.Equal(defaults.Count, defaults.Distinct().Count());
         foreach (var combo in defaults)
         {
