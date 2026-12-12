@@ -72,9 +72,15 @@ public sealed class AfterCaptureTests
     }
 
     [Fact]
-    public void TheCardGoesAboveWhenThereIsNoRoomBelowAndToTheCornerWhenNeitherFits()
+    public void TheCardGoesAboveThenBesideThenToTheCorner()
     {
         Assert.Equal(new PixelPoint(540, 390), ScreenPlacement.UnderArea(new CaptureArea(400, 800, 600, 150), [Air], 320, 400));
+
+        // A tall card fits neither under nor above this capture (as on the test Mac), so it goes to its right...
+        Assert.Equal(new PixelPoint(1270, 160), ScreenPlacement.UnderArea(new CaptureArea(340, 160, 920, 330), [Air], 320, 500));
+        // ...or its left when the capture reaches the right edge.
+        Assert.Equal(new PixelPoint(590, 160), ScreenPlacement.UnderArea(new CaptureArea(920, 160, 990, 330), [Air], 320, 500));
+        // Nowhere beside a capture as big as the screen: the corner.
         Assert.Null(ScreenPlacement.UnderArea(new CaptureArea(0, 40, 1920, 950), [Air], 320, 400));
     }
 
