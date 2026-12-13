@@ -331,6 +331,11 @@ internal static class ScrollStitcher
         if (columns.Length == 0)
             return new Alignment(0, null);
 
+        // Rows that show something in the changed columns. Plain rows (background) match each other
+        // at any shift, so they say nothing about the shift and are left out of every score.
+        var showsA = a.Select(row => Spread(row, columns) > PlainSpread).ToArray();
+        var showsB = b.Select(row => Spread(row, columns) > PlainSpread).ToArray();
+
         var minOverlap = Math.Max(4, body / 8);
         var scores = new double[body - minOverlap + 1];
         Array.Fill(scores, double.MaxValue);
@@ -349,13 +354,17 @@ internal static class ScrollStitcher
             for (var k = 0; k < n; k++)
             {
                 var r = top + 2 * (int)((long)k * stride % n);
+                if (!showsA[r + shift] && !showsB[r])
+                    continue;
                 total += Math.Min(ScoreCap, Difference(a[r + shift], b[r], columns));
                 count++;
-                // Stop early once this shift cannot beat the best one.
-                if (count >= 12 && total / count > bestScore * 1.5 + 4)
+                // Stop early once this shift cannot beat the best one, or nothing matches at all.
+                if (count >= 12 && (total / count > bestScore * 1.5 + 4 || (count >= 24 && total / count > ScoreCap * 0.85)))
                     break;
             }
 
+            if (count < 4)
+                continue;
             var score = total / count;
             scores[shift] = score;
             if (score < bestScore)
@@ -380,20 +389,44 @@ internal static class ScrollStitcher
             for (var k = 0; k < n; k++)
             {
                 var r = top + shift + 2 * (int)((long)k * stride % n);
-                if (r >= bodyEnd)
+                if (r >= bodyEnd || (!showsA[r - shift] && !showsB[r]))
                     continue;
                 total += Math.Min(ScoreCap, Difference(a[r - shift], b[r], columns));
                 count++;
-                if (count >= 12 && total / count > Math.Min(bestScore, backScore) * 1.5 + 4)
+                if (count >= 12 && (total / count > Math.Min(bestScore, backScore) * 1.5 + 4 || (count >= 24 && total / count > ScoreCap * 0.85)))
                     break;
             }
 
-            if (count > 0 && total / count < backScore)
+            if (count >= 4 && total / count < backScore)
                 (back, backScore) = (shift, total / count);
         }
 
+        // When nothing lines up, the change may simply be confined to one block (a video playing on
+        // a page that did not move): everything that changed lies within part of the height, and rows
+        // that show something next to it are unchanged in place. A scroll changes the whole height.
+        Alignment Unmatched()
+        {
+            int first = -1, last = -1, unchanged = 0;
+            for (var r = 0; r < height; r += 2)
+            {
+                if (!showsA[r] && !showsB[r])
+                    continue;
+                if (Difference(a[r], b[r], columns) <= MatchTolerance)
+                {
+                    unchanged++;
+                    continue;
+                }
+
+                if (first < 0)
+                    first = r;
+                last = r;
+            }
+
+            return first >= 0 && last - first < height * 0.8 && unchanged >= 4 ? new Alignment(0, null) : new Alignment(null, null);
+        }
+
         if (best is null)
-            return new Alignment(null, null);
+            return Unmatched();
         var s = best.Value;
 
         // Staying put explains b at least as well, and plenty of rows are unchanged in place: only
@@ -405,15 +438,17 @@ internal static class ScrollStitcher
         var stillMatched = 0;
         for (var r = 0; r < height; r += 2)
         {
+            if (!showsA[r] && !showsB[r])
+                continue;
             var difference = Difference(a[r], b[r], columns);
             stillTotal += Math.Min(ScoreCap, difference);
             stillCount++;
-            if (difference <= MatchTolerance && (Spread(a[r], columns) > PlainSpread || Spread(b[r], columns) > PlainSpread))
+            if (difference <= MatchTolerance)
                 stillMatched++;
         }
 
-        if (stillTotal / stillCount <= Math.Min(bestScore, backScore))
-            return stillMatched >= MinUnsureRows ? new Alignment(0, null) : new Alignment(null, null);
+        if (stillCount > 0 && stillTotal / stillCount <= Math.Min(bestScore, backScore))
+            return stillMatched >= MinUnsureRows ? new Alignment(0, null) : Unmatched();
         // A spring back matches nearly every row that shows something; a video-filled overlap can
         // merely score better backwards without that.
         var movedBack = back > 0 && backScore < bestScore && MatchedShare(a, b, columns, -back, top, bodyEnd) >= MinMatchedShare;
@@ -471,10 +506,10 @@ internal static class ScrollStitcher
         // it. The frame changed, so it moved; unless a shift elsewhere clearly beats it, it moved
         // exactly the usual step (the scrolling itself is the same each time).
         if (usual is not { } usualStep || usualStep > body - minOverlap || (clear && Math.Abs(s - usualStep) > near) || movedBack)
-            return new Alignment(null, null);
+            return Unmatched();
         return !clear || Score(a, b, columns, usualStep, top, bodyEnd) <= bestScore + ClearMargin
             ? new Alignment(usualStep, new bool[Samples], Sure: false)
-            : new Alignment(null, null);
+            : Unmatched();
     }
 
     /// <summary>Rows at the top and bottom that are the same in both frames (sticky header and footer).</summary>
@@ -604,6 +639,8 @@ internal static class ScrollStitcher
         var count = 0;
         for (var r = top; r + shift < bodyEnd; r += 2)
         {
+            if (Spread(a[r + shift], columns) <= PlainSpread && Spread(b[r], columns) <= PlainSpread)
+                continue;
             total += Math.Min(ScoreCap, Difference(a[r + shift], b[r], columns));
             count++;
         }

@@ -415,7 +415,7 @@ internal sealed partial class AppController
             {
                 // One screen would look like a finished scroll, so save nothing and say why.
                 TryDelete(joined);
-                MacLog.Warn("scroll", "The window moved, but no frame lined up with the first; saved nothing.");
+                MacLog.Warn("scroll", "The window changed, but no frame lined up with the first; saved nothing.");
                 NoticeWindow.Show(L.T("Couldn't join the page"), ScrollCouldNotJoinText);
                 return;
             }
@@ -475,9 +475,9 @@ internal sealed partial class AppController
         "Part way down, the pieces stopped lining up, so the capture ends there and the rest of the page is missing. " +
         "Try again, or click just the part that scrolls.";
 
-    /// <summary>Shown when the window moved but no frame could be lined up with the first, so nothing was saved.</summary>
+    /// <summary>Shown when the window changed but no frame could be lined up with the first, so nothing was saved.</summary>
     internal const string ScrollCouldNotJoinText =
-        "OddSnap scrolled the window, but the pieces didn't line up, so it saved nothing rather than one screen. " +
+        "The frames didn't line up into one page, so OddSnap saved nothing rather than one screen. " +
         "Try again, or click just the part that scrolls instead of dragging a box around the whole window.";
 
     private void ShowAccessibilityHelp()
