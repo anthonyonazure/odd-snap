@@ -16,9 +16,9 @@ software under GPL-3.0-or-later.
   Settings, Check for updates, About and Quit. The capture card follows the same style. There is
   no Dock icon.
 - **OddSnap's own overlay**: the screen freezes, then you drag an area or press Space and click a
-  window. A dragged area captures when you let go of the mouse, at once or after a short pause
-  (Settings, Capture). Moving the mouse well away or pressing a key during that pause stops it,
-  and the screen says so: click the box or press Return to capture it. Esc cancels.
+  window. A dragged area captures the moment you let go of the mouse, every time. To check or
+  move the box first, turn on "Press Enter to confirm a selection" (Settings, Capture): the box
+  then waits for Return or a click on it. Esc cancels.
 - **Global shortcuts**, changeable in Settings:
 
   | Action | Default |

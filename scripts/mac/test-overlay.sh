@@ -34,7 +34,7 @@ run() {
     local name="$1" expect="$2"
     shift 2
     local out status detail actual
-    out="$("$HELPER" overlay --test-screen 1440x900 --out "$WORK/$name.png" --timeout 30 --script-settle 1200 "$@" < <(sleep 25))"
+    out="$("$HELPER" overlay --test-screen 1440x900 --out "$WORK/$name.png" --timeout 30 --script-settle 1200 "$@" < <(sleep 25 2>/dev/null))"
     status="$(field "$out" status)"
     case "$status" in
         ok) detail="$(field "$out" by)"; [[ -z "$detail" ]] && detail="$(field "$out" kind)" ;;
@@ -66,7 +66,7 @@ run capture-again-moved     ok/script   --mode area --script "rect:100,100,300,2
 run old-delay-ignored       ok/release  --mode area --release-delay 500 --script "$DRAG up:400,300 move:460,330 wait:600"
 
 # A missed mouse-up: the pointer moves with no button down while a drag is still open.
-run lost-mouse-up           ok/release  --mode area --script "$DRAG move:420,320"
+run lost-mouse-up           ok/missed-release  --mode area --script "$DRAG move:420,320"
 
 # A stray click or a sliver is dropped: no hidden box is left for Return to take.
 run sliver-leaves-nothing   error/waiting --mode area --script "down:100,100 drag:400,102 up:400,102 key:36"

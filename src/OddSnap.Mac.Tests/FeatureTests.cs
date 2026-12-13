@@ -10,10 +10,10 @@ namespace OddSnap.Mac.Tests;
 public sealed class NativeEngineTests
 {
     [Fact]
-    public void AreaUsesTheOverlayWithTheReleaseDelay()
+    public void AreaUsesTheOverlayAndCapturesOnRelease()
     {
-        var args = NativeCaptureEngine.BuildArguments(new CaptureRequest(CaptureKind.Area, "/tmp/a.png", true, false, 300));
-        Assert.Equal(["overlay", "--mode", "area", "--out", "/tmp/a.png", "--timeout", "300", "--release-delay", "300"], args);
+        var args = NativeCaptureEngine.BuildArguments(new CaptureRequest(CaptureKind.Area, "/tmp/a.png", true, false));
+        Assert.Equal(["overlay", "--mode", "area", "--out", "/tmp/a.png", "--timeout", "300"], args);
     }
 
     [Fact]
@@ -139,9 +139,10 @@ public sealed class NativeEngineTests
     [Fact]
     public void NewSettingsAreRepaired()
     {
-        var settings = new MacSettings { ReleaseCaptureDelayMs = 77, UpscaleFactor = 3, RecordingFps = 500, ScrollMaxFrames = 0, TranslateTo = " " };
+        var settings = new MacSettings { LegacyReleaseCaptureDelayMs = 77, UpscaleFactor = 3, RecordingFps = 500, ScrollMaxFrames = 0, TranslateTo = " " };
         settings.Normalize(new MacPaths("/Users/test"));
-        Assert.Equal(500, settings.ReleaseCaptureDelayMs);
+        Assert.False(settings.ConfirmSelectionWithEnter);
+        Assert.Null(settings.LegacyReleaseCaptureDelayMs);
         Assert.Equal(2, settings.UpscaleFactor);
         Assert.Equal(60, settings.RecordingFps);
         Assert.Equal(2, settings.ScrollMaxFrames);

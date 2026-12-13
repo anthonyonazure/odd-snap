@@ -283,7 +283,7 @@ internal sealed partial class AppController : IDisposable
         {
             var frontmost = MacShell.FrontmostAppName();
             var temporary = _paths.NewTemporaryCapturePath();
-            var request = new CaptureRequest(kind, temporary, PlaySound: !_settings.MuteSounds, _settings.IncludeWindowShadow, _settings.ReleaseCaptureDelayMs)
+            var request = new CaptureRequest(kind, temporary, PlaySound: !_settings.MuteSounds, _settings.IncludeWindowShadow, _settings.ConfirmSelectionWithEnter)
             {
                 Script = TakeScript(),
             };
