@@ -297,7 +297,7 @@ internal sealed class SettingsWindow : Window
             var destination = _draft.ImageUploadDestination;
             status.Text = destination == UploadDestination.None
                 ? "Captures stay on this Mac."
-                : UploadService.GetConfigurationError(destination, _draft.ImageUploadSettings) is { } error
+                : UploadReadiness(destination) is { } error
                     ? "Not ready: " + error
                     : "Ready. After each capture the link is copied.";
         }
@@ -313,12 +313,17 @@ internal sealed class SettingsWindow : Window
         };
         if (_draft.ImageUploadDestination != UploadDestination.None)
             rows.Add(ToggleRow("auto_upload_screenshots", _draft.AutoUploadScreenshots, v => Change(s => s.AutoUploadScreenshots = v)));
-        rows.AddRange(UploadFields.For(_draft.ImageUploadDestination).Select(f => UploadFieldRow(f, RefreshStatus)));
+        if (_draft.ImageUploadDestination == UploadDestination.OneDrive)
+            rows.Add(OneDriveAccountRow(RefreshStatus));
+        rows.AddRange(UploadFields.For(_draft.ImageUploadDestination)
+            // OneDrive signs in instead of taking a pasted token, which would stop working within the hour.
+            .Where(f => f.Property.Name != nameof(UploadSettings.OneDriveAccessToken))
+            .Select(f => UploadFieldRow(f, RefreshStatus)));
         RefreshStatus();
         status.Margin = new Thickness(10, -12, 10, 18);
         yield return Ui.Group(null, null, rows);
         yield return status;
-        if (UploadFields.For(_draft.ImageUploadDestination).Any(f => f.IsSecret))
+        if (_draft.ImageUploadDestination == UploadDestination.OneDrive || UploadFields.For(_draft.ImageUploadDestination).Any(f => f.IsSecret))
         {
             var keychain = Ui.Caption("Passwords, tokens and keys are kept in your macOS Keychain, never in the settings file.");
             keychain.Margin = new Thickness(10, -10, 10, 18);
@@ -380,6 +385,66 @@ internal sealed class SettingsWindow : Window
         var definition = Definition(key);
         var label = definition?.Label ?? key;
         return Ui.SettingRow(label, definition?.Description, Ui.Switch(value, onChange, label));
+    }
+
+    /// <summary>Why uploads to <paramref name="destination"/> can't start yet, or null when they can.</summary>
+    private string? UploadReadiness(UploadDestination destination) =>
+        destination == UploadDestination.OneDrive
+            ? _controller.OneDrive.IsSignedIn || !string.IsNullOrWhiteSpace(_draft.ImageUploadSettings.OneDriveAccessToken) ? null : "sign in to OneDrive above."
+            : UploadService.GetConfigurationError(destination, _draft.ImageUploadSettings);
+
+    /// <summary>OneDrive: who is signed in, with Sign In or Sign Out. Signing in opens Microsoft's page in the browser.</summary>
+    private Control OneDriveAccountRow(Action onChanged)
+    {
+        var oneDrive = _controller.OneDrive;
+        var caption = Ui.Caption("");
+        var button = Ui.Button("", () => { });
+        CancellationTokenSource? waiting = null;
+        void Show()
+        {
+            caption.Text = !OneDriveSignIn.Available
+                ? "OneDrive sign-in isn't set up in this build yet."
+                : oneDrive.IsSignedIn
+                    ? "Signed in as " + (oneDrive.AccountName ?? "a personal Microsoft account") + ". Uploads get a link anyone with it can open."
+                    : "Sign in with your personal Microsoft account. Uploads go to a folder in your OneDrive and get a link anyone with it can open.";
+            button.Content = oneDrive.IsSignedIn ? "Sign Out" : "Sign In…";
+            Avalonia.Automation.AutomationProperties.SetName(button, oneDrive.IsSignedIn ? "Sign out of OneDrive" : "Sign in to OneDrive");
+            button.IsEnabled = OneDriveSignIn.Available;
+        }
+
+        button.Click += async (_, _) =>
+        {
+            if (oneDrive.IsSignedIn)
+            {
+                oneDrive.SignOut();
+                MacLog.Info("upload", "Signed out of OneDrive.");
+                Show();
+                onChanged();
+                return;
+            }
+
+            if (waiting is not null)
+            {
+                waiting.Cancel();
+                return;
+            }
+
+            waiting = new CancellationTokenSource();
+            caption.Text = "Finish signing in in your browser. Click Cancel to stop.";
+            button.Content = "Cancel";
+            Avalonia.Automation.AutomationProperties.SetName(button, "Cancel OneDrive sign-in");
+            var problem = await oneDrive.SignInAsync(Platform.MacShell.Open, waiting.Token);
+            waiting.Dispose();
+            waiting = null;
+            MacLog.Info("upload", problem is null ? "Signed in to OneDrive." : "OneDrive sign-in did not finish: " + problem);
+            Show();
+            if (problem is not null)
+                caption.Text = problem;
+            onChanged();
+        };
+        Closed += (_, _) => waiting?.Cancel();
+        Show();
+        return Ui.LiveSettingRow("OneDrive account", caption, button);
     }
 
     private Control UploadFieldRow(UploadField field, Action onSaved)
