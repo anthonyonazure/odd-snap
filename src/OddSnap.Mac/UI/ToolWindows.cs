@@ -144,7 +144,8 @@ internal sealed class OcrResultWindow : Window
     private static readonly string[] TargetLanguages =
         ["en", "ar", "da", "de", "es", "fi", "fr", "he", "hi", "id", "it", "ja", "ko", "ms", "nb", "nl", "pl", "pt", "ru", "sv", "th", "tr", "uk", "vi", "zh"];
 
-    public OcrResultWindow(AppController controller, string text)
+    /// <param name="translateNow">Translate as soon as the window opens (the card's Translate Text).</param>
+    public OcrResultWindow(AppController controller, string text, bool translateNow = false)
     {
         Title = L.T("Recognized text");
         Icon = Ui.AppIcon();
@@ -184,7 +185,7 @@ internal sealed class OcrResultWindow : Window
         var original = text;
 
         var translate = Ui.Button(L.T("Translate"), () => { });
-        translate.Click += async (_, _) =>
+        async Task TranslateAsync()
         {
             var to = TargetLanguages[targetIndex];
             translate.IsEnabled = false;
@@ -203,7 +204,11 @@ internal sealed class OcrResultWindow : Window
             {
                 status.Text = result;
             }
-        };
+        }
+
+        translate.Click += async (_, _) => await TranslateAsync();
+        if (translateNow)
+            Opened += async (_, _) => await TranslateAsync();
         var restore = Ui.Button(L.T("Original"), () => box.Text = original);
         var copy = Ui.Button(L.T("Copy"), () =>
         {

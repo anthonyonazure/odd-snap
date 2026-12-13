@@ -14,7 +14,23 @@ internal sealed record CaptureOutput(
     DateTime CapturedAt,
     bool SavedToFolder,
     bool Copied,
-    HistoryEntry? HistoryEntry);
+    HistoryEntry? HistoryEntry)
+{
+    /// <summary>Where it was on screen, when known; the card can sit under it, and Capture Again reuses it.</summary>
+    public CaptureArea? Area { get; init; }
+
+    /// <summary>What made it, for Capture Again: an area, a window, the full screen or a scrolling capture; null for a file opened later.</summary>
+    public CaptureSource? Source { get; init; }
+}
+
+/// <summary>What made a capture, so the card's Capture Again can do the same again.</summary>
+internal enum CaptureSource
+{
+    Area,
+    Window,
+    FullScreen,
+    Scrolling,
+}
 
 /// <summary>
 /// Everything that happens to a screenshot after it is taken, in the order the Windows app does

@@ -15,7 +15,7 @@ using OddSnap.Mac.Services;
 namespace OddSnap.Mac.UI;
 
 /// <summary>
-/// The card that appears in the corner after a capture, OddSnap's toast: a preview, what already
+/// The card that appears after a capture (just under it, or in the corner), OddSnap's toast: a preview, what already
 /// happened (copied, saved), and the next steps. It never takes focus from the app the person is
 /// working in, and it leaves on its own unless hovered. Its layout follows the menu style: Menu
 /// (buttons, with More opening a native menu), Panel (every action as a tile) or Icon bar (the
@@ -24,6 +24,10 @@ namespace OddSnap.Mac.UI;
 internal sealed class CaptureCardWindow : Window
 {
     private const double CardWidth = 320;
+
+    /// <summary>How far, in points, the pointer moves with the button down before a press on the picture becomes a drag.</summary>
+    private const double DragThreshold = 4;
+
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(7);
 
     /// <summary>One thing the card can do with the capture.</summary>
@@ -64,11 +68,35 @@ internal sealed class CaptureCardWindow : Window
             Height = 162,
             Cursor = new Cursor(StandardCursorType.Hand),
         };
-        ToolTip.SetTip(preview, "Open in the editor");
+        // A click opens the editor; dragging the picture out drops the file into another app
+        // (Finder, Mail, a chat or a document), as the Mac's own screenshot thumbnail does.
+        ToolTip.SetTip(preview, "Click to mark up, or drag into another app");
+        Point? pressedAt = null;
+        Task<IStorageFile?>? dragFile = null;
         preview.PointerPressed += (_, e) =>
         {
-            if (e.GetCurrentPoint(preview).Properties.IsLeftButtonPressed)
-                Edit();
+            if (!e.GetCurrentPoint(preview).Properties.IsLeftButtonPressed)
+                return;
+            pressedAt = e.GetPosition(preview);
+            // Looked up on the press, so the drag can start as soon as the pointer moves.
+            dragFile = File.Exists(_output.FilePath) ? StorageProvider.TryGetFileFromPathAsync(_output.FilePath) : null;
+        };
+        preview.PointerMoved += async (_, e) =>
+        {
+            if (pressedAt is not { } start || !e.GetCurrentPoint(preview).Properties.IsLeftButtonPressed)
+                return;
+            var now = e.GetPosition(preview);
+            if (Math.Abs(now.X - start.X) < DragThreshold && Math.Abs(now.Y - start.Y) < DragThreshold)
+                return;
+            pressedAt = null;
+            await DragOutAsync(e, dragFile);
+        };
+        preview.PointerReleased += (_, e) =>
+        {
+            if (pressedAt is null || e.InitialPressMouseButton != MouseButton.Left)
+                return;
+            pressedAt = null;
+            Edit();
         };
 
         _status = Ui.Caption(StatusText(output, afterCapture));
@@ -81,22 +109,20 @@ internal sealed class CaptureCardWindow : Window
         header.Children.Add(close);
         header.Children.Add(new TextBlock { Text = $"{output.Width} × {output.Height}", VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold });
 
-        // The same actions in every layout; tools that hand the capture on close the card.
-        var aiName = OddSnap.Services.UploadService.GetAiChatProviderName(_controller.Settings.ImageUploadSettings.AiChatProvider);
-        var basics = new List<CardAction>
+        // The same actions in every layout, from AfterCaptureActions less the ones hidden in
+        // Settings; tools that hand the capture on close the card.
+        var visible = AfterCaptureActions.Visible(_controller.Settings.HiddenCardActions, _controller.Settings.ImageUploadSettings.AiChatProvider);
+        var basics = visible.Where(a => a.Group == AfterCaptureGroup.Basic).Select(ToCardAction).ToList();
+        var toolInfos = visible.Where(a => a.Group != AfterCaptureGroup.Basic).ToList();
+        var tools = toolInfos.Select(ToCardAction).ToList();
+        // The More menu, with a line between groups (tools, passing it on, capturing again).
+        var moreItems = new List<(string Id, string Title)>();
+        for (var i = 0; i < tools.Count; i++)
         {
-            new("copy", L.T("Copy"), L.T("Copy"), Copy),
-            new("edit", L.T("Edit"), L.T("Edit"), Edit),
-            new("save", L.T("Save As") + "…", L.T("Save"), () => _ = SaveAsAsync()),
-            new("finder", L.T("Show in Finder"), L.T("Finder"), () => MacShell.RevealInFinder(_output.FilePath)),
-        };
-        var tools = new List<CardAction>
-        {
-            new("recognize-text", L.T("OCR"), L.T("Text"), Handing(() => _ = _controller.RecognizeTextInFileAsync(_output.FilePath))),
-            new("sticker", L.T("Sticker"), L.T("Sticker"), Handing(() => _ = _controller.MakeStickerAsync(_output.FilePath))),
-            new("upscale", L.T("Upscale"), L.T("Upscale"), Handing(() => _ = _controller.UpscaleAsync(_output.FilePath))),
-            new("ask-ai", string.Format(L.T("Ask {0}"), aiName), L.T("Ask AI"), Handing(() => _ = _controller.AskAiAsync(_output))),
-        };
+            if (i > 0 && toolInfos[i].Group != toolInfos[i - 1].Group)
+                moreItems.Add(("-", "-"));
+            moreItems.Add((tools[i].Id, tools[i].Title));
+        }
         var upload = new CardAction("upload", uploadTarget is null ? L.T("Upload") : $"{L.T("Upload")} to {uploadTarget}", L.T("Upload"),
             () => _ = _controller.UploadAsync(_output, this));
         var link = new CardAction("link", L.T("Open Link"), L.T("Link"), () =>
@@ -111,11 +137,13 @@ internal sealed class CaptureCardWindow : Window
         {
             case MacMenuStyle.IconBar:
                 {
-                    // C: the picture with a strip of icons over its foot.
-                    var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0, HorizontalAlignment = HorizontalAlignment.Center };
+                    // C: the picture with a strip of icons over its foot, wrapping onto a second
+                    // row when there are more icons than fit across.
+                    var strip = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = CardWidth - 44 };
                     foreach (var action in basics)
                         strip.Children.Add(IconButton(action));
-                    strip.Children.Add(Divider());
+                    if (basics.Count > 0 && tools.Count > 0)
+                        strip.Children.Add(Divider());
                     foreach (var action in tools)
                         strip.Children.Add(IconButton(action));
                     _uploadButton = IconButton(upload);
@@ -142,16 +170,25 @@ internal sealed class CaptureCardWindow : Window
             case MacMenuStyle.Menu:
                 {
                     // A: buttons, with the tools behind a native More menu.
-                    var row = new UniformGrid { Columns = 4, Margin = new Thickness(0, 4, 0, 0) };
+                    var row = new UniformGrid { Columns = Math.Clamp(basics.Count, 1, 4), Margin = new Thickness(0, 4, 0, 0) };
                     foreach (var action in basics)
                         row.Children.Add(Small(action.Id == "finder" ? "Finder" : action.Title, action.Run));
+                    row.IsVisible = basics.Count > 0;
                     _uploadButton = Small(upload.Title, upload.Run);
                     _linkButton = Small(link.Title, link.Run);
                     var more = Small(L.T("More") + "…", () => { });
+                    more.IsVisible = tools.Count > 0;
                     var flyout = new MenuFlyout();
-                    foreach (var action in tools)
+                    foreach (var (id, title) in moreItems)
                     {
-                        var item = new MenuItem { Header = action.Title };
+                        if (id == "-")
+                        {
+                            flyout.Items.Add(new Separator());
+                            continue;
+                        }
+
+                        var item = new MenuItem { Header = title };
+                        var action = tools.First(t => t.Id == id);
                         item.Click += (_, _) => action.Run();
                         flyout.Items.Add(item);
                     }
@@ -161,7 +198,7 @@ internal sealed class CaptureCardWindow : Window
                         _timer?.Stop();
                         var scale = Screens.ScreenFromVisual(more)?.Scaling ?? 1;
                         var corner = more.PointToScreen(new Point(0, more.Bounds.Height + 4));
-                        var chosen = await _controller.PopupMenuAsync(tools.Select(t => (t.Id, t.Title)).ToList(), new Point(corner.X / scale, corner.Y / scale));
+                        var chosen = await _controller.PopupMenuAsync(moreItems, new Point(corner.X / scale, corner.Y / scale));
                         if (chosen is not null)
                             tools.FirstOrDefault(t => t.Id == chosen)?.Run();
                         else if (!_controller.NativeMenusAvailable)
@@ -225,6 +262,40 @@ internal sealed class CaptureCardWindow : Window
         Closed += (_, _) => _timer.Stop();
     }
 
+    /// <summary>
+    /// Drags the capture's file out of the card. The card stays while the drag is under way and
+    /// leaves on its usual timer afterwards.
+    /// </summary>
+    private async Task DragOutAsync(PointerEventArgs trigger, Task<IStorageFile?>? lookup)
+    {
+        var file = lookup is null ? null : await lookup;
+        if (file is null)
+        {
+            _status.Text = "The file is no longer where OddSnap saved it.";
+            return;
+        }
+
+        var item = new DataTransferItem();
+        item.SetFile(file);
+        var transfer = new DataTransfer();
+        transfer.Add(item);
+        _busy = true;
+        _timer.Stop();
+        try
+        {
+            var effect = await DragDrop.DoDragDropAsync(trigger, transfer, DragDropEffects.Copy);
+            MacLog.Info("card", effect == DragDropEffects.None ? "Dragged the capture out; not dropped anywhere." : "Dragged the capture out as a file.");
+            if (effect != DragDropEffects.None)
+                _status.Text = "Dropped as a file.";
+        }
+        finally
+        {
+            _busy = false;
+            if (IsVisible && !IsPointerOver)
+                _timer.Start();
+        }
+    }
+
     /// <summary>A tool that hands the capture on: start it, then close the card.</summary>
     private Action Handing(Action start) => () =>
     {
@@ -232,14 +303,75 @@ internal sealed class CaptureCardWindow : Window
         Close();
     };
 
+    /// <summary>What each action in <see cref="AfterCaptureActions"/> does on this card.</summary>
+    private CardAction ToCardAction(AfterCaptureActionInfo info)
+    {
+        var path = _output.FilePath;
+        Action run = info.Id switch
+        {
+            "copy" => Copy,
+            "save" => () => _ = SaveAsAsync(),
+            "edit" => Edit,
+            "finder" => () => MacShell.RevealInFinder(_output.FilePath),
+            "recognize-text" => Handing(() => _ = _controller.RecognizeTextInFileAsync(path)),
+            "translate" => Handing(() => _ = _controller.RecognizeTextInFileAsync(path, translate: true)),
+            "scan-code" => Handing(() => _ = _controller.ScanCodesInFileAsync(path)),
+            "pin" => Handing(() => _controller.PinCapture(_output)),
+            "sticker" => Handing(() => _ = _controller.MakeStickerAsync(path)),
+            "upscale" => Handing(() => _ = _controller.UpscaleAsync(path)),
+            "visual-search" => Handing(() => _controller.VisualSearch(_output)),
+            "ask-ai" => Handing(() => _controller.AskAi(_output)),
+            "share" => Handing(() => _controller.ShareFile(path)),
+            "open-with" => Handing(() => _controller.OpenWith(path)),
+            "copy-file" => () => _status.Text = _controller.CopyCaptureFile(path)
+                ? "File copied. Paste it into Finder, Mail or a chat."
+                : "The file couldn't be copied.",
+            "capture-again" => Handing(() => _ = _controller.CaptureAgainAsync(_output)),
+            "record-area" => Handing(() => _ = _controller.RecordAreaAsync(_output)),
+            "discard" => Discard,
+            _ => Ignore,
+        };
+        var title = info.Id == "ask-ai"
+            ? string.Format(L.T("Ask {0}"), OddSnap.Services.UploadService.GetAiChatProviderName(_controller.Settings.ImageUploadSettings.AiChatProvider))
+            : L.T(info.Title);
+        return new CardAction(info.Id, title, L.T(info.ShortTitle), run);
+    }
+
+    /// <summary>For an action id this card doesn't know: does nothing.</summary>
+    private static void Ignore()
+    {
+    }
+
+    private void Discard()
+    {
+        if (_controller.DiscardCapture(_output))
+            Close();
+        else
+            _status.Text = "The file couldn't be moved to the Trash.";
+    }
+
     /// <summary>Opens the More menu (Menu style only), for --card file --more.</summary>
     public void OpenMore() => _ = _openMore?.Invoke();
 
-    /// <summary>Shows the card in the bottom-right corner of the main display, as tall as its content.</summary>
+    /// <summary>
+    /// Shows the card just under the capture (or above it when there is no room below), as set in
+    /// Settings, or else in the bottom-right corner of the main display; as tall as its content.
+    /// </summary>
     public void ShowNear()
     {
         _content.Measure(new Size(CardWidth, double.PositiveInfinity));
         Height = Math.Ceiling(Math.Max(120, _content.DesiredSize.Height));
+        var screens = Screens.All.Select(s => new ScreenPlacement.ScreenInfo(s.Bounds, s.WorkingArea, s.Scaling)).ToList();
+        if (_controller.Settings.CardPlacement == CardPlacement.UnderCapture && _output.Area is { } area
+            && ScreenPlacement.UnderArea(area, screens, CardWidth, Height) is { } under)
+        {
+            Position = under;
+            MacLog.Info("card", $"Under the capture at {Position}, style {_style}.");
+            Show();
+            _timer.Start();
+            return;
+        }
+
         var screen = Screens.Primary ?? Screens.All.FirstOrDefault();
         if (screen is not null)
         {
@@ -351,6 +483,8 @@ internal sealed class CaptureCardWindow : Window
             CornerRadius = new CornerRadius(9),
         };
         ToolTip.SetTip(button, action.Title);
+        // VoiceOver reads this, rather than the type of the tile's content.
+        Avalonia.Automation.AutomationProperties.SetName(button, action.Title);
         button.Click += (_, _) => action.Run();
         return button;
     }
