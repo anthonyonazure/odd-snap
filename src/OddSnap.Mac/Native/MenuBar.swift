@@ -333,7 +333,6 @@ final class MenuBarHost: NSObject, NSMenuDelegate {
         return menu
     }
 
-    /// A native menu for one of OddSnap's own windows (the capture card's More button), at the pointer.
     /// A message's x and y, which OddSnap measures from the top left of the main display, as an
     /// AppKit point (from the bottom left). Nil when the message has none.
     private static func anchor(_ object: [String: Any]) -> NSPoint? {
@@ -405,6 +404,7 @@ final class MenuBarHost: NSObject, NSMenuDelegate {
         }
     }
 
+    /// A native menu for one of OddSnap's own windows (the capture card's More button), at the pointer.
     private func popup(token: String, items: [(String, String)], at anchor: NSPoint?) {
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -664,8 +664,6 @@ struct IconBarView: View {
     }
 }
 
-/// Renders symbols to PNG files for OddSnap's windows (--names a,b --size pixels --out dir): black
-/// shapes on transparent, which the app tints for light or dark mode.
 extension MenuBarHost: NSSharingServicePickerDelegate {
     func sharingServicePicker(_ picker: NSSharingServicePicker, didChoose service: NSSharingService?) {
         Output.progress(["event": "share", "service": service?.title ?? ""])
@@ -677,6 +675,8 @@ extension MenuBarHost: NSSharingServicePickerDelegate {
     }
 }
 
+/// Renders symbols to PNG files for OddSnap's windows (--names a,b --size pixels --out dir): black
+/// shapes on transparent, which the app tints for light or dark mode.
 enum SymbolsCommand {
     static func run(_ options: Options) -> Never {
         let out = options.required("out")
