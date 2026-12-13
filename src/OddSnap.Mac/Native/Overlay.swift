@@ -3,9 +3,11 @@ import ScreenCaptureKit
 
 /// OddSnap's selection overlay: every display is frozen first, then shown full screen so the person
 /// picks an area, a window, a colour or a distance on a still picture. Modes:
-///   area    drag a box; it captures when the mouse comes up (instantly, after a short pause, or
-///           only on Return, per --release-delay). Moving well away or pressing a key pauses it,
-///           and the hint then says so: a click on the box or Return captures it.
+///   area    drag a box; it captures the moment the mouse comes up, every time. Nothing after
+///           the release (a move, a key, another click) can hold it back. With
+///           --confirm-with-return (the "Press Enter to confirm a selection" setting) the box
+///           stays instead, can be moved, and Return, Enter or a click on it captures it. That
+///           setting is the only way a box ever waits for Return.
 ///   window  hover to highlight a window, click to capture it alone
 ///   picker  a magnifier follows the pointer; click copies the colour
 ///   ruler   drag to measure
@@ -14,6 +16,11 @@ import ScreenCaptureKit
 ///           it that scrolls, outlined while the pointer hovers, as well as a dragged box.
 /// --script drives the same code path without a mouse (rect:x,y,w,h | window:x,y | point:x,y |
 /// line:x1,y1,x2,y2 | click:x,y, in global points) so every mode can be checked automatically.
+/// Several steps separated by spaces play a gesture in order (down:x,y drag:x,y up:x,y move:x,y
+/// key:code wait:ms, or rect:...); if nothing finished soon after the last one, the helper fails
+/// with code "waiting" and the hint the person would be reading.
+/// --test-screen WxH runs the same selection logic on a blank pretend display, with no windows on
+/// screen and no Screen Recording needed, so the tests can play gestures anywhere.
 enum OverlayCommand {
     static func run(_ options: Options) -> Never {
         MainActor.assumeIsolated {
@@ -31,6 +38,25 @@ enum OverlayMode: String {
     case area, window, picker, ruler, select
 }
 
+/// A display as the selection screen needs it: where it is, its id and its pixel density.
+struct OverlayScreen {
+    let id: CGDirectDisplayID
+    let frame: CGRect
+    let scale: Double
+
+    init(_ info: DisplayInfo) {
+        id = info.id
+        frame = info.frame
+        scale = info.scale
+    }
+
+    init(id: CGDirectDisplayID, frame: CGRect, scale: Double) {
+        self.id = id
+        self.frame = frame
+        self.scale = scale
+    }
+}
+
 /// A full-screen panel that can take keys without making OddSnap the active app, so Esc and
 /// Return never reach the app underneath.
 final class OverlayPanel: NSPanel {
@@ -42,8 +68,11 @@ final class OverlayPanel: NSPanel {
 final class OverlayController {
     let options: Options
     var mode: OverlayMode
-    let releaseDelay: Double?     // seconds; nil = only Return captures
-    var displays: [(info: DisplayInfo, image: CGImage)] = []
+    /// A dragged box waits for Return (or a click on it) instead of capturing on release.
+    let confirmWithReturn: Bool
+    /// --test-screen: a pretend display and no real mouse.
+    let testScreen: Bool
+    var displays: [(info: OverlayScreen, image: CGImage)] = []
     var windows: [SCWindow] = []
     var content: SCShareableContent?
     var panels: [OverlayPanel] = []
@@ -56,14 +85,8 @@ final class OverlayController {
     var gestureChanged = false
     var pointer: CGPoint = .zero
     var hoveredWindow: SCWindow?
-    var releaseTimer: Timer?
-    var releasePoint: CGPoint?
     var finished = false
     var previousMode: OverlayMode = .area
-    /// Shown in place of the hint when something stopped a pending release capture, so a pause
-    /// never ends silently.
-    var pausedNotice: String?
-    var pausedNoticeWasShown = false
 
     // Scrolling capture's click to pick.
     let pickScroll: Bool
@@ -72,19 +95,22 @@ final class OverlayController {
     var pickLookupPoint: CGPoint?   // a question to the other app is running for this point
     var pendingClick: CGPoint?      // a click waiting for that app's answer
 
-    /// How far the pointer may drift after the button comes up before the release pause stops: a
-    /// hand letting go of a mouse always moves a little.
-    static let releaseDeadZone: CGFloat = 16
+    /// A box narrower or shorter than this (in points) is a stray click, not a selection.
+    static let minimumSide: CGFloat = 4
 
     init(options: Options) {
         self.options = options
         self.mode = OverlayMode(rawValue: options.string("mode") ?? "area") ?? .area
-        let ms = options.double("release-delay") ?? 500
-        self.releaseDelay = ms < 0 ? nil : ms / 1000
+        self.confirmWithReturn = options.flag("confirm-with-return")
+        self.testScreen = options.string("test-screen") != nil
         self.pickScroll = options.flag("pick-scroll")
     }
 
     func load() async {
+        if let size = options.string("test-screen") {
+            loadTestScreen(size)
+            return
+        }
         do {
             let content = try await SCK.content()
             let infos = SCK.displays(content)
@@ -93,7 +119,7 @@ final class OverlayController {
                 frozen.append((info, try await SCK.snapshot(info, content)))
             }
             self.content = content
-            self.displays = frozen.map { (info: $0.0, image: $0.1) }
+            self.displays = frozen.map { (info: OverlayScreen($0.0), image: $0.1) }
             self.windows = SCK.pickableWindows(content)
             self.pointer = CGEvent(source: nil)?.location ?? .zero
             show()
@@ -103,6 +129,22 @@ final class OverlayController {
         } catch {
             Output.fail("Could not freeze the screen: \(error.localizedDescription)")
         }
+    }
+
+    /// --test-screen WxH: one blank pretend display at the origin and no windows. Nothing is shown,
+    /// so the selection logic can be played by --script without touching anyone's screen.
+    func loadTestScreen(_ size: String) {
+        let parts = size.lowercased().split(separator: "x").compactMap { Double($0) }
+        guard parts.count == 2, parts[0] >= 1, parts[1] >= 1 else { Output.fail("bad --test-screen, expected WxH") }
+        let scale = max(1, options.double("test-scale") ?? 1)
+        let width = Int(parts[0] * scale), height = Int(parts[1] * scale)
+        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let image = ctx.makeImage() else { Output.fail("Could not make the test screen.") }
+        displays = [(info: OverlayScreen(id: 1, frame: CGRect(x: 0, y: 0, width: parts[0], height: parts[1]), scale: scale), image: image)]
+        guard let script = options.string("script") else { Output.fail("--test-screen needs --script") }
+        runScript(script)
     }
 
     // MARK: Windows
@@ -146,9 +188,6 @@ final class OverlayController {
     // MARK: Input, in global points
 
     func mouseDown(_ point: CGPoint) {
-        cancelRelease()
-        pausedNoticeWasShown = pausedNotice != nil
-        pausedNotice = nil
         pendingClick = nil
         pointer = point
         switch mode {
@@ -157,7 +196,8 @@ final class OverlayController {
         case .picker:
             finishColor(at: point)
         case .area, .select, .ruler:
-            if mode != .ruler, let sel = selection, sel.contains(point), sel.width > 4 {
+            // A box is only still there when it waits for Return; pressing inside it moves it.
+            if mode != .ruler, let sel = selection, sel.contains(point) {
                 moveOffset = CGPoint(x: point.x - sel.minX, y: point.y - sel.minY)
             } else {
                 dragStart = point
@@ -181,97 +221,101 @@ final class OverlayController {
         redraw()
     }
 
-    func mouseUp(_ point: CGPoint) {
+    /// The button came up. A dragged box captures right here, unless Return must confirm it.
+    /// `missed` is a release that never arrived as an event (see mouseMoved).
+    func mouseUp(_ point: CGPoint, missed: Bool = false) {
         pointer = point
         let changed = gestureChanged
         let pressedInsideBox = moveOffset != nil
         dragStart = nil
         moveOffset = nil
         gestureChanged = false
-        if !changed, mode == .area || mode == .select {
-            // A click on a box whose pause was stopped captures it, as the notice says.
-            if pressedInsideBox, pausedNoticeWasShown, let sel = selection {
-                finishArea(sel)
+        if mode == .ruler {
+            if let sel = selection { finishRuler(sel) }
+            return
+        }
+        guard mode == .area || mode == .select else { return }
+        if !changed {
+            // A box waiting for Return: a click on it captures it too.
+            if pressedInsideBox, let sel = selection {
+                finishArea(sel, by: "click")
                 return
             }
             // Scrolling capture: a single click picks the part of the window under it that scrolls.
-            if pickScroll, mode == .select, !pressedInsideBox, windowUnder(point) != nil {
+            if pickScroll, mode == .select, windowUnder(point) != nil {
                 pickScrollTarget(at: point)
                 return
             }
         }
-        pausedNoticeWasShown = false
         guard let sel = selection else { redraw(); return }
-        if mode == .ruler {
-            finishRuler(sel)
+        // A stray click or a sliver is not a selection. Drop it, so no box is ever left that only
+        // Return could take; the next drag starts afresh.
+        guard sel.width >= Self.minimumSide, sel.height >= Self.minimumSide else {
+            selection = nil
+            redraw()
             return
         }
-        // A stray click draws a sliver; only Return captures that.
-        guard changed, sel.width >= 4, sel.height >= 4 else { redraw(); return }
-        guard let delay = releaseDelay else { redraw(); return }
-        if delay <= 0 {
-            finishArea(sel)
-        } else {
-            releasePoint = point
-            releaseTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
-                Task { @MainActor in
-                    guard let self, let sel = self.selection else { return }
-                    self.finishArea(sel)
-                }
-            }
+        if confirmWithReturn {
+            redraw()
+            return
         }
-        redraw()
+        finishArea(sel, by: missed ? "missed-release" : "release")
     }
 
     func mouseMoved(_ point: CGPoint) {
-        pointer = point
-        if let release = releasePoint, hypot(point.x - release.x, point.y - release.y) > Self.releaseDeadZone {
-            pauseRelease(because: "the mouse moved")
+        // The pointer moves with no button down while a drag is still open: its mouse-up never
+        // arrived (an app tapping input, or a focus change, can swallow one). Finish the drag where
+        // it reached, as the release would have.
+        if dragStart != nil || moveOffset != nil, testScreen || NSEvent.pressedMouseButtons & 1 == 0 {
+            mouseUp(pointer, missed: true)
+            if finished { return }
         }
+        pointer = point
         if mode == .window { updateHover() }
         if pickScroll, mode == .select, selection == nil, dragStart == nil { updateScrollPick() }
         redraw()
     }
 
-    func keyDown(_ event: NSEvent) {
-        let pending = releaseTimer != nil
-        cancelRelease()
-        switch event.keyCode {
+    func keyDown(_ keyCode: UInt16) {
+        switch keyCode {
         case 53: // Esc
             Output.cancelled("escape")
         case 36, 76: // Return, Enter
             if mode == .window, let window = hoveredWindow { finishWindow(window) }
             else if let sel = selection, sel.width >= 1, sel.height >= 1 {
-                if mode == .ruler { finishRuler(sel) } else { finishArea(sel) }
+                if mode == .ruler { finishRuler(sel) } else { finishArea(sel, by: "return") }
             } else if mode == .select, options.flag("allow-screen"), let index = displayIndex(containing: pointer) {
                 finishScreen(displays[index].info)
             }
         case 49: // Space switches between area and window
-            pausedNotice = nil
             if mode == .area || mode == .select { previousMode = mode; mode = .window; selection = nil; updateHover() }
             else if mode == .window { mode = previousMode; hoveredWindow = nil }
             redraw()
         default:
-            if pending { showPaused(because: "a key was pressed") }
+            break // other keys never hold back or change a selection
         }
     }
 
-    func cancelRelease() {
-        releaseTimer?.invalidate()
-        releaseTimer = nil
-        releasePoint = nil
-    }
-
-    /// Something stopped a pending release capture: say so on screen, so it never ends silently.
-    func pauseRelease(because reason: String) {
-        guard releaseTimer != nil else { return }
-        cancelRelease()
-        showPaused(because: reason)
-    }
-
-    func showPaused(because reason: String) {
-        pausedNotice = "Paused because \(reason) · Click the box or press Return to capture · Esc to cancel"
-        redraw()
+    /// The line along the top of the screen: what to do next.
+    var hint: String {
+        switch mode {
+        case .area, .select:
+            if pendingClick != nil { return "Finding the part that scrolls… · Esc to cancel" }
+            if confirmWithReturn, selection != nil, dragStart == nil, moveOffset == nil {
+                return "Press Return or click the box to capture · Drag it to move it · Esc to cancel"
+            }
+            let then = confirmWithReturn ? ", then press Return" : ""
+            if mode == .select {
+                return pickScroll ? "Click what to scroll, or drag an area\(then) · Esc to cancel"
+                    : options.flag("allow-screen") ? "Drag an area\(then) · Space for a window · Return for the whole screen · Esc to cancel"
+                    : "Drag to choose an area\(then) · Esc to cancel"
+            }
+            return confirmWithReturn ? "Drag an area, then press Return · Space for a window · Esc to cancel"
+                                     : "Drag to capture · Space for a window · Esc to cancel"
+        case .window: return "Click a window · Space for an area · Esc to cancel"
+        case .picker: return "Click to copy a colour · Esc to cancel"
+        case .ruler: return "Drag to measure · Esc to cancel"
+        }
     }
 
     // MARK: Scrolling capture's click to pick
@@ -316,7 +360,7 @@ final class OverlayController {
             // click or the answer was for the click itself.
             if let pick, clickWindow == windowID, pick.rect.contains(click) || point == click {
                 pendingClick = nil
-                finishArea(pick.rect)
+                finishArea(pick.rect, by: "pick")
                 return
             }
             if clickWindow == nil || point == click {
@@ -350,7 +394,7 @@ final class OverlayController {
     func pickScrollTarget(at point: CGPoint) {
         guard let window = windowUnder(point) else { return }
         if let pick = scrollPick, pick.windowID == window.windowID, pick.rect.contains(point) {
-            finishArea(pick.rect)
+            finishArea(pick.rect, by: "pick")
             return
         }
         pendingClick = point
@@ -377,10 +421,9 @@ final class OverlayController {
 
     func hidePanels() { panels.forEach { $0.orderOut(nil) } }
 
-    func finishArea(_ sel: CGRect) {
+    func finishArea(_ sel: CGRect, by trigger: String) {
         guard !finished else { return }
         finished = true
-        cancelRelease()
         guard let index = displayIndex(containing: CGPoint(x: sel.midX, y: sel.midY)) else { Output.fail("The selection is off screen.") }
         let entry = displays[index]
         let local = sel.offsetBy(dx: -entry.info.frame.minX, dy: -entry.info.frame.minY)
@@ -388,7 +431,7 @@ final class OverlayController {
         var report: [String: Any] = [
             "kind": "area", "display": Int(entry.info.id), "scale": scale,
             "x": sel.minX, "y": sel.minY, "width": sel.width, "height": sel.height,
-            "localX": local.minX, "localY": local.minY,
+            "localX": local.minX, "localY": local.minY, "by": trigger,
         ]
         hidePanels()
         if mode == .select {
@@ -407,7 +450,7 @@ final class OverlayController {
     }
 
     /// A whole display, reported for recording (Return with nothing selected).
-    func finishScreen(_ info: DisplayInfo) {
+    func finishScreen(_ info: OverlayScreen) {
         guard !finished else { return }
         finished = true
         hidePanels()
@@ -486,17 +529,53 @@ final class OverlayController {
     // MARK: Scripted selection
 
     func runScript(_ script: String) {
-        let parts = script.split(separator: ":", maxSplits: 1).map(String.init)
+        let steps = script.split(separator: " ").map(String.init)
+        guard steps.count > 1 else {
+            runStep(script.trimmingCharacters(in: .whitespaces), alone: true)
+            return
+        }
+        Task { @MainActor in
+            for step in steps {
+                if step.hasPrefix("wait:") {
+                    let ms = Double(step.dropFirst(5)) ?? 0
+                    try? await Task.sleep(nanoseconds: UInt64(max(0, ms) * 1_000_000))
+                } else {
+                    self.runStep(step, alone: false)
+                }
+            }
+            let settle = self.options.double("script-settle") ?? 1500
+            try? await Task.sleep(nanoseconds: UInt64(max(0, settle) * 1_000_000))
+            if !self.finished { Output.fail("Nothing was captured. On screen: \(self.hint)", code: "waiting") }
+        }
+    }
+
+    /// One scripted step, in global points. `alone` is a whole script of one step.
+    func runStep(_ step: String, alone: Bool) {
+        let parts = step.split(separator: ":", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { Output.fail("bad --script") }
         let numbers = parts[1].split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        let point = numbers.count >= 2 ? CGPoint(x: numbers[0], y: numbers[1]) : .zero
         switch (parts[0], numbers.count) {
+        case ("down", 2):
+            if mode == .ruler { rulerStart = point; rulerEnd = point }
+            mouseDown(point)
+        case ("drag", 2):
+            if mode == .ruler { rulerEnd = point }
+            mouseDragged(point)
+        case ("up", 2):
+            mouseUp(point)
+        case ("move", 2):
+            mouseMoved(point)
+        case ("key", 1):
+            keyDown(UInt16(numbers[0]))
         case ("rect", 4):
             let start = CGPoint(x: numbers[0], y: numbers[1])
             let end = CGPoint(x: numbers[0] + numbers[2], y: numbers[1] + numbers[3])
+            // The same box again (Capture Again): it captures at once, whatever the setting.
             mouseDown(start)
             mouseDragged(end)
-            mouseUp(end)
-            if releaseDelay == nil, let sel = selection { finishArea(sel) }
+            guard let sel = selection else { Output.fail("That area is off screen.") }
+            finishArea(sel, by: "script")
         case ("window", 2):
             mode = .window
             pointer = CGPoint(x: numbers[0], y: numbers[1])
@@ -520,9 +599,11 @@ final class OverlayController {
             mouseDown(point)
             mouseUp(point)
             // The pick may wait for the other app's answer; give it a few seconds.
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 6_000_000_000)
-                if !self.finished { Output.fail("A click there picks nothing.") }
+            if alone {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 6_000_000_000)
+                    if !self.finished { Output.fail("A click there picks nothing.") }
+                }
             }
         default:
             Output.fail("bad --script")
@@ -549,7 +630,7 @@ final class OverlayView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
 
-    @MainActor private var info: DisplayInfo? {
+    @MainActor private var info: OverlayScreen? {
         guard let c = controller, displayIndex < c.displays.count else { return nil }
         return c.displays[displayIndex].info
     }
@@ -590,7 +671,7 @@ final class OverlayView: NSView {
 
     override func mouseUp(with event: NSEvent) { MainActor.assumeIsolated { controller?.mouseUp(global(event)) } }
     override func mouseMoved(with event: NSEvent) { MainActor.assumeIsolated { controller?.mouseMoved(global(event)) } }
-    override func keyDown(with event: NSEvent) { MainActor.assumeIsolated { controller?.keyDown(event) } }
+    override func keyDown(with event: NSEvent) { MainActor.assumeIsolated { controller?.keyDown(event.keyCode) } }
     override func rightMouseDown(with event: NSEvent) { Output.cancelled("right click") }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -632,18 +713,7 @@ final class OverlayView: NSView {
                 dim.setFill(); bounds.fill()
                 if displayContains(controller.pointer) { drawCrosshair(local(controller.pointer)) }
             }
-            if let notice = controller.pausedNotice {
-                drawHint(notice)
-            } else if controller.pendingClick != nil {
-                drawHint("Finding the part that scrolls… · Esc to cancel")
-            } else if controller.mode == .select {
-                drawHint(controller.pickScroll ? "Click what to scroll, or drag an area · Esc to cancel"
-                         : controller.options.flag("allow-screen") ? "Drag an area · Space for a window · Return for the whole screen · Esc to cancel"
-                         : "Drag to choose an area · Esc to cancel")
-            } else {
-                drawHint(controller.releaseDelay == nil ? "Drag, then press Return · Space for a window · Esc to cancel"
-                                                        : "Drag to capture · Space for a window · Esc to cancel")
-            }
+            drawHint(controller.hint)
         case .window:
             dim.setFill(); bounds.fill()
             if let window = controller.hoveredWindow, displayIntersects(window.frame) {
@@ -657,10 +727,10 @@ final class OverlayView: NSView {
                 let name = [window.owningApplication?.applicationName, window.title].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                 if !name.isEmpty { drawLabel(name, near: CGPoint(x: r.minX, y: r.maxY + 6), below: false) }
             }
-            drawHint("Click a window · Space for an area · Esc to cancel")
+            drawHint(controller.hint)
         case .picker:
             if displayContains(controller.pointer) { drawLoupe(at: controller.pointer) }
-            drawHint("Click to copy a colour · Esc to cancel")
+            drawHint(controller.hint)
         case .ruler:
             if let a = controller.rulerStart, let b = controller.rulerEnd, displayContains(a) {
                 let pa = local(a), pb = local(b)
@@ -672,7 +742,7 @@ final class OverlayView: NSView {
             } else if displayContains(controller.pointer) {
                 drawCrosshair(local(controller.pointer))
             }
-            drawHint("Drag to measure · Esc to cancel")
+            drawHint(controller.hint)
         }
     }
 

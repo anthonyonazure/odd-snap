@@ -21,8 +21,9 @@ internal sealed partial class AppController
     /// <summary>Shows the overlay in a mode and returns the helper's answer (null when cancelled or failed).</summary>
     private async Task<NativeResult?> OverlayAsync(string mode, string? outPath = null, params string[] extra)
     {
-        var args = new List<string> { "overlay", "--mode", mode, "--timeout", "300",
-            "--release-delay", _settings.ReleaseCaptureDelayMs.ToString(CultureInfo.InvariantCulture) };
+        var args = new List<string> { "overlay", "--mode", mode, "--timeout", "300" };
+        if (_settings.ConfirmSelectionWithEnter)
+            args.Add("--confirm-with-return");
         if (outPath is not null)
             args.AddRange(["--out", outPath]);
         args.AddRange(extra);
@@ -41,6 +42,9 @@ internal sealed partial class AppController
             NoticeWindow.Show(L.T("That didn't work"), result.Error);
             return null;
         }
+
+        if (result.String("by") is { } by)
+            MacLog.Info("overlay", $"Selection screen ({mode} mode): area chosen by {by}.");
 
         return result;
     }

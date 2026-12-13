@@ -76,6 +76,11 @@ jobs:
       - name: Run Mac tests
         run: dotnet test src/OddSnap.Mac.Tests/OddSnap.Mac.Tests.csproj -c Debug --no-build --logger "console;verbosity=normal"
 
+      # Mouse and key gestures on the selection screen's pretend display: nothing is shown and no
+      # Screen Recording is needed. Covers every case that once left an area waiting for Return.
+      - name: Play selection gestures on the native helper
+        run: scripts/mac/test-overlay.sh
+
       - name: Package OddSnap.app
         run: |
           scripts/mac/build-app.sh --arch arm64 --zip

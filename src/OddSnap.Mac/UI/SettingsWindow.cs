@@ -149,14 +149,12 @@ internal sealed class SettingsWindow : Window
     private IEnumerable<Control> CapturePage()
     {
         var delays = MacSettings.DelayChoices;
-        var release = MacSettings.ReleaseDelayChoices;
         yield return Ui.Group(null, null,
             Ui.SettingRow("Capture delay", "Time to open a menu or hover something before the capture. Also in the menu bar.",
                 Ui.Popup(delays.Select(c => c == 0 ? L.T("No delay") : $"{c} {L.T("seconds")}").ToList(), delays.ToList().IndexOf(_draft.CaptureDelaySeconds),
                     i => Change(s => s.CaptureDelaySeconds = delays[i]), 130, "Capture delay")),
-            Ui.SettingRow("When you let go of the mouse", "After dragging an area. Moving the mouse well away or pressing a key during the pause keeps the box and says so; click it or press Return to capture.",
-                Ui.Popup(release.Select(v => v switch { 0 => "Capture at once", -1 => "Wait for Return", _ => $"Capture after {v / 1000.0:0.#} s" }).ToList(),
-                    release.ToList().IndexOf(_draft.ReleaseCaptureDelayMs), i => Change(s => s.ReleaseCaptureDelayMs = release[i]), 170, "When you let go of the mouse")),
+            Ui.SettingRow("Press Enter to confirm a selection", "Off: a dragged area captures the moment you let go of the mouse. On: the box stays so you can move it, and Return or a click on it captures it. Esc always cancels.",
+                Ui.Switch(_draft.ConfirmSelectionWithEnter, v => Change(s => s.ConfirmSelectionWithEnter = v), "Press Enter to confirm a selection")),
             Ui.SettingRow("Play the shutter sound", null, Ui.Switch(!_draft.MuteSounds, v => Change(s => s.MuteSounds = !v), "Play the shutter sound")),
             Ui.SettingRow("Include the window's shadow", "Window captures keep the soft shadow macOS draws around windows.",
                 Ui.Switch(_draft.IncludeWindowShadow, v => Change(s => s.IncludeWindowShadow = v), "Include the window's shadow")));

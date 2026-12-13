@@ -1,14 +1,13 @@
 using System.Diagnostics;
-using System.Globalization;
 using OddSnap.Mac.Platform;
 
 namespace OddSnap.Mac.Capture;
 
 /// <summary>
 /// Captures with OddSnap's own overlay in the native helper: the screen freezes first, then an
-/// area is dragged (it fires when the mouse comes up), or a window is clicked and captured alone
-/// with ScreenCaptureKit. Full screen captures the display under the pointer without OddSnap's
-/// own windows.
+/// area is dragged (it fires the moment the mouse comes up, unless Return must confirm it), or a
+/// window is clicked and captured alone with ScreenCaptureKit. Full screen captures the display
+/// under the pointer without OddSnap's own windows.
 /// </summary>
 internal sealed class NativeCaptureEngine : ICaptureEngine
 {
@@ -21,6 +20,8 @@ internal sealed class NativeCaptureEngine : ICaptureEngine
     public async Task<CaptureResult> CaptureAsync(CaptureRequest request, CancellationToken cancellationToken = default)
     {
         var result = await _helper.RunAsync(BuildArguments(request), cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (result.String("by") is { } by)
+            MacLog.Info("capture", $"Area chosen by {by}.");
         var outcome = Interpret(result, request.OutputPath);
         if (outcome.Outcome == CaptureOutcome.Captured && request.PlaySound)
             PlayShutter();
@@ -42,8 +43,9 @@ internal sealed class NativeCaptureEngine : ICaptureEngine
                     args.Add("--shadow");
                 break;
             default:
-                args.AddRange(["overlay", "--mode", "area", "--out", request.OutputPath, "--timeout", "300",
-                    "--release-delay", request.ReleaseDelayMs.ToString(CultureInfo.InvariantCulture)]);
+                args.AddRange(["overlay", "--mode", "area", "--out", request.OutputPath, "--timeout", "300"]);
+                if (request.ConfirmWithEnter)
+                    args.Add("--confirm-with-return");
                 if (request.IncludeWindowShadow)
                     args.Add("--shadow");
                 break;

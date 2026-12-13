@@ -14,9 +14,9 @@ public enum CaptureOutcome
     Failed
 }
 
-/// <param name="ReleaseDelayMs">For an area: how long after the mouse comes up the capture fires
-/// (0 at once, a pause a move or key cancels, or -1 to wait for Return).</param>
-public sealed record CaptureRequest(CaptureKind Kind, string OutputPath, bool PlaySound, bool IncludeWindowShadow, int ReleaseDelayMs = 500)
+/// <param name="ConfirmWithEnter">For an area: the box waits for Return (or a click on it) instead
+/// of capturing the moment the mouse comes up. Off unless the person turned it on.</param>
+public sealed record CaptureRequest(CaptureKind Kind, string OutputPath, bool PlaySound, bool IncludeWindowShadow, bool ConfirmWithEnter = false)
 {
     /// <summary>A scripted overlay selection, for automated checks.</summary>
     public string? Script { get; init; }

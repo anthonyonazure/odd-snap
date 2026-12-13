@@ -63,12 +63,19 @@ internal sealed class MacSettings
     public static IReadOnlyList<int> DelayChoices { get; } = [0, 3, 5, 10];
 
     /// <summary>
-    /// How long after the mouse comes up a dragged area captures by itself: 0 at once, a pause that
-    /// a move or a key cancels, or -1 to wait for Return.
+    /// "Press Enter to confirm a selection". Off (the default): a dragged area captures the moment
+    /// the mouse comes up, every time. On: the box stays until Return, Enter or a click on it. This
+    /// is the only thing that ever makes a selection wait for Return.
     /// </summary>
-    public int ReleaseCaptureDelayMs { get; set; } = 500;
+    public bool ConfirmSelectionWithEnter { get; set; }
 
-    public static IReadOnlyList<int> ReleaseDelayChoices { get; } = [0, 300, 500, 1000, -1];
+    /// <summary>
+    /// The setting this replaced: milliseconds to wait after the mouse came up, or -1 to wait for
+    /// Return. Read once so a "Wait for Return" choice carries over; never written back.
+    /// </summary>
+    [JsonPropertyName("ReleaseCaptureDelayMs")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? LegacyReleaseCaptureDelayMs { get; set; }
 
     // Text recognition and translation (all on the Mac).
     public string OcrLanguages { get; set; } = "";
@@ -140,8 +147,10 @@ internal sealed class MacSettings
             AfterCapture = AfterCaptureAction.PreviewAndCopy;
         if (!DelayChoices.Contains(CaptureDelaySeconds))
             CaptureDelaySeconds = 0;
-        if (!ReleaseDelayChoices.Contains(ReleaseCaptureDelayMs))
-            ReleaseCaptureDelayMs = 500;
+        // Only the old "Wait for Return" choice carries over; any delay now means "at once".
+        if (LegacyReleaseCaptureDelayMs is < 0)
+            ConfirmSelectionWithEnter = true;
+        LegacyReleaseCaptureDelayMs = null;
         OcrLanguages ??= "";
         TranslateFrom = string.IsNullOrWhiteSpace(TranslateFrom) ? "auto" : TranslateFrom.Trim();
         TranslateTo = string.IsNullOrWhiteSpace(TranslateTo) ? "en" : TranslateTo.Trim();
