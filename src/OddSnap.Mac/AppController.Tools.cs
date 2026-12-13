@@ -434,6 +434,11 @@ internal sealed partial class AppController
             {
                 ToastWindow.Show(L.T("Page cut short"), "The page was longer than OddSnap can join into one picture, so the capture stops part way down.");
             }
+            else if (stitch.StoppedEarly)
+            {
+                MacLog.Warn("scroll", "Frames stopped lining up part way down; the capture ends there.");
+                ToastWindow.Show(L.T("Page cut short"), ScrollStoppedEarlyText);
+            }
         });
 
     /// <summary>Joins the frame files, reading one at a time, and writes the PNG. Null when nothing could be joined.</summary>
@@ -464,6 +469,11 @@ internal sealed partial class AppController
     internal const string ScrollDidNotMoveText =
         "The window didn't move when OddSnap scrolled it, so this capture is one screen. " +
         "If the page was already at the bottom, scroll back up and try again.";
+
+    /// <summary>Shown when frames stopped lining up part way down the page.</summary>
+    internal const string ScrollStoppedEarlyText =
+        "Part way down, the pieces stopped lining up, so the capture ends there and the rest of the page is missing. " +
+        "Try again, or click just the part that scrolls.";
 
     /// <summary>Shown when the window moved but no frame could be lined up with the first, so nothing was saved.</summary>
     internal const string ScrollCouldNotJoinText =

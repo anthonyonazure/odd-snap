@@ -451,6 +451,7 @@ public sealed class StitcherTests
         using var image = result.Image!;
 
         Assert.Equal(0, result.FramesUnmatched);
+        Assert.False(result.StoppedEarly);
         Assert.InRange(image.Height, page.Height, page.Height + 6);
         for (var y = 0; y < page.Height; y += 5)
         {
@@ -460,6 +461,29 @@ public sealed class StitcherTests
                 Assert.Equal(page.GetPixel(x, y), image.GetPixel(x, y));
         }
 
+        page.Dispose();
+        frames.ForEach(f => f.Dispose());
+    }
+
+    [Fact]
+    public void FramesThatStopLiningUpPartWaySaySo()
+    {
+        var (page, frames) = MakeFeed(frames: 6, step: 140);
+        var random = new Random(5);
+        for (var i = 3; i < frames.Count; i++)
+        {
+            // From the fourth frame on, something else entirely.
+            for (var y = 0; y < frames[i].Height; y++)
+                for (var x = 0; x < frames[i].Width; x++)
+                    frames[i].SetPixel(x, y, new SKColor((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256)));
+        }
+
+        var result = ScrollStitcher.Stitch(frames);
+
+        Assert.Equal(3, result.FramesUsed);
+        Assert.True(result.StoppedEarly);
+        Assert.False(result.NothingJoined);
+        result.Image?.Dispose();
         page.Dispose();
         frames.ForEach(f => f.Dispose());
     }

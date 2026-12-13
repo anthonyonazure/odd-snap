@@ -12,6 +12,12 @@ internal sealed record StitchResult(SKBitmap? Image, int FramesUsed, int FramesS
     public bool NothingJoined => FramesUsed == 1 && FramesUnmatched > 0;
 
     /// <summary>
+    /// Frames stopped lining up part way down, before the end of the page was reached, so the result
+    /// ends there. (Frames past the end that don't line up, while something plays, lose nothing.)
+    /// </summary>
+    public bool StoppedEarly { get; init; }
+
+    /// <summary>
     /// The columns that scrolled, in frame pixels, when still parts stood beside them (side columns
     /// that stay put, as on X); null when the whole width scrolled.
     /// </summary>
@@ -140,6 +146,7 @@ internal static class ScrollStitcher
 
         var usual = UsualStep(nextTo, height);
         var ended = false;
+        var unmatchedSinceJoin = false;
         for (var i = 1; i < count; i++)
         {
             if (rows[i] is null)
@@ -157,6 +164,7 @@ internal static class ScrollStitcher
             {
                 skipped++;
                 unmatched++;
+                unmatchedSinceJoin = true;
                 notes.Add($"Frame {i + 1} did not line up with the one before.");
                 continue;
             }
@@ -194,6 +202,7 @@ internal static class ScrollStitcher
             rowsSoFar += alignment.Shift.Value;
             keptIndex = i;
             used++;
+            unmatchedSinceJoin = false;
         }
 
         if (bottom > 0)
@@ -258,7 +267,12 @@ internal static class ScrollStitcher
             }
         }
 
-        return new StitchResult(output, used, skipped, notes, truncated) { FramesUnmatched = unmatched, MovingPart = part };
+        return new StitchResult(output, used, skipped, notes, truncated)
+        {
+            FramesUnmatched = unmatched,
+            MovingPart = part,
+            StoppedEarly = used > 1 && unmatchedSinceJoin && !ended && !truncated,
+        };
     }
 
     /// <summary>How frame b lines up with frame a: the shift, and which sample columns moved with the page.</summary>
