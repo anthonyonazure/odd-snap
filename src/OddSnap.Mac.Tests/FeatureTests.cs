@@ -432,6 +432,39 @@ public sealed class StitcherTests
     }
 
     [Fact]
+    public void BouncingAtTheEndOfThePageAddsNothing()
+    {
+        // Past the end, each scroll makes the page bounce: the view moves up a few rows and back.
+        var (page, frames) = MakeFeed(frames: 6, step: 140, videoTop: 286, videoBottom: 334);
+        var last = frames[^1];
+        for (var i = 0; i < 10; i++)
+        {
+            var lift = i % 2 == 0 ? 6 + i : 0;
+            var bounce = new SKBitmap(last.Width, last.Height);
+            bounce.Erase(SKColors.Black);
+            using (var canvas = new SKCanvas(bounce))
+                canvas.DrawBitmap(last, new SKRect(0, lift, last.Width, last.Height), new SKRect(0, 0, last.Width, last.Height - lift));
+            frames.Add(bounce);
+        }
+
+        var result = ScrollStitcher.Stitch(frames);
+        using var image = result.Image!;
+
+        Assert.Equal(0, result.FramesUnmatched);
+        Assert.InRange(image.Height, page.Height, page.Height + 6);
+        for (var y = 0; y < page.Height; y += 5)
+        {
+            if (y is >= 286 and < 334)
+                continue;
+            for (var x = 70; x < 170; x += 9)
+                Assert.Equal(page.GetPixel(x, y), image.GetPixel(x, y));
+        }
+
+        page.Dispose();
+        frames.ForEach(f => f.Dispose());
+    }
+
+    [Fact]
     public void OnlyAVideoChangingIsNotAScroll()
     {
         var (page, frames) = MakeFeed(frames: 4, step: 0, videoTop: 40, videoBottom: 120);

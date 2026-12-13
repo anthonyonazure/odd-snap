@@ -138,7 +138,8 @@ internal static class ScrollStitcher
                 nextTo[i] = Align(rows[i - 1]!, rows[i]!, top, bottom, height);
         }
 
-        var usual = UsualStep(nextTo, NearUsual(height));
+        var usual = UsualStep(nextTo, height);
+        var ended = false;
         for (var i = 1; i < count; i++)
         {
             if (rows[i] is null)
@@ -166,6 +167,17 @@ internal static class ScrollStitcher
                 continue;
             }
 
+            // A step much shorter than usual reaches the end of the page. Past it, scrolling only makes
+            // the page bounce (elastic overscroll), which looks like tiny steps; those add nothing.
+            // A full step again (a feed that loaded more) still counts.
+            var shortStep = usual is { } full && alignment.Shift.Value * 2 < full;
+            if (shortStep && ended)
+            {
+                skipped++;
+                continue;
+            }
+
+            ended |= shortStep;
             if (rowsSoFar + alignment.Shift.Value + bottom > maxRows)
             {
                 truncated = true;
@@ -261,10 +273,13 @@ internal static class ScrollStitcher
     /// <summary>
     /// The usual scroll step: the middle of the sure steps, when at least two of them agree with it.
     /// Every step scrolls the same distance except the last, so it settles frames a video left unclear.
+    /// Only steps of a fifth of the frame or more count: OddSnap scrolls about 70% of the view each
+    /// time, and the tiny shifts of a page bouncing at its end are not scroll steps.
     /// </summary>
-    private static int? UsualStep(IEnumerable<Alignment?> alignments, int near)
+    private static int? UsualStep(IEnumerable<Alignment?> alignments, int height)
     {
-        var sure = alignments.Where(a => a is { Sure: true, Shift: > 0 }).Select(a => a!.Value.Shift!.Value).Order().ToList();
+        var near = NearUsual(height);
+        var sure = alignments.Where(a => a is { Sure: true, Shift: > 0 } && a.Value.Shift * 5 >= height).Select(a => a!.Value.Shift!.Value).Order().ToList();
         if (sure.Count < 2)
             return null;
         var middle = sure[sure.Count / 2];
@@ -336,6 +351,33 @@ internal static class ScrollStitcher
             }
         }
 
+        // The view can also move back: a page that bounced at its end springs back. That is not a
+        // step down the page, and it must not be taken for one.
+        var back = 0;
+        var backScore = double.MaxValue;
+        for (var shift = 1; shift <= body / 3; shift++)
+        {
+            var n = (bodyEnd - shift - top + 1) / 2;
+            if (n == 0)
+                continue;
+            var stride = SpreadStride(n);
+            double total = 0;
+            var count = 0;
+            for (var k = 0; k < n; k++)
+            {
+                var r = top + shift + 2 * (int)((long)k * stride % n);
+                if (r >= bodyEnd)
+                    continue;
+                total += Math.Min(ScoreCap, Difference(a[r - shift], b[r], columns));
+                count++;
+                if (count >= 12 && total / count > Math.Min(bestScore, backScore) * 1.5 + 4)
+                    break;
+            }
+
+            if (count > 0 && total / count < backScore)
+                (back, backScore) = (shift, total / count);
+        }
+
         if (best is null)
             return new Alignment(null, null);
         var s = best.Value;
@@ -356,8 +398,13 @@ internal static class ScrollStitcher
                 stillMatched++;
         }
 
-        if (stillTotal / stillCount <= bestScore)
+        if (stillTotal / stillCount <= Math.Min(bestScore, backScore))
             return stillMatched >= MinUnsureRows ? new Alignment(0, null) : new Alignment(null, null);
+        // A spring back matches nearly every row that shows something; a video-filled overlap can
+        // merely score better backwards without that.
+        var movedBack = back > 0 && backScore < bestScore && MatchedShare(a, b, columns, -back, top, bodyEnd) >= MinMatchedShare;
+        if (movedBack)
+            return new Alignment(-back, null);
 
         // The moving part: the changed columns whose typical row matches at this shift. When a video
         // fills most of the overlap, few columns qualify, so the rows are then judged on all changed ones.
@@ -409,7 +456,7 @@ internal static class ScrollStitcher
         // Nothing clear: a video or plain background filled the overlap, so no shift can be told from
         // it. The frame changed, so it moved; unless a shift elsewhere clearly beats it, it moved
         // exactly the usual step (the scrolling itself is the same each time).
-        if (usual is not { } usualStep || usualStep > body - minOverlap || (clear && Math.Abs(s - usualStep) > near))
+        if (usual is not { } usualStep || usualStep > body - minOverlap || (clear && Math.Abs(s - usualStep) > near) || movedBack)
             return new Alignment(null, null);
         return !clear || Score(a, b, columns, usualStep, top, bodyEnd) <= bestScore + ClearMargin
             ? new Alignment(usualStep, new bool[Samples], Sure: false)
@@ -493,6 +540,23 @@ internal static class ScrollStitcher
         }
 
         return counts.Count == 0 ? SKColors.White : new SKColor(counts.MaxBy(kv => kv.Value).Key);
+    }
+
+    /// <summary>The share of rows that show something and match at <paramref name="shift"/> (b's row r against a's row r + shift), every other row.</summary>
+    private static double MatchedShare(byte[][] a, byte[][] b, int[] columns, int shift, int top, int bodyEnd)
+    {
+        var shown = 0;
+        var matched = 0;
+        for (var r = Math.Max(top, top - shift); r < bodyEnd && r + shift < bodyEnd; r += 2)
+        {
+            if (Spread(a[r + shift], columns) <= PlainSpread && Spread(b[r], columns) <= PlainSpread)
+                continue;
+            shown++;
+            if (Difference(a[r + shift], b[r], columns) <= MatchTolerance)
+                matched++;
+        }
+
+        return shown < MinUnsureRows ? 0 : (double)matched / shown;
     }
 
     /// <summary>The capped mean difference of every other overlap row at one shift, over the given columns.</summary>
