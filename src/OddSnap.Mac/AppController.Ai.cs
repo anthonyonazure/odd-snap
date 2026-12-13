@@ -81,7 +81,7 @@ internal sealed partial class AppController
             ? [UploadService.NormalizeAiChatUploadDestination(settings.AiChatUploadDestination)]
             : [.. LensTemporaryHosts];
 
-    private static async Task<(string? Url, string Error)> UploadForLensAsync(string filePath, UploadSettings settings)
+    private async Task<(string? Url, string Error)> UploadForLensAsync(string filePath, UploadSettings settings)
     {
         var errors = new List<string>();
         using var total = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -89,7 +89,8 @@ internal sealed partial class AppController
         {
             if (total.IsCancellationRequested)
                 break;
-            if (UploadService.GetConfigurationError(candidate, settings) is { } configuration)
+            var (prepared, configuration) = await UploadSettingsForAsync(candidate, settings);
+            if (configuration is not null)
             {
                 errors.Add($"{UploadService.GetName(candidate)}: {configuration}");
                 continue;
@@ -99,7 +100,7 @@ internal sealed partial class AppController
             host.CancelAfter(TimeSpan.FromSeconds(18));
             try
             {
-                var result = await UploadService.UploadAsync(filePath, candidate, settings, host.Token);
+                var result = await UploadService.UploadAsync(filePath, candidate, prepared, host.Token);
                 if (result.Success && !string.IsNullOrWhiteSpace(result.Url))
                     return (result.Url, "");
                 errors.Add($"{UploadService.GetName(candidate)}: {result.Error}");

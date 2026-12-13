@@ -434,7 +434,8 @@ internal sealed partial class AppController : IDisposable
         var uploadSettings = _settings.ImageUploadSettings;
         bool CardOpen() => card is { IsVisible: true };
 
-        var configurationError = UploadService.GetConfigurationError(destination, uploadSettings);
+        var (preparedSettings, configurationError) = await UploadSettingsForAsync(destination, uploadSettings);
+        uploadSettings = preparedSettings;
         if (configurationError is not null)
         {
             _history.SetUpload(output.FilePath, null, target, configurationError);
