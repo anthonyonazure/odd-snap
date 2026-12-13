@@ -50,7 +50,10 @@ software under GPL-3.0-or-later.
   (Apple's on-device super resolution on macOS 26 and later, high-quality resampling otherwise).
 - **Scrolling capture**: click the window, or the part of it that scrolls (it is outlined as the
   pointer moves over it), or drag an area, and OddSnap scrolls it and joins the frames into one
-  tall image. It needs the Accessibility switch for OddSnap.
+  tall image. Pages that scroll only in the middle (a feed such as X, with menus and side columns
+  that stay put) join on the moving part, with the still sides kept once at the top, and playing
+  videos do not stop the join. If nothing lines up, OddSnap says so and saves nothing. It needs
+  the Accessibility switch for OddSnap.
 - **Screen recording** of an area, a window or a whole screen to MP4 (with system audio and the
   microphone as options) or GIF.
 - **AI redirects** from the capture card's More menu: ChatGPT, Claude, Gemini or Google Lens, as

@@ -333,6 +333,192 @@ public sealed class StitcherTests
         frames.ForEach(f => f.Dispose());
     }
 
+    /// <summary>
+    /// A feed like X: still side columns on a black page, a middle column that scrolls, and optionally
+    /// a "video" (page rows <paramref name="videoTop"/> to <paramref name="videoBottom"/>) whose picture
+    /// changes in every frame. With <paramref name="step"/> 0 the view never moves.
+    /// </summary>
+    private static (SKBitmap Page, List<SKBitmap> Frames) MakeFeed(int frames, int step, int videoTop = -1, int videoBottom = -1)
+    {
+        const int width = 240, frameHeight = 200, left = 60, right = 180;
+        var random = new Random(7);
+        var pageHeight = frameHeight + (frames - 1) * step;
+        var middle = new SKBitmap(right - left, pageHeight);
+        for (var y = 0; y < pageHeight; y++)
+        {
+            // Lines of "text" with gaps, like posts.
+            var text = y % 24 < 16;
+            var seed = random.Next(256);
+            for (var x = 0; x < middle.Width; x++)
+            {
+                var v = text && (x / 5 + seed) % 3 != 0 ? (byte)((seed + x * 11 + y * 5) % 200 + 40) : (byte)0;
+                middle.SetPixel(x, y, new SKColor(v, v, (byte)(v / 2)));
+            }
+        }
+
+        SKColor Side(int x, int y) => (y / 30 % 2 == 0 && x % 40 > 8 && x % 40 < 30) ? new SKColor(200, 200, 210) : SKColors.Black;
+
+        var list = new List<SKBitmap>();
+        for (var i = 0; i < frames; i++)
+        {
+            var frame = new SKBitmap(width, frameHeight);
+            for (var y = 0; y < frameHeight; y++)
+            {
+                var pageY = i * step + y;
+                for (var x = 0; x < width; x++)
+                {
+                    if (x < left || x >= right)
+                        frame.SetPixel(x, y, Side(x, y));
+                    else if (pageY >= videoTop && pageY < videoBottom && x >= left + 10 && x < right - 10)
+                        frame.SetPixel(x, y, new SKColor((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256)));
+                    else
+                        frame.SetPixel(x, y, middle.GetPixel(x - left, pageY));
+                }
+            }
+
+            list.Add(frame);
+        }
+
+        var page = new SKBitmap(width, pageHeight);
+        for (var y = 0; y < pageHeight; y++)
+            for (var x = 0; x < width; x++)
+                page.SetPixel(x, y, x < left || x >= right ? SKColors.Black : middle.GetPixel(x - left, y));
+        middle.Dispose();
+        return (page, list);
+    }
+
+    [Fact]
+    public void JoinsTheMovingMiddleWhenSideColumnsStayStill()
+    {
+        var (page, frames) = MakeFeed(frames: 6, step: 140);
+        var result = ScrollStitcher.Stitch(frames);
+        using var image = result.Image!;
+
+        Assert.Equal(frames.Count, result.FramesUsed);
+        Assert.Equal(page.Height, image.Height);
+        Assert.NotNull(result.MovingPart);
+        // The middle is the page; below the first frame the sides are plain background, not repeats.
+        for (var y = 0; y < page.Height; y += 5)
+            for (var x = 70; x < 170; x += 9)
+                Assert.Equal(page.GetPixel(x, y), image.GetPixel(x, y));
+        for (var y = 260; y < page.Height; y += 7)
+            Assert.Equal(SKColors.Black, image.GetPixel(20, y));
+        Assert.Equal(frames[0].GetPixel(20, 5), image.GetPixel(20, 5));
+        page.Dispose();
+        frames.ForEach(f => f.Dispose());
+    }
+
+    [Fact]
+    public void APlayingVideoInTheOverlapDoesNotStopTheJoin()
+    {
+        // The second step's overlap (page rows 280 to 340) is mostly video.
+        var (page, frames) = MakeFeed(frames: 6, step: 140, videoTop: 286, videoBottom: 334);
+        var result = ScrollStitcher.Stitch(frames);
+        using var image = result.Image!;
+
+        Assert.Equal(frames.Count, result.FramesUsed);
+        Assert.Equal(0, result.FramesUnmatched);
+        Assert.Equal(page.Height, image.Height);
+        for (var y = 0; y < page.Height; y += 5)
+        {
+            if (y is >= 286 and < 334)
+                continue;
+            for (var x = 70; x < 170; x += 9)
+                Assert.Equal(page.GetPixel(x, y), image.GetPixel(x, y));
+        }
+
+        page.Dispose();
+        frames.ForEach(f => f.Dispose());
+    }
+
+    [Fact]
+    public void BouncingAtTheEndOfThePageAddsNothing()
+    {
+        // Past the end, each scroll makes the page bounce: the view moves up a few rows and back.
+        var (page, frames) = MakeFeed(frames: 6, step: 140, videoTop: 286, videoBottom: 334);
+        var last = frames[^1];
+        for (var i = 0; i < 10; i++)
+        {
+            var lift = i % 2 == 0 ? 6 + i : 0;
+            var bounce = new SKBitmap(last.Width, last.Height);
+            bounce.Erase(SKColors.Black);
+            using (var canvas = new SKCanvas(bounce))
+                canvas.DrawBitmap(last, new SKRect(0, lift, last.Width, last.Height), new SKRect(0, 0, last.Width, last.Height - lift));
+            frames.Add(bounce);
+        }
+
+        var result = ScrollStitcher.Stitch(frames);
+        using var image = result.Image!;
+
+        Assert.Equal(0, result.FramesUnmatched);
+        Assert.False(result.StoppedEarly);
+        Assert.InRange(image.Height, page.Height, page.Height + 6);
+        for (var y = 0; y < page.Height; y += 5)
+        {
+            if (y is >= 286 and < 334)
+                continue;
+            for (var x = 70; x < 170; x += 9)
+                Assert.Equal(page.GetPixel(x, y), image.GetPixel(x, y));
+        }
+
+        page.Dispose();
+        frames.ForEach(f => f.Dispose());
+    }
+
+    [Fact]
+    public void FramesThatStopLiningUpPartWaySaySo()
+    {
+        var (page, frames) = MakeFeed(frames: 6, step: 140);
+        var random = new Random(5);
+        for (var i = 3; i < frames.Count; i++)
+        {
+            // From the fourth frame on, something else entirely.
+            for (var y = 0; y < frames[i].Height; y++)
+                for (var x = 0; x < frames[i].Width; x++)
+                    frames[i].SetPixel(x, y, new SKColor((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256)));
+        }
+
+        var result = ScrollStitcher.Stitch(frames);
+
+        Assert.Equal(3, result.FramesUsed);
+        Assert.True(result.StoppedEarly);
+        Assert.False(result.NothingJoined);
+        result.Image?.Dispose();
+        page.Dispose();
+        frames.ForEach(f => f.Dispose());
+    }
+
+    [Fact]
+    public void OnlyAVideoChangingIsNotAScroll()
+    {
+        var (page, frames) = MakeFeed(frames: 4, step: 0, videoTop: 40, videoBottom: 120);
+        var result = ScrollStitcher.Stitch(frames);
+
+        Assert.Equal(1, result.FramesUsed);
+        Assert.Equal(0, result.FramesUnmatched);
+        Assert.False(result.NothingJoined);
+        result.Image?.Dispose();
+        page.Dispose();
+        frames.ForEach(f => f.Dispose());
+    }
+
+    [Fact]
+    public void FramesThatNeverLineUpJoinNothing()
+    {
+        var (_, first) = MakeFeed(frames: 1, step: 0);
+        using var other = new SKBitmap(240, 200);
+        var random = new Random(3);
+        for (var y = 0; y < 200; y++)
+            for (var x = 0; x < 240; x++)
+                other.SetPixel(x, y, new SKColor((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256)));
+        var result = ScrollStitcher.Stitch([first[0], other]);
+
+        Assert.True(result.NothingJoined);
+        Assert.Equal(1, result.FramesUnmatched);
+        result.Image?.Dispose();
+        first.ForEach(f => f.Dispose());
+    }
+
     [Fact]
     public void BlankOverlapCannotTellTheShift()
     {
