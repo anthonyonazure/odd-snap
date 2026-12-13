@@ -41,7 +41,10 @@ software under GPL-3.0-or-later.
   link, or move a capture to the Trash. It uses the same SQLite format as the Windows app.
 - **Uploads** to the same destinations as Windows (Imgur, ImgBB, Catbox, S3, SFTP, WebDAV,
   GitHub, a custom HTTP endpoint and more). The link is copied after each upload. Passwords,
-  tokens and API keys are kept in the macOS Keychain, never in the settings file.
+  tokens and API keys are kept in the macOS Keychain, never in the settings file. OneDrive signs
+  in instead of taking a pasted token: **Sign In** in Settings, Uploads opens Microsoft's page in
+  the browser for a personal Microsoft account, and OddSnap stays signed in (the renewable
+  sign-in is kept in the Keychain). Each upload gets a link anyone with it can open.
 - **Text recognition (OCR)** with Apple's Vision, on the Mac: the text is copied and shown in a
   window where it can be translated with Apple's on-device translation (macOS 26 and later, with
   the language packs from System Settings, General, Language & Region, Translation Languages).
