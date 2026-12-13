@@ -391,7 +391,11 @@ internal sealed partial class AppController
             }
             finally
             {
-                TryDeleteDirectory(dir);
+                // For checks only: ODDSNAP_KEEP_SCROLL_FRAMES=1 leaves the frames for a closer look.
+                if (Environment.GetEnvironmentVariable("ODDSNAP_KEEP_SCROLL_FRAMES") == "1")
+                    MacLog.Info("scroll", $"Kept the frames in {dir}.");
+                else
+                    TryDeleteDirectory(dir);
             }
 
             if (stitch is null)
@@ -403,11 +407,27 @@ internal sealed partial class AppController
 
             var stoppedBy = result.String("stoppedBy");
             MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {stoppedBy}, scrolled with {result.String("style") ?? "?"} steps{(result.Bool("swipesOnly") == true ? " (swipes only: another app on this Mac changes scrolling)" : "")}{(stitch.Truncated ? ", cut at the size limit" : "")}.");
+            if (stitch.Notes.Count > 0)
+                MacLog.Info("scroll", "Joining: " + string.Join(" ", stitch.Notes.Take(4)) + (stitch.Notes.Count > 4 ? $" ({stitch.Notes.Count - 4} more)" : ""));
+            if (stitch.MovingPart is { } part)
+                MacLog.Info("scroll", $"Only the middle scrolled (pixels {part.Left} to {part.Right}); the still sides are kept once, at the top.");
+            if (stitch.NothingJoined)
+            {
+                // One screen would look like a finished scroll, so save nothing and say why.
+                TryDelete(joined);
+                MacLog.Warn("scroll", "The window moved, but no frame lined up with the first; saved nothing.");
+                NoticeWindow.Show(L.T("Couldn't join the page"), ScrollCouldNotJoinText);
+                return;
+            }
+
             await FinishCaptureAsync(joined, MacShell.FrontmostAppName());
-            if (stoppedBy == "no-movement")
+            // Frames that changed only where something plays in place (a video) did not scroll either.
+            if (stoppedBy == "no-movement" || (frames.Count > 1 && stitch.FramesUsed == 1))
             {
                 // Say so, rather than leave one screen looking like a finished scroll.
-                MacLog.Warn("scroll", "Nothing moved: every kind of scrolling was tried on that window.");
+                MacLog.Warn("scroll", stoppedBy == "no-movement"
+                    ? "Nothing moved: every kind of scrolling was tried on that window."
+                    : "Nothing scrolled: only something playing in place (a video) changed.");
                 ToastWindow.Show(L.T("Nothing scrolled"), ScrollDidNotMoveText);
             }
             else if (stitch.Truncated)
@@ -444,6 +464,11 @@ internal sealed partial class AppController
     internal const string ScrollDidNotMoveText =
         "The window didn't move when OddSnap scrolled it, so this capture is one screen. " +
         "If the page was already at the bottom, scroll back up and try again.";
+
+    /// <summary>Shown when the window moved but no frame could be lined up with the first, so nothing was saved.</summary>
+    internal const string ScrollCouldNotJoinText =
+        "OddSnap scrolled the window, but the pieces didn't line up, so it saved nothing rather than one screen. " +
+        "Try again, or click just the part that scrolls instead of dragging a box around the whole window.";
 
     private void ShowAccessibilityHelp()
     {
