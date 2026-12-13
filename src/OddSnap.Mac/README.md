@@ -41,8 +41,9 @@ software under GPL-3.0-or-later.
   with what can be done next: Copy, Save As, Markup, Show in Finder, Copy Text, Translate Text,
   Scan QR Code, Pin to Screen, Sticker, Upscale, Visual Search (Google Lens), Ask AI, Share (the
   Mac's own Share menu), Open In (any app that opens images), Copy as File, Capture Again, Record
-  This Area, Move to Trash, and Upload when a destination is set. Settings, Capture, On the card
-  hides the ones you don't use. A pinned capture floats above other windows; drag it to move it,
+  This Area, Move to Trash, and Upload when a destination is set. Click the picture to mark it up,
+  or drag it into Finder, Mail, a chat or a document to drop the file there. Settings, Capture, On
+  the card hides the ones you don't use. A pinned capture floats above other windows; drag it to move it,
   and Esc or a double-click closes it.
 - **Markup editor**: arrow, box, pen, highlighter and redact (a solid box), six colours, three
   line weights, undo and redo. Done writes the marks into the capture and copies it.

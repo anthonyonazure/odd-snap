@@ -42,6 +42,16 @@ public sealed class AfterCaptureTests
     }
 
     [Fact]
+    public void AskAiLeavesTheCardWhenItWouldRepeatVisualSearch()
+    {
+        // Google Lens is the default AI choice, and Visual Search already sends the picture there.
+        Assert.DoesNotContain(AfterCaptureActions.Visible([], OddSnap.Services.AiChatProvider.GoogleLens), a => a.Id == "ask-ai");
+        Assert.DoesNotContain(AfterCaptureActions.Visible([], OddSnap.Services.AiChatProvider.None), a => a.Id == "ask-ai");
+        Assert.Contains(AfterCaptureActions.Visible([], OddSnap.Services.AiChatProvider.Claude), a => a.Id == "ask-ai");
+        Assert.Contains(AfterCaptureActions.Visible([], OddSnap.Services.AiChatProvider.GoogleLens), a => a.Id == "visual-search");
+    }
+
+    [Fact]
     public void TheHelperReportsWhereACaptureWas()
     {
         using var home = new TempHome();

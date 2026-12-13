@@ -15,7 +15,7 @@ using OddSnap.Mac.Services;
 namespace OddSnap.Mac.UI;
 
 /// <summary>
-/// The card that appears in the corner after a capture, OddSnap's toast: a preview, what already
+/// The card that appears after a capture (just under it, or in the corner), OddSnap's toast: a preview, what already
 /// happened (copied, saved), and the next steps. It never takes focus from the app the person is
 /// working in, and it leaves on its own unless hovered. Its layout follows the menu style: Menu
 /// (buttons, with More opening a native menu), Panel (every action as a tile) or Icon bar (the
@@ -24,6 +24,10 @@ namespace OddSnap.Mac.UI;
 internal sealed class CaptureCardWindow : Window
 {
     private const double CardWidth = 320;
+
+    /// <summary>How far, in points, the pointer moves with the button down before a press on the picture becomes a drag.</summary>
+    private const double DragThreshold = 4;
+
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(7);
 
     /// <summary>One thing the card can do with the capture.</summary>
@@ -64,11 +68,35 @@ internal sealed class CaptureCardWindow : Window
             Height = 162,
             Cursor = new Cursor(StandardCursorType.Hand),
         };
-        ToolTip.SetTip(preview, "Open in the editor");
+        // A click opens the editor; dragging the picture out drops the file into another app
+        // (Finder, Mail, a chat or a document), as the Mac's own screenshot thumbnail does.
+        ToolTip.SetTip(preview, "Click to mark up, or drag into another app");
+        Point? pressedAt = null;
+        Task<IStorageFile?>? dragFile = null;
         preview.PointerPressed += (_, e) =>
         {
-            if (e.GetCurrentPoint(preview).Properties.IsLeftButtonPressed)
-                Edit();
+            if (!e.GetCurrentPoint(preview).Properties.IsLeftButtonPressed)
+                return;
+            pressedAt = e.GetPosition(preview);
+            // Looked up on the press, so the drag can start as soon as the pointer moves.
+            dragFile = File.Exists(_output.FilePath) ? StorageProvider.TryGetFileFromPathAsync(_output.FilePath) : null;
+        };
+        preview.PointerMoved += async (_, e) =>
+        {
+            if (pressedAt is not { } start || !e.GetCurrentPoint(preview).Properties.IsLeftButtonPressed)
+                return;
+            var now = e.GetPosition(preview);
+            if (Math.Abs(now.X - start.X) < DragThreshold && Math.Abs(now.Y - start.Y) < DragThreshold)
+                return;
+            pressedAt = null;
+            await DragOutAsync(e, dragFile);
+        };
+        preview.PointerReleased += (_, e) =>
+        {
+            if (pressedAt is null || e.InitialPressMouseButton != MouseButton.Left)
+                return;
+            pressedAt = null;
+            Edit();
         };
 
         _status = Ui.Caption(StatusText(output, afterCapture));
@@ -83,7 +111,7 @@ internal sealed class CaptureCardWindow : Window
 
         // The same actions in every layout, from AfterCaptureActions less the ones hidden in
         // Settings; tools that hand the capture on close the card.
-        var visible = AfterCaptureActions.Visible(_controller.Settings.HiddenCardActions);
+        var visible = AfterCaptureActions.Visible(_controller.Settings.HiddenCardActions, _controller.Settings.ImageUploadSettings.AiChatProvider);
         var basics = visible.Where(a => a.Group == AfterCaptureGroup.Basic).Select(ToCardAction).ToList();
         var toolInfos = visible.Where(a => a.Group != AfterCaptureGroup.Basic).ToList();
         var tools = toolInfos.Select(ToCardAction).ToList();
@@ -232,6 +260,40 @@ internal sealed class CaptureCardWindow : Window
                 Close();
         };
         Closed += (_, _) => _timer.Stop();
+    }
+
+    /// <summary>
+    /// Drags the capture's file out of the card. The card stays while the drag is under way and
+    /// leaves on its usual timer afterwards.
+    /// </summary>
+    private async Task DragOutAsync(PointerEventArgs trigger, Task<IStorageFile?>? lookup)
+    {
+        var file = lookup is null ? null : await lookup;
+        if (file is null)
+        {
+            _status.Text = "The file is no longer where OddSnap saved it.";
+            return;
+        }
+
+        var item = new DataTransferItem();
+        item.SetFile(file);
+        var transfer = new DataTransfer();
+        transfer.Add(item);
+        _busy = true;
+        _timer.Stop();
+        try
+        {
+            var effect = await DragDrop.DoDragDropAsync(trigger, transfer, DragDropEffects.Copy);
+            MacLog.Info("card", effect == DragDropEffects.None ? "Dragged the capture out; not dropped anywhere." : "Dragged the capture out as a file.");
+            if (effect != DragDropEffects.None)
+                _status.Text = "Dropped as a file.";
+        }
+        finally
+        {
+            _busy = false;
+            if (IsVisible && !IsPointerOver)
+                _timer.Start();
+        }
     }
 
     /// <summary>A tool that hands the capture on: start it, then close the card.</summary>

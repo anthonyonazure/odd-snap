@@ -244,7 +244,8 @@ final class MenuBarHost: NSObject, NSMenuDelegate {
         statusItem.menu?.cancelTracking()
         let pointer = NSEvent.mouseLocation
         if model.state.style == "menu" {
-            buildMenu(model.state).popUp(positioning: nil, at: pointer, in: nil)
+            let menu = buildMenu(model.state)
+            menu.popUp(positioning: nil, at: Self.fitted(pointer, for: menu), in: nil)
         } else {
             showPanel(at: pointer)
         }
@@ -333,6 +334,18 @@ final class MenuBarHost: NSObject, NSMenuDelegate {
         return menu
     }
 
+    /// Where to pop up a menu so all of it shows: its top-left corner at the point, moved up when
+    /// it would run past the bottom of the screen, where macOS would otherwise make it scroll.
+    private static func fitted(_ point: NSPoint, for menu: NSMenu) -> NSPoint {
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main else { return point }
+        let visible = screen.visibleFrame
+        var fitted = point
+        if fitted.y - menu.size.height < visible.minY {
+            fitted.y = min(visible.maxY, visible.minY + menu.size.height)
+        }
+        return fitted
+    }
+
     /// A message's x and y, which OddSnap measures from the top left of the main display, as an
     /// AppKit point (from the bottom left). Nil when the message has none.
     private static func anchor(_ object: [String: Any]) -> NSPoint? {
@@ -383,6 +396,7 @@ final class MenuBarHost: NSObject, NSMenuDelegate {
             let icon = workspace.icon(forFile: app.path)
             icon.size = NSSize(width: 16, height: 16)
             item.image = icon
+            Self.showImage(item)
             menu.addItem(item)
             if app == preferred && apps.count > 1 { menu.addItem(.separator()) }
         }
@@ -391,7 +405,7 @@ final class MenuBarHost: NSObject, NSMenuDelegate {
             none.isEnabled = false
             menu.addItem(none)
         }
-        menu.popUp(positioning: nil, at: point, in: nil)
+        menu.popUp(positioning: nil, at: Self.fitted(point, for: menu), in: nil)
         guard !chooser.chosen.isEmpty else {
             Output.progress(["event": "open-with", "app": ""])
             return
@@ -421,7 +435,7 @@ final class MenuBarHost: NSObject, NSMenuDelegate {
             Self.showImage(item)
             menu.addItem(item)
         }
-        menu.popUp(positioning: nil, at: anchor ?? NSEvent.mouseLocation, in: nil)
+        menu.popUp(positioning: nil, at: Self.fitted(anchor ?? NSEvent.mouseLocation, for: menu), in: nil)
         Output.progress(["event": "popup", "token": token, "id": chooser.chosen])
     }
 
