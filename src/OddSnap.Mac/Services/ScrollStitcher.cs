@@ -200,7 +200,7 @@ internal static class ScrollStitcher
             pieces.Add((keptIndex, height - bottom, bottom));
         // The moving part: columns that moved with the page in at least a third of the joined steps,
         // so one odd step (side columns nudged a pixel at the very end) cannot widen it.
-        var part = MovingSpan(votes.Select(v => v > 0 && v * 3 >= used - 1).ToArray(), width);
+        var part = MovingSpan(votes.Select(v => v > 0 && v * 3 >= used - 1).ToArray(), width, rows[0]!);
 
         // Pass 2: draw the pieces, reading each frame once more, in order.
         var total = pieces.Sum(p => p.Count);
@@ -507,19 +507,43 @@ internal static class ScrollStitcher
     private static int SampleX(int i, int width) => (int)((i + 0.5) * Usable(width) / Samples);
 
     /// <summary>
-    /// The pixel columns the moving sample columns cover, one sample wider on each side so the
-    /// moving part's own edges (a border line) come along; null when that is most of the width.
+    /// The pixel columns the moving sample columns cover, widened over up to three mostly plain
+    /// columns on each side (background, or the moving part's own border line), so the border comes
+    /// along without repeating anything beside it. Null when that is most of the width.
     /// </summary>
-    internal static (int Left, int Right)? MovingSpan(bool[] moving, int width)
+    internal static (int Left, int Right)? MovingSpan(bool[] moving, int width, byte[][] first)
     {
-        var first = Array.IndexOf(moving, true);
-        var last = Array.LastIndexOf(moving, true);
-        if (first < 0)
+        var start = Array.IndexOf(moving, true);
+        var end = Array.LastIndexOf(moving, true);
+        if (start < 0)
             return null;
-        first = Math.Max(0, first - 1);
-        last = Math.Min(Samples - 1, last + 1);
-        var left = first * Usable(width) / Samples;
-        var right = last == Samples - 1 ? width : (last + 1) * Usable(width) / Samples;
+        // Mostly plain: at least 95% of its rows are one shade (a border line, or background crossed
+        // only by the thin lines between posts). A column with text or buttons beside the feed is not.
+        bool Plain(int column)
+        {
+            var shades = new int[256];
+            foreach (var row in first)
+                shades[row[column]]++;
+            var best = 0;
+            for (var v = 0; v < 256; v++)
+            {
+                var near = 0;
+                for (var d = Math.Max(0, v - 6); d <= Math.Min(255, v + 6); d++)
+                    near += shades[d];
+                best = Math.Max(best, near);
+            }
+
+            return best >= first.Length * 0.95;
+        }
+
+        for (var step = 0; step < 3 && start > 0 && Plain(start - 1); step++)
+            start--;
+        for (var step = 0; step < 3 && end < Samples - 1 && Plain(end + 1); step++)
+            end++;
+        // Halfway to the next sample on each side, where a border line between two samples sits.
+        var spacing = Usable(width) / (double)Samples;
+        var left = Math.Max(0, (int)(SampleX(start, width) - spacing / 2));
+        var right = end == Samples - 1 ? width : Math.Min(width, (int)(SampleX(end, width) + spacing / 2) + 1);
         return right - left >= width * 0.9 ? null : (left, right);
     }
 
