@@ -401,32 +401,8 @@ internal static class ScrollStitcher
                 (back, backScore) = (shift, total / count);
         }
 
-        // When nothing lines up, the change may simply be confined to one block (a video playing on
-        // a page that did not move): everything that changed lies within part of the height, and rows
-        // that show something next to it are unchanged in place. A scroll changes the whole height.
-        Alignment Unmatched()
-        {
-            int first = -1, last = -1, unchanged = 0;
-            for (var r = 0; r < height; r += 2)
-            {
-                if (!showsA[r] && !showsB[r])
-                    continue;
-                if (Difference(a[r], b[r], columns) <= MatchTolerance)
-                {
-                    unchanged++;
-                    continue;
-                }
-
-                if (first < 0)
-                    first = r;
-                last = r;
-            }
-
-            return first >= 0 && last - first < height * 0.8 && unchanged >= 4 ? new Alignment(0, null) : new Alignment(null, null);
-        }
-
         if (best is null)
-            return Unmatched();
+            return new Alignment(null, null);
         var s = best.Value;
 
         // Staying put explains b at least as well, and plenty of rows are unchanged in place: only
@@ -448,7 +424,7 @@ internal static class ScrollStitcher
         }
 
         if (stillCount > 0 && stillTotal / stillCount <= Math.Min(bestScore, backScore))
-            return stillMatched >= MinUnsureRows ? new Alignment(0, null) : Unmatched();
+            return stillMatched >= MinUnsureRows ? new Alignment(0, null) : new Alignment(null, null);
         // A spring back matches nearly every row that shows something; a video-filled overlap can
         // merely score better backwards without that.
         var movedBack = back > 0 && backScore < bestScore && MatchedShare(a, b, columns, -back, top, bodyEnd) >= MinMatchedShare;
@@ -506,10 +482,10 @@ internal static class ScrollStitcher
         // it. The frame changed, so it moved; unless a shift elsewhere clearly beats it, it moved
         // exactly the usual step (the scrolling itself is the same each time).
         if (usual is not { } usualStep || usualStep > body - minOverlap || (clear && Math.Abs(s - usualStep) > near) || movedBack)
-            return Unmatched();
+            return new Alignment(null, null);
         return !clear || Score(a, b, columns, usualStep, top, bodyEnd) <= bestScore + ClearMargin
             ? new Alignment(usualStep, new bool[Samples], Sure: false)
-            : Unmatched();
+            : new Alignment(null, null);
     }
 
     /// <summary>Rows at the top and bottom that are the same in both frames (sticky header and footer).</summary>
