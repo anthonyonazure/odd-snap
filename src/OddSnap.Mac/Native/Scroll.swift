@@ -104,7 +104,9 @@ final class ScrollSession: @unchecked Sendable {
             var shifts: [Any] = []
             // Every step since the last kept frame moved nothing, so the page moved only by the last one.
             var stillSinceKept = true
-            // How far the kept frames have taken the page, in points.
+            // How far the kept frames have taken the page, in points, as measured: a frame kept as a
+            // misread small move still counts only its measured points here, so a page that moved by a
+            // few points of slack (the pointer beside the panel that scrolls) is not taken for progress.
             var progress = 0.0
             func keep(_ image: CGImage, expect: Int?) throws {
                 let path = (dir as NSString).appendingPathComponent(String(format: "frame-%03d.png", frames.count))
@@ -173,7 +175,7 @@ final class ScrollSession: @unchecked Sendable {
                         ? Int((movement.points * info.scale).rounded())
                         : kind == .precise && stillSinceKept ? Int((expected * info.scale).rounded()) : nil
                     try keep(image, expect: expect)
-                    progress += movement.sure && result != .unclear ? movement.points : expected
+                    progress += movement.sure ? movement.points : expected
                     kept = thumb
                     nudgeKept = result == .nudged
                     stillSinceKept = true
