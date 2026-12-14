@@ -63,10 +63,42 @@ enum ScrollSelfTest {
         // Look-alike rows repeat every 10 rows: every tenth shift matches, so nothing is sure.
         let pattern = page.prefix(10)
         let stripes = Array(repeating: Array(pattern), count: 120).flatMap { $0 }
-        let alike = ScrollMovement.measure(from: view(stripes, top: 0, height: height), to: view(stripes, top: 140, height: height))
+        let alike = ScrollMovement.measure(from: view(stripes, top: 0, height: height), to: view(stripes, top: 143, height: height))
         check(!alike.sure, "look-alike rows are never sure (got \(alike))")
         let blank = ScrollThumb(rows: height, pixels: [UInt8](repeating: 240, count: height * ScrollThumb.columns), pointsPerRow: 4)
-        check(!ScrollMovement.measure(from: blank, to: blank).sure, "a blank view is never sure")
+        let empty = ScrollMovement.measure(from: blank, to: blank)
+        check(empty.points == 0, "a blank view that did not change measures no movement (got \(empty))")
+
+        // A fixed menu down the left and a sticky header stay put while the rows beside them scroll
+        // (the test page that fooled the first version into reading 560 points as a nudge).
+        func framed(top: Int) -> ScrollThumb {
+            var pixels: [UInt8] = []
+            for r in 0..<height {
+                for c in 0..<ScrollThumb.columns {
+                    if r < 20 { pixels.append(40) } else if c < 30 { pixels.append(UInt8(200 + (r / 12) % 2 * 20)) } else { pixels.append(page[top + r][c]) }
+                }
+            }
+            return ScrollThumb(rows: height, pixels: pixels, pointsPerRow: 4)
+        }
+        let menu = ScrollMovement.measure(from: framed(top: 300), to: framed(top: 440))
+        check(menu.sure && menu.points == 140 * 4, "still menu and header beside the page do not hide a step (got \(menu))")
+        let menuStill = ScrollMovement.measure(from: framed(top: 300), to: framed(top: 300))
+        check(menuStill.points == 0, "and an unmoved framed page measures zero (got \(menuStill))")
+
+        // Mostly white, with shaded bands every 30 rows and a short line of text in each: background
+        // lines up at nearly any distance, so only the rows that show something may decide.
+        var sparse: [[UInt8]] = []
+        for r in 0..<1200 {
+            let shade: UInt8 = (r / 30) % 2 == 0 ? 252 : 244
+            var row = [UInt8](repeating: shade, count: ScrollThumb.columns)
+            if r % 30 >= 12 && r % 30 < 18 {
+                let length = 10 + (r / 30 * 37) % 60
+                for c in 4..<(4 + length) { row[c] = UInt8(40 + (c * 13 + r) % 60) }
+            }
+            sparse.append(row)
+        }
+        let text = ScrollMovement.measure(from: view(sparse, top: 300, height: height), to: view(sparse, top: 445, height: height))
+        check(text.sure && text.points == 145 * 4, "a mostly white page with sparse text is measured by its text (got \(text))")
     }
 
     // MARK: Judging
@@ -128,6 +160,15 @@ enum ScrollSelfTest {
         plan = ScrollPlan(first: .precise)
         check(plan.record(.backwards) && plan.kind == .precise && !plan.forward, "a step that went backwards turns that way around")
         check(plan.record(.moved) && !plan.forward, "and keeps going the turned way")
+
+        // A page of look-alike rows: every step unclear, then the end. Nothing is turned around.
+        plan = ScrollPlan()
+        tried = []
+        for _ in 0..<5 { _ = step(.unclear) }
+        going = true
+        while going && tried.count < 20 { going = step(.ignored) }
+        check(!tried.contains(where: { $0.hasSuffix("-") }),
+              "steps that changed the view, even unmeasured, mean the page moves: nothing is tried backwards (got \(tried))")
 
         // One swipe let go by in the middle of a page does not end the capture.
         plan = ScrollPlan()

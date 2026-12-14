@@ -20,7 +20,7 @@ struct ScrollThumb {
     let pointsPerRow: Double
 
     init(_ image: CGImage, scale: Double) {
-        let rows = max(16, image.height / 4)
+        let rows = max(16, image.height / 2)
         var data = [UInt8](repeating: 0, count: Self.columns * rows)
         data.withUnsafeMutableBytes { buffer in
             if let ctx = CGContext(data: buffer.baseAddress, width: Self.columns, height: rows, bitsPerComponent: 8,
@@ -51,42 +51,105 @@ struct ScrollMovement: Equatable {
         guard a.rows == b.rows, a.rows >= 16, a.pixels.count == b.pixels.count else { return ScrollMovement(points: 0, sure: false) }
         let rows = a.rows
         let stride = ScrollThumb.columns
-        let columns = stride - ScrollThumb.rightStrip
-        let lowest = -rows * 6 / 10
-        let highest = rows * 95 / 100
-        let minimumOverlap = max(8, rows / 8)
-        var scores = [Double](repeating: .infinity, count: highest - lowest + 1)
-        a.pixels.withUnsafeBufferPointer { pa in
+        return a.pixels.withUnsafeBufferPointer { pa in
             b.pixels.withUnsafeBufferPointer { pb in
-                for shift in lowest...highest {
-                    // b's row r shows what a's row r + shift showed.
-                    let first = max(0, -shift)
-                    let end = min(rows, rows - shift)
-                    guard end - first >= minimumOverlap else { continue }
+                // Only the part that scrolls takes part, as when joining: columns that stay put in place
+                // (a fixed menu beside the page, plain margins) would match at any distance, and so would
+                // sticky bars at the top and bottom.
+                var moving: [Int] = []
+                for c in 0..<(stride - ScrollThumb.rightStrip) {
                     var total = 0
+                    for r in 0..<rows { total += abs(Int(pa[r * stride + c]) - Int(pb[r * stride + c])) }
+                    if Double(total) / Double(rows) > 1.0 { moving.append(c) }
+                }
+                // Nothing in the scrolling part changed (at most a blinking cursor or a spinner).
+                guard moving.count >= 4 else { return ScrollMovement(points: 0, sure: true) }
+                func unmovedRow(_ r: Int) -> Bool {
+                    var total = 0
+                    for c in moving { total += abs(Int(pa[r * stride + c]) - Int(pb[r * stride + c])) }
+                    return Double(total) / Double(moving.count) < 2.0
+                }
+                var top = 0
+                while top < rows / 3 && unmovedRow(top) { top += 1 }
+                var bottom = 0
+                while bottom < rows / 3 && unmovedRow(rows - 1 - bottom) { bottom += 1 }
+                let start = top
+                let end = rows - bottom
+                let body = end - start
+                guard body >= 16 else { return ScrollMovement(points: 0, sure: false) }
+
+                // Rows that show nothing in the scrolling part (plain background) match each other at any
+                // distance, so they are left out of every score, as when joining.
+                func spread(_ p: UnsafeBufferPointer<UInt8>, _ r: Int) -> Int {
+                    var low = 255
+                    var high = 0
+                    for c in moving {
+                        let v = Int(p[r * stride + c])
+                        low = min(low, v)
+                        high = max(high, v)
+                    }
+                    return high - low
+                }
+                let showsA = (0..<rows).map { spread(pa, $0) > 12 }
+                let showsB = (0..<rows).map { spread(pb, $0) > 12 }
+                func rowDifference(_ ra: Int, _ rb: Int) -> Double {
+                    var total = 0
+                    for c in moving { total += abs(Int(pa[ra * stride + c]) - Int(pb[rb * stride + c])) }
+                    return Double(total) / Double(moving.count)
+                }
+
+                let lowest = -body * 6 / 10
+                let highest = body * 95 / 100
+                let minimumOverlap = max(8, body / 8)
+                var scores = [Double](repeating: .infinity, count: highest - lowest + 1)
+                var bestScore = Double.infinity
+                for shift in lowest...highest {
+                    // b's row r shows what a's row r + shift showed, both inside the scrolling body.
+                    let first = max(start, start - shift)
+                    let last = min(end, end - shift)
+                    guard last - first >= minimumOverlap else { continue }
+                    var total = 0.0
                     var count = 0
                     var r = first
-                    while r < end {
-                        let ra = (r + shift) * stride
-                        let rb = r * stride
-                        for c in 0..<columns { total += abs(Int(pa[ra + c]) - Int(pb[rb + c])) }
-                        count += 1
-                        r += 2
+                    while r < last {
+                        if showsA[r + shift] || showsB[r] {
+                            // Capped, so a video playing in place weighs no more than a few unmatched rows.
+                            total += min(24, rowDifference(r + shift, r))
+                            count += 1
+                            // A shift that can no longer win is dropped early.
+                            if count >= 24 && total / Double(count) > bestScore * 1.5 + 4 { break }
+                        }
+                        r += 3
                     }
-                    scores[shift - lowest] = Double(total) / Double(count * columns)
+                    guard count >= 4 else { continue }
+                    let score = total / Double(count)
+                    scores[shift - lowest] = score
+                    bestScore = min(bestScore, score)
                 }
+                var best = 0
+                for i in scores.indices where scores[i] < scores[best] { best = i }
+                guard scores[best].isFinite else { return ScrollMovement(points: 0, sure: false) }
+                // Sure takes two things. Most rows that show something line up at this distance, and no
+                // distance further away comes close: pages of look-alike rows line up at many distances,
+                // and must never steer the capture.
+                let shift = best + lowest
+                var shown = 0
+                var matched = 0
+                var r = max(start, start - shift)
+                while r < min(end, end - shift) {
+                    if showsA[r + shift] || showsB[r] {
+                        shown += 1
+                        if rowDifference(r + shift, r) <= 6 { matched += 1 }
+                    }
+                    r += 1
+                }
+                let neighbourhood = max(4, body / 50)
+                var rival = Double.infinity
+                for i in scores.indices where abs(i - best) > neighbourhood { rival = min(rival, scores[i]) }
+                let sure = shown >= 8 && Double(matched) >= Double(shown) * 0.5 && rival - scores[best] >= max(1.5, scores[best])
+                return ScrollMovement(points: Double(best + lowest) * a.pointsPerRow, sure: sure)
             }
         }
-        var best = 0
-        for i in scores.indices where scores[i] < scores[best] { best = i }
-        guard scores[best].isFinite else { return ScrollMovement(points: 0, sure: false) }
-        // Neighbouring shifts score almost as well as the best one; a rival is a shift further away.
-        // Pages of look-alike rows or plain background match at many shifts, so nothing is sure there.
-        let neighbourhood = max(4, rows / 50)
-        var rival = Double.infinity
-        for i in scores.indices where abs(i - best) > neighbourhood { rival = min(rival, scores[i]) }
-        let sure = rival - scores[best] >= max(0.75, scores[best] * 0.25)
-        return ScrollMovement(points: Double(best + lowest) * a.pointsPerRow, sure: sure)
     }
 }
 
@@ -151,7 +214,8 @@ struct ScrollPlan {
     mutating func record(_ result: ScrollStepResult) -> Bool {
         switch result {
         case .moved, .unclear:
-            everMoved = everMoved || result == .moved
+            // A change OddSnap could not measure still shows the page moving.
+            everMoved = true
             failed.removeAll()
             retried = false
             return true
