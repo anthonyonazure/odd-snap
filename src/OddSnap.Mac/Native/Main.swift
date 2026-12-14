@@ -48,6 +48,8 @@ struct OddSnapNative {
             ThumbnailCommand.run(options)
         case "scroll-capture":
             ScrollCommand.run(options)
+        case "scroll-selftest":
+            ScrollSelfTest.run()
         case "menubar":
             MenuBarCommand.run(options)
         case "symbols":

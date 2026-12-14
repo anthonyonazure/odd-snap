@@ -421,7 +421,13 @@ internal sealed partial class AppController
             }
 
             var stoppedBy = result.String("stoppedBy");
-            MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {stoppedBy}, scrolled with {result.String("style") ?? "?"} steps{(result.Bool("swipesOnly") == true ? " (swipes only: another app on this Mac changes scrolling)" : "")}{(stitch.Truncated ? ", cut at the size limit" : "")}.");
+            var stopDetail = result.String("stopDetail");
+            MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {stoppedBy}{(string.IsNullOrEmpty(stopDetail) ? "" : $" ({stopDetail})")}, last scrolled with {result.String("style") ?? "?"} steps{(stitch.Truncated ? ", cut at the size limit" : "")}.");
+            // The written record of every step, so a report can be diagnosed from the log alone.
+            MacLog.Info("scroll", "Steps: " + ScrollRecord.Describe(ScrollRecord.Parse(result.Root)) + ".");
+            var tools = result.Strings("tools");
+            if (tools.Count > 0)
+                MacLog.Info("scroll", $"Apps on this Mac that can change scroll events: {string.Join(", ", tools)}; plain steps and wheel clicks were sent past them.");
             if (stitch.Notes.Count > 0)
                 MacLog.Info("scroll", "Joining: " + string.Join(" ", stitch.Notes.Take(4)) + (stitch.Notes.Count > 4 ? $" ({stitch.Notes.Count - 4} more)" : ""));
             if (stitch.MovingPart is { } part)
@@ -444,6 +450,12 @@ internal sealed partial class AppController
                     ? "Nothing moved: every kind of scrolling was tried on that window."
                     : "Nothing scrolled: only something playing in place (a video) changed.");
                 ToastWindow.Show(L.T("Nothing scrolled"), ScrollDidNotMoveText);
+            }
+            else if (stitch.ExtraRows * 5 < stitch.FrameHeight)
+            {
+                // Less than a fifth of a screen was added: say so, rather than leave one screen looking like a finished scroll.
+                MacLog.Warn("scroll", $"The page moved only {stitch.ExtraRows / Math.Max(1, result.Number("scale") ?? 2):0} points in all.");
+                ToastWindow.Show(L.T("Barely scrolled"), ScrollBarelyMovedText);
             }
             else if (stitch.Truncated)
             {
@@ -479,6 +491,11 @@ internal sealed partial class AppController
 
         return result;
     }
+
+    /// <summary>Shown when the page moved only a little in all, so the capture is about one screen.</summary>
+    internal const string ScrollBarelyMovedText =
+        "The page moved only a little when OddSnap scrolled it, so this capture is about one screen. " +
+        "If the page is longer, scroll back to the top and try again.";
 
     /// <summary>Shown when no kind of scrolling moved the window, so the capture is a single screen.</summary>
     internal const string ScrollDidNotMoveText =

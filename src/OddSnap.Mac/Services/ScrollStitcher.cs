@@ -22,6 +22,12 @@ internal sealed record StitchResult(SKBitmap? Image, int FramesUsed, int FramesS
     /// that stay put, as on X); null when the whole width scrolled.
     /// </summary>
     public (int Left, int Right)? MovingPart { get; init; }
+
+    /// <summary>The height of one frame, in pixels.</summary>
+    public int FrameHeight { get; init; }
+
+    /// <summary>How many rows the joined page has below the first frame: what scrolling added.</summary>
+    public int ExtraRows { get; init; }
 }
 
 /// <summary>
@@ -272,6 +278,8 @@ internal static class ScrollStitcher
             FramesUnmatched = unmatched,
             MovingPart = part,
             StoppedEarly = used > 1 && unmatchedSinceJoin && !ended && !truncated,
+            FrameHeight = height,
+            ExtraRows = total - height,
         };
     }
 

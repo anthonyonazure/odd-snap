@@ -2,7 +2,8 @@ import AppKit
 import ScreenCaptureKit
 
 /// Scrolling capture: scrolls the chosen area with posted scroll events and takes a frame after
-/// each step, until the content stops moving, Esc is pressed or --max-frames is reached. The pointer
+/// each step, measuring how far each step really moved the page (ScrollJudge.swift), until no way of
+/// scrolling moves it any further, Esc is pressed or --max-frames frames are kept. The pointer
 /// waits in the area's right-edge strip (where scroll bars live, and which the joining step ignores)
 /// and goes back where it was afterwards. OddSnap joins the frames into one tall image.
 /// Posting scroll events needs the Accessibility switch for OddSnap.
@@ -58,70 +59,89 @@ final class ScrollSession: @unchecked Sendable {
             let original = CGEvent(source: nil)?.location ?? .zero
             let park = CGPoint(x: area.maxX - 6, y: area.midY)
             CGWarpMouseCursorPosition(park)
-            // Natural scrolling turns posted wheel events around, so match the person's setting.
+            // Natural scrolling turns posted wheel events around, so match the person's setting. This
+            // is only the first guess: a step that goes the wrong way turns that way of scrolling around.
             let natural = UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? Bool ?? true
             let sign: Int32 = natural ? 1 : -1
             // Each step moves the content about 70% of the area, so frames overlap for joining.
             let distance = max(30, area.height * 0.72)
+            let tools = ScrollTools.rewriters()
 
-            // Apps and mouse tools take posted scrolling differently. A trackpad swipe goes first:
-            // tools that turn mouse wheels around, smooth them or speed them up (macArmyKnife,
-            // for one, counts any phaseless scroll as a mouse wheel) leave the trackpad alone. Until
-            // the content first moves, a step that changes nothing is retried as the next kind
-            // (precise steps, then mouse wheel lines) before deciding the end is reached.
-            // When another program can change scroll events on their way (a mouse tool that inverts,
-            // smooths or speeds up wheels), the phaseless kinds are at its mercy and could scroll the
-            // wrong way, so only the trackpad swipe, which such tools leave alone, is used.
-            let rewritten = ScrollStyle.scrollIsRewritten()
-            var untried = rewritten ? [] : Array(ScrollStyle.allCases.dropFirst())
-            var style = ScrollStyle.allCases[0]
-            var moved = false
+            // For checks only: ODDSNAP_SCROLL_FIRST=precise (or lines) starts with that way of scrolling.
+            let first = ProcessInfo.processInfo.environment["ODDSNAP_SCROLL_FIRST"].flatMap(ScrollPlan.Kind.init(rawValue:))
+            var plan = ScrollPlan(first: first ?? .gesture)
             var frames: [String] = []
-            var previous: [UInt8]?
-            var still = 0
+            var steps: [[String: Any]] = []
             var stoppedBy = "max-frames"
-            for index in 0..<maxFrames {
+            var stopDetail = ""
+
+            var image = try await SCK.region(info, local, content)
+            var previous = fingerprint(image)
+            var kept = ScrollThumb(image, scale: info.scale)
+            var nudgeKept = false
+            func keep(_ image: CGImage) throws {
+                let path = (dir as NSString).appendingPathComponent(String(format: "frame-%03d.png", frames.count))
+                guard writePNG(image, to: path, scale: info.scale) else { throw ScrollError.frame }
+                frames.append(path)
+                Output.progress(["event": "frame", "count": frames.count])
+            }
+            try keep(image)
+
+            // Steps that move nothing are tried other ways, so allow a few more steps than frames.
+            for number in 1...(maxFrames * 2 + 8) {
                 if stopRequested { stoppedBy = "stopped"; break }
-                let image = try await SCK.region(info, local, content)
-                let print = fingerprint(image)
-                if let previous, difference(previous, print) < 0.6 {
-                    if !moved, !untried.isEmpty {
-                        style = untried.removeFirst()
-                        Output.progress(["event": "style", "style": style.rawValue])
-                    } else {
-                        still += 1
-                        if still >= 2 { stoppedBy = moved ? "end" : "no-movement"; break }
-                    }
-                } else {
-                    if previous != nil { moved = true }
-                    still = 0
-                    let path = (dir as NSString).appendingPathComponent(String(format: "frame-%03d.png", index))
-                    guard writePNG(image, to: path, scale: info.scale) else { Output.fail("Could not write a frame.") }
-                    frames.append(path)
-                    Output.progress(["event": "frame", "count": frames.count])
-                }
-                previous = print
-                try await scroll(style, distance: distance, sign: sign, at: park)
+                if frames.count >= maxFrames { stoppedBy = "max-frames"; break }
+                let kind = plan.kind
+                let down = plan.forward
+                try await scroll(kind, distance: distance, sign: down ? sign : -sign, at: park)
                 try await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000))
+                image = try await SCK.region(info, local, content)
+                let print = fingerprint(image)
+                let unchanged = difference(previous, print) < 0.6
+                previous = print
+                let thumb = ScrollThumb(image, scale: info.scale)
+                let movement = unchanged ? ScrollMovement(points: 0, sure: true) : ScrollMovement.measure(from: kept, to: thumb)
+                let result = ScrollStepResult.judge(unchanged: unchanged, movement: movement, asked: distance)
+                var step: [String: Any] = ["n": number, "kind": kind.rawValue, "down": down, "asked": Int(distance.rounded()),
+                                           "result": result.rawValue]
+                if movement.sure { step["moved"] = Int(movement.points.rounded()) }
+                steps.append(step)
+                Output.progress(["event": "step"].merging(step) { a, _ in a })
+
+                // A page that moved down only a little and stayed may have reached its last rows, so
+                // that frame is kept once; the bounce that follows past the end adds nothing.
+                if result.madeProgress || (result == .nudged && !nudgeKept) {
+                    try keep(image)
+                    kept = thumb
+                    nudgeKept = result == .nudged
+                }
+                if !plan.record(result) {
+                    stoppedBy = frames.count > 1 ? "end" : "no-movement"
+                    stopDetail = "every way of scrolling moved nothing"
+                    break
+                }
+                if number == maxFrames * 2 + 8 { stoppedBy = "step-limit" }
             }
             CGWarpMouseCursorPosition(original)
-            Output.success(["frames": frames, "scale": info.scale, "stoppedBy": stoppedBy, "style": style.rawValue, "moved": moved, "swipesOnly": rewritten,
+            Output.success(["frames": frames, "scale": info.scale, "stoppedBy": stoppedBy, "stopDetail": stopDetail,
+                            "style": plan.kind.rawValue, "moved": frames.count > 1, "steps": steps, "tools": tools,
+                            "natural": natural,
                             "x": area.minX, "y": area.minY, "width": area.width, "height": area.height])
         } catch {
             Output.fail("Scrolling capture failed: \(error.localizedDescription)")
         }
     }
 
-    /// One step down of about `distance` points, posted at the parked pointer the way `style` says.
+    /// One step down of about `distance` points, posted at the parked pointer the way `kind` says.
     /// Every kind keeps each event small: Apple notes large values can surprise apps.
-    func scroll(_ style: ScrollStyle, distance: Double, sign: Int32, at park: CGPoint) async throws {
-        switch style {
+    func scroll(_ kind: ScrollPlan.Kind, distance: Double, sign: Int32, at park: CGPoint) async throws {
+        switch kind {
         case .precise:
             // Pixel steps of at most 100 points, as a trackpad sends without a gesture.
             let count = max(4, Int((distance / 100).rounded(.up)))
             let each = Int32((distance / Double(count)).rounded())
             for _ in 0..<count {
-                post(.pixel, -each * sign, phase: nil, at: park)
+                post(.pixel, -each * sign, phase: nil, at: park, past: true)
                 try await Task.sleep(nanoseconds: 16_000_000)
             }
         case .gesture:
@@ -130,32 +150,36 @@ final class ScrollSession: @unchecked Sendable {
             // long run of small steps, so a few larger ones scroll it the whole way.
             let count = max(4, Int((distance / 200).rounded(.up)))
             let each = Int32((distance / Double(count)).rounded())
-            post(.pixel, 0, phase: ScrollStyle.phaseBegan, at: park)
+            post(.pixel, 0, phase: ScrollPhase.began, at: park)
             for _ in 0..<count {
                 try await Task.sleep(nanoseconds: 16_000_000)
-                post(.pixel, -each * sign, phase: ScrollStyle.phaseChanged, at: park)
+                post(.pixel, -each * sign, phase: ScrollPhase.changed, at: park)
             }
             try await Task.sleep(nanoseconds: 16_000_000)
-            post(.pixel, 0, phase: ScrollStyle.phaseEnded, at: park)
+            post(.pixel, 0, phase: ScrollPhase.ended, at: park)
         case .lines:
             // A mouse wheel: notches of three lines; apps turn a line into roughly 10 to 40 points.
             let notches = max(1, Int((distance / 100).rounded()))
             for _ in 0..<notches {
-                post(.line, -3 * sign, phase: nil, at: park)
+                post(.line, -3 * sign, phase: nil, at: park, past: true)
                 try await Task.sleep(nanoseconds: 30_000_000)
             }
         }
     }
 
-    func post(_ units: CGScrollEventUnit, _ delta: Int32, phase: Int64?, at point: CGPoint) {
+    /// Posts one scroll event at `point`. Trackpad swipes go in where the hardware's would, which mouse
+    /// tools leave alone. Steps without a gesture phase look like a mouse wheel, which such tools turn,
+    /// smooth or speed up; with `past` they go in after the hardware stage, where tools watching the
+    /// hardware (macArmyKnife among them) treat them as already handled, as they do a remote screen's.
+    func post(_ units: CGScrollEventUnit, _ delta: Int32, phase: Int64?, at point: CGPoint, past: Bool = false) {
         guard let event = CGEvent(scrollWheelEvent2Source: nil, units: units, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0) else { return }
         // A held key (Control zooms, Shift scrolls sideways) must not change what a step does.
         // Only the modifier keys are cleared: the flag that keeps macOS from merging quick steps
         // stays (without it Edge scrolled about a third as far and never settled at the end).
         event.flags.subtract([.maskShift, .maskControl, .maskAlternate, .maskCommand, .maskAlphaShift, .maskSecondaryFn])
         event.location = point
-        if let phase { event.setIntegerValueField(ScrollStyle.phaseField, value: phase) }
-        event.post(tap: .cghidEventTap)
+        if let phase { event.setIntegerValueField(ScrollPhase.field, value: phase) }
+        event.post(tap: past ? .cgSessionEventTap : .cghidEventTap)
     }
 
     /// A tiny grey thumbnail used only to tell whether the view still moves.
@@ -205,28 +229,37 @@ final class ScrollSession: @unchecked Sendable {
     }
 }
 
-/// The kinds of scrolling OddSnap can post, in the order it tries them.
-enum ScrollStyle: String, CaseIterable {
-    case gesture, precise, lines
+/// kCGScrollWheelEventScrollPhase and its values (began, changed, ended), as a trackpad sets them.
+enum ScrollPhase {
+    static let field = CGEventField(rawValue: 99)!
+    static let began: Int64 = 1
+    static let changed: Int64 = 2
+    static let ended: Int64 = 4
+}
 
-    /// kCGScrollWheelEventScrollPhase and its values (began, changed, ended), as a trackpad sets them.
-    static let phaseField = CGEventField(rawValue: 99)!
-    static let phaseBegan: Int64 = 1
-    static let phaseChanged: Int64 = 2
-    static let phaseEnded: Int64 = 4
+enum ScrollError: LocalizedError {
+    case frame
+    var errorDescription: String? { "Could not write a frame." }
+}
 
-    /// True when another program has an active event tap that can change or drop scroll events
-    /// (macOS lists them; the MacBook Pro has macArmyKnife, CapsFix and Wharf, the test Air none).
-    static func scrollIsRewritten() -> Bool {
+enum ScrollTools {
+    /// Other programs with an active event tap that can change or drop scroll events, by name, for the
+    /// capture's record (the MacBook Pro has macArmyKnife, CapsFix and Wharf; the test Air none).
+    static func rewriters() -> [String] {
         var count: UInt32 = 0
-        guard CGGetEventTapList(0, nil, &count) == .success, count > 0 else { return false }
+        guard CGGetEventTapList(0, nil, &count) == .success, count > 0 else { return [] }
         var taps = [CGEventTapInformation](repeating: CGEventTapInformation(), count: Int(count))
-        guard CGGetEventTapList(count, &taps, &count) == .success else { return false }
+        guard CGGetEventTapList(count, &taps, &count) == .success else { return [] }
         let scrollBit: UInt64 = 1 << UInt64(CGEventType.scrollWheel.rawValue)
         let me = getpid()
-        return taps.prefix(Int(count)).contains { tap in
-            tap.enabled && tap.options == .defaultTap && (tap.eventsOfInterest & scrollBit) != 0 && pid_t(tap.tappingProcess) != me
+        var names: [String] = []
+        for tap in taps.prefix(Int(count)) where tap.enabled && tap.options == .defaultTap
+            && (tap.eventsOfInterest & scrollBit) != 0 && pid_t(tap.tappingProcess) != me {
+            let pid = pid_t(tap.tappingProcess)
+            let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "process \(pid)"
+            if !names.contains(name) { names.append(name) }
         }
+        return names
     }
 }
 
