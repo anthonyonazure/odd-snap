@@ -59,10 +59,12 @@ final class ScrollSession: @unchecked Sendable {
             let original = CGEvent(source: nil)?.location ?? .zero
             let park = CGPoint(x: area.maxX - 6, y: area.midY)
             CGWarpMouseCursorPosition(park)
-            // Natural scrolling turns posted wheel events around, so match the person's setting. This
-            // is only the first guess: a step that goes the wrong way turns that way of scrolling around.
+            // macOS applies natural scrolling to the trackpad and mouse themselves, not to scroll events an
+            // app posts: on the test Air with it off, steps flipped for it all went up. So steps always
+            // ask for down; one that goes the wrong way (a tool turning it around) turns that way around.
+            // The setting is only noted in the record.
             let natural = UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? Bool ?? true
-            let sign: Int32 = natural ? 1 : -1
+            let sign: Int32 = 1
             // Each step should move the content about 70% of the area, so frames overlap for joining.
             let target = max(30, area.height * 0.72)
             // Apps scale posted scrolling differently (Safari and Edge move exactly what is sent, a Finder
