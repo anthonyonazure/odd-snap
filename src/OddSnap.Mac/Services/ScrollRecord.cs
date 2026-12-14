@@ -10,7 +10,7 @@ namespace OddSnap.Mac.Services;
 /// <param name="Down">True when it asked the page to go down as first guessed; false when that way was turned around.</param>
 /// <param name="Asked">How far it asked the page to move, in points.</param>
 /// <param name="Moved">How far the page really moved down past the last frame kept, in points; null when that could not be told.</param>
-/// <param name="Result">moved, nudged, ignored, bounced, backwards or unclear.</param>
+/// <param name="Result">moved, nudged, ignored, bounced, backwards, unclear or doubtful.</param>
 internal readonly record struct ScrollStep(int Number, string Kind, bool Down, int Asked, int? Moved, string Result);
 
 /// <summary>
@@ -102,6 +102,7 @@ internal static class ScrollRecord
             "backwards" => $"went backwards {range}",
             "ignored" => "nothing changed",
             "unclear" => "changed, distance unclear",
+            "doubtful" => "changed after scrolling the other way, not kept",
             _ => result,
         };
     }

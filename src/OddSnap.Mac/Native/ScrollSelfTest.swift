@@ -117,6 +117,9 @@ enum ScrollSelfTest {
         check(judge(-700, sure: false) == .unclear, "an unsure distance never turns the capture around")
         check(judge(950, sure: false).madeProgress, "an unsure change is kept, as before")
         check(!judge(4.5).madeProgress && !judge(-6).madeProgress, "nudges and bounces do not count as progress")
+        let turned = ScrollStepResult.judge(unchanged: false, movement: ScrollMovement(points: 300, sure: false), asked: asked, trusted: false)
+        check(turned == .doubtful && !turned.madeProgress,
+              "an unmeasured change after scrolling the other way is not kept: at the bottom it was a step back up")
     }
 
     // MARK: Planning
@@ -135,6 +138,15 @@ enum ScrollSelfTest {
         while going && tried.count < 20 { going = step(.bounced) }
         check(tried == ["precise+", "precise+", "precise+", "precise+", "gesture+", "lines+"],
               "at the end of a page: one more plain step, then a swipe and wheel clicks, then stop (got \(tried))")
+
+        // At the bottom of a list of look-alike rows: forward does nothing, the other way changes the
+        // view without a clear measure. Nothing is kept and every way gets its try, then it stops.
+        plan = ScrollPlan()
+        tried = []
+        going = true
+        while going && tried.count < 20 { going = step(plan.forward ? .ignored : .doubtful) }
+        check(tried == ["precise+", "precise+", "precise-", "gesture+", "gesture-", "lines+", "lines-"],
+              "at the bottom of a list, doubtful steps back up are tried once each and the capture stops (got \(tried))")
 
         // Nothing moves from the start: every way, both directions, then give up.
         plan = ScrollPlan()

@@ -28,6 +28,9 @@ internal sealed record StitchResult(SKBitmap? Image, int FramesUsed, int FramesS
 
     /// <summary>How many rows the joined page has below the first frame: what scrolling added.</summary>
     public int ExtraRows { get; init; }
+
+    /// <summary>Frames the scrolling says moved the page down that could not be lined up: part of the page may be missing.</summary>
+    public int FramesLost { get; init; }
 }
 
 /// <summary>
@@ -140,6 +143,7 @@ internal static class ScrollStitcher
         var used = 1;
         var skipped = 0;
         var unmatched = 0;
+        var lost = 0;
         var truncated = false;
         var maxRows = width > 0 ? maxPixels / width : 0;
         var rowsSoFar = (long)(height - bottom);
@@ -167,15 +171,25 @@ internal static class ScrollStitcher
             }
 
             // Near the distance the scrolling expects first; a sure match there settles it.
-            var guided = ExpectedShift(expected, keptIndex, i) is { } hint && hint > 0
-                ? Align(rows[keptIndex]!, rows[i]!, top, bottom, height, null, (hint - NearExpected(height), hint + NearExpected(height)))
-                : (Alignment?)null;
+            var hint = ExpectedShift(expected, keptIndex, i);
+            Alignment? guided = null;
+            if (hint is { } forward && forward > 0)
+            {
+                var near = NearExpected(height);
+                guided = AlignWithin(rows[keptIndex]!, rows[i]!, top, bottom, height, forward - near, forward + near);
+                // The last step of a page moves less than asked, but the scrolling still went forward.
+                if (guided is not { Shift: > 0 })
+                    guided = AlignWithin(rows[keptIndex]!, rows[i]!, top, bottom, height, 1, forward + near);
+            }
+
             // The usual step only says something about a frame and the one just before it.
             var alignment = guided is { Shift: > 0, Sure: true } sureGuided
                 ? sureGuided
                 : keptIndex == i - 1
                 ? nextTo[i] is { Shift: not null, Sure: true } next ? next : Align(rows[keptIndex]!, rows[i]!, top, bottom, height, usual)
                 : Align(rows[keptIndex]!, rows[i]!, top, bottom, height);
+            if (hint is > 0 && alignment.Shift is not > 0)
+                lost++;
             if (alignment.Shift is null)
             {
                 skipped++;
@@ -290,6 +304,7 @@ internal static class ScrollStitcher
             StoppedEarly = used > 1 && unmatchedSinceJoin && !ended && !truncated,
             FrameHeight = height,
             ExtraRows = total - height,
+            FramesLost = lost,
         };
     }
 
@@ -357,7 +372,7 @@ internal static class ScrollStitcher
     /// of the rows that show something there match, or when many do and no shift elsewhere comes
     /// close; unsure when only a few do but still no shift elsewhere comes close.
     /// </summary>
-    internal static Alignment Align(byte[][] a, byte[][] b, int top, int bottom, int height, int? usual = null, (int Low, int High)? window = null)
+    internal static Alignment Align(byte[][] a, byte[][] b, int top, int bottom, int height, int? usual = null)
     {
         var bodyEnd = height - bottom;
         var body = bodyEnd - top;
@@ -378,8 +393,7 @@ internal static class ScrollStitcher
         Array.Fill(scores, double.MaxValue);
         int? best = null;
         var bestScore = double.MaxValue;
-        var (lowest, highest) = window ?? (1, body - minOverlap);
-        for (var shift = Math.Max(1, lowest); shift <= Math.Min(highest, body - minOverlap); shift++)
+        for (var shift = 1; shift <= body - minOverlap; shift++)
         {
             // Every other row of the overlap, visited in a spread-out order so the first few already
             // cover the whole overlap (a video at its top cannot end a good shift early).
@@ -524,6 +538,41 @@ internal static class ScrollStitcher
         return !clear || Score(a, b, columns, usualStep, top, bodyEnd) <= bestScore + ClearMargin
             ? new Alignment(usualStep, new bool[Samples], Sure: false)
             : new Alignment(null, null);
+    }
+
+    /// <summary>
+    /// Lines frame b up with frame a between <paramref name="low"/> and <paramref name="high"/> rows, around
+    /// the distance the scrolling measured or sent: the best shift there, taken only when most rows that
+    /// show something line up. The scrolling knows the page moved forward, so a spring back or a still
+    /// view, which pages of look-alike rows can fake, is not considered.
+    /// </summary>
+    internal static Alignment AlignWithin(byte[][] a, byte[][] b, int top, int bottom, int height, int low, int high)
+    {
+        var bodyEnd = height - bottom;
+        var body = bodyEnd - top;
+        if (body < 8 || IsBlank(b, top, bodyEnd))
+            return new Alignment(null, null);
+        var columns = Enumerable.Range(0, Samples).Where(c => ColumnChange(a, b, c, 0, top, bodyEnd) > StillColumnTolerance).ToArray();
+        if (columns.Length == 0)
+            return new Alignment(null, null);
+
+        var minOverlap = Math.Max(4, body / 8);
+        int? best = null;
+        var bestScore = double.MaxValue;
+        for (var shift = Math.Max(1, low); shift <= Math.Min(high, body - minOverlap); shift++)
+        {
+            var score = Score(a, b, columns, shift, top, bodyEnd);
+            if (score < bestScore)
+                (best, bestScore) = (shift, score);
+        }
+
+        if (best is not { } s || MatchedShare(a, b, columns, s, top, bodyEnd) < MinMatchedShare)
+            return new Alignment(null, null);
+        var page = new bool[Samples];
+        foreach (var c in columns.Where(c => MedianChange(a, b, c, s, top, bodyEnd) <= MatchTolerance
+            && ColumnChange(a, b, c, s, top, bodyEnd) < ColumnChange(a, b, c, 0, top, bodyEnd)))
+            page[c] = true;
+        return new Alignment(s, page);
     }
 
     /// <summary>Rows at the top and bottom that are the same in both frames (sticky header and footer).</summary>

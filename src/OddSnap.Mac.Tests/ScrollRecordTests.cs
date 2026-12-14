@@ -170,6 +170,26 @@ public sealed class ScrollRecordTests
     }
 
     [Fact]
+    public void AFrameTheScrollingMovedThatCannotBeLinedUpIsReported()
+    {
+        // The scrolling says the second frame moved 100 rows, but it shows the same view: it cannot be
+        // joined, and the result says part of the page may be missing instead of dropping it silently.
+        using var a = new SKBitmap(120, 200);
+        var random = new Random(2);
+        for (var y = 0; y < 200; y++)
+        {
+            var shade = (byte)random.Next(256);
+            for (var x = 0; x < 120; x++)
+                a.SetPixel(x, y, new SKColor(shade, (byte)(x * 2), (byte)(shade ^ x)));
+        }
+
+        using var b = a.Copy();
+        var result = ScrollStitcher.Stitch([a, b], [null, 100]);
+        Assert.Equal(1, result.FramesLost);
+        result.Image?.Dispose();
+    }
+
+    [Fact]
     public void JoiningSaysHowMuchScrollingAdded()
     {
         static SKBitmap Frame(int seed)

@@ -458,9 +458,21 @@ internal sealed partial class AppController
                 MacLog.Warn("scroll", $"The page moved only {stitch.ExtraRows / Math.Max(1, result.Number("scale") ?? 2):0} points in all.");
                 ToastWindow.Show(L.T("Barely scrolled"), ScrollBarelyMovedText);
             }
+            else if (stoppedBy == "max-frames")
+            {
+                // The page went on: say where the capture stopped, rather than leave it looking finished.
+                MacLog.Warn("scroll", $"Stopped at the longest capture setting ({_settings.ScrollMaxFrames} steps) before the end of the page.");
+                ToastWindow.Show(L.T("Page cut short"), ScrollFrameLimitText);
+            }
             else if (stitch.Truncated)
             {
                 ToastWindow.Show(L.T("Page cut short"), "The page was longer than OddSnap can join into one picture, so the capture stops part way down.");
+            }
+            else if (stitch.FramesLost > 0)
+            {
+                // Say so rather than hand over a page with a hole in it.
+                MacLog.Warn("scroll", $"{stitch.FramesLost} frames that scrolled could not be lined up; part of the page may be missing.");
+                ToastWindow.Show(L.T("Part of the page may be missing"), ScrollFramesLostText);
             }
             else if (stitch.StoppedEarly)
             {
@@ -492,6 +504,16 @@ internal sealed partial class AppController
 
         return result;
     }
+
+    /// <summary>Shown when frames that scrolled could not be lined up, so part of the page may be missing.</summary>
+    internal const string ScrollFramesLostText =
+        "Some steps of the page could not be lined up with the rest, so part of it may be missing. " +
+        "Try again, or click just the part that scrolls.";
+
+    /// <summary>Shown when the capture reached the longest capture setting before the end of the page.</summary>
+    internal const string ScrollFrameLimitText =
+        "The page went on past the longest capture set in Settings, under Tools, so this capture stops there. " +
+        "Choose a longer one to capture more.";
 
     /// <summary>Shown when the page moved only a little in all, so the capture is about one screen.</summary>
     internal const string ScrollBarelyMovedText =

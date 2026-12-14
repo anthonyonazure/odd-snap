@@ -63,8 +63,18 @@ final class ScrollSession: @unchecked Sendable {
             // is only the first guess: a step that goes the wrong way turns that way of scrolling around.
             let natural = UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? Bool ?? true
             let sign: Int32 = natural ? 1 : -1
-            // Each step moves the content about 70% of the area, so frames overlap for joining.
-            let distance = max(30, area.height * 0.72)
+            // Each step should move the content about 70% of the area, so frames overlap for joining.
+            let target = max(30, area.height * 0.72)
+            // Apps scale posted scrolling differently (Safari and Edge move exactly what is sent, a Finder
+            // list about twice that) and tools can speed it up. So each way of scrolling starts with a
+            // short probe step, and from what it moved, later steps are sized to move about the target.
+            var gains: [ScrollPlan.Kind: Double] = [:]
+            // Ways turned around that have clearly moved the page down; until then their changes are doubtful.
+            var trustedTurned: Set<ScrollPlan.Kind> = []
+            func planned(_ kind: ScrollPlan.Kind) -> Double {
+                guard let gain = gains[kind] else { return max(30, area.height * 0.3) }
+                return min(area.height * 1.2, max(20, target / gain))
+            }
             let tools = ScrollTools.rewriters()
 
             // For checks only: ODDSNAP_SCROLL_FIRST=gesture (or lines) starts with that way of scrolling.
@@ -98,16 +108,26 @@ final class ScrollSession: @unchecked Sendable {
                 if frames.count >= maxFrames { stoppedBy = "max-frames"; break }
                 let kind = plan.kind
                 let down = plan.forward
+                let distance = planned(kind)
+                let sent = kind == .precise ? Self.preciseTotal(distance) : distance
+                let expected = sent * (gains[kind] ?? 1)
                 try await scroll(kind, distance: distance, sign: down ? sign : -sign, at: park)
-                try await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000))
+                // A swipe can leave the page springing back at its end (elastic bounce); let it settle.
+                try await Task.sleep(nanoseconds: UInt64((kind == .gesture ? max(settle, 0.7) : settle) * 1_000_000_000))
                 image = try await SCK.region(info, local, content)
                 let print = fingerprint(image)
                 let unchanged = difference(previous, print) < 0.6
                 previous = print
                 let thumb = ScrollThumb(image, scale: info.scale)
                 let movement = unchanged ? ScrollMovement(points: 0, sure: true) : ScrollMovement.measure(from: kept, to: thumb)
-                let result = ScrollStepResult.judge(unchanged: unchanged, movement: movement, asked: distance)
-                var step: [String: Any] = ["n": number, "kind": kind.rawValue, "down": down, "asked": Int(distance.rounded()),
+                let result = ScrollStepResult.judge(unchanged: unchanged, movement: movement, asked: expected,
+                                                    trusted: down || trustedTurned.contains(kind))
+                if !down, result == .moved { trustedTurned.insert(kind) }
+                // A clear move, either way, says how far this way of scrolling moves the page per point sent.
+                if movement.sure, result == .moved || result == .backwards {
+                    gains[kind] = abs(movement.points) / sent
+                }
+                var step: [String: Any] = ["n": number, "kind": kind.rawValue, "down": down, "asked": Int(sent.rounded()),
                                            "result": result.rawValue]
                 if movement.sure { step["moved"] = Int(movement.points.rounded()) }
                 steps.append(step)
@@ -117,10 +137,11 @@ final class ScrollSession: @unchecked Sendable {
                 // that frame is kept once; the bounce that follows past the end adds nothing.
                 if result.madeProgress || (result == .nudged && !nudgeKept) {
                     // The measured distance when sure; for a plain step that could not be measured (pages
-                    // of look-alike rows), the distance asked, which plain steps move exactly.
+                    // of look-alike rows), the distance it was expected to move: plain steps move by the
+                    // same amount every time.
                     let expect: Int? = movement.sure
                         ? Int((movement.points * info.scale).rounded())
-                        : kind == .precise && stillSinceKept ? Int((Self.preciseTotal(distance) * info.scale).rounded()) : nil
+                        : kind == .precise && stillSinceKept ? Int((expected * info.scale).rounded()) : nil
                     try keep(image, expect: expect)
                     kept = thumb
                     nudgeKept = result == .nudged
@@ -150,11 +171,12 @@ final class ScrollSession: @unchecked Sendable {
     func scroll(_ kind: ScrollPlan.Kind, distance: Double, sign: Int32, at park: CGPoint) async throws {
         switch kind {
         case .precise:
-            // Pixel steps of at most 100 points, as a trackpad sends without a gesture.
+            // Pixel steps of at most 50 points, as a trackpad sends without a gesture. Larger, quicker
+            // pieces made a Finder list scroll about twice as far (it speeds up fast scrolling).
             let (count, each) = Self.preciseSteps(distance)
             for _ in 0..<count {
                 post(.pixel, -each * sign, phase: nil, at: park, past: true)
-                try await Task.sleep(nanoseconds: 16_000_000)
+                try await Task.sleep(nanoseconds: 12_000_000)
             }
         case .gesture:
             // A trackpad swipe: began, four or more changed steps of at most 200 points (a fast
@@ -179,9 +201,9 @@ final class ScrollSession: @unchecked Sendable {
         }
     }
 
-    /// A plain step of `distance` points as equal pieces of at most 100 points.
+    /// A plain step of `distance` points as equal pieces of at most 50 points.
     static func preciseSteps(_ distance: Double) -> (count: Int, each: Int32) {
-        let count = max(4, Int((distance / 100).rounded(.up)))
+        let count = max(4, Int((distance / 50).rounded(.up)))
         return (count, Int32((distance / Double(count)).rounded()))
     }
 

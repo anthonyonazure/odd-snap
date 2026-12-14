@@ -20,7 +20,9 @@ struct ScrollThumb {
     let pointsPerRow: Double
 
     init(_ image: CGImage, scale: Double) {
-        let rows = max(16, image.height / 2)
+        // Every pixel row: a page that moved by a whole number of pixels then lines up exactly, where a
+        // half-height copy blurred a move of five and a half Finder rows into its look-alike neighbours.
+        let rows = max(16, image.height)
         var data = [UInt8](repeating: 0, count: Self.columns * rows)
         data.withUnsafeMutableBytes { buffer in
             if let ctx = CGContext(data: buffer.baseAddress, width: Self.columns, height: rows, bitsPerComponent: 8,
@@ -103,6 +105,8 @@ struct ScrollMovement: Equatable {
                 let minimumOverlap = max(8, body / 8)
                 var scores = [Double](repeating: .infinity, count: highest - lowest + 1)
                 var bestScore = Double.infinity
+                // Every row of a small frame; every fourth of a tall one, where a line of text spans many.
+                let sampling = max(1, min(4, body / 400))
                 for shift in lowest...highest {
                     // b's row r shows what a's row r + shift showed, both inside the scrolling body.
                     let first = max(start, start - shift)
@@ -119,7 +123,7 @@ struct ScrollMovement: Equatable {
                             // A shift that can no longer win is dropped early.
                             if count >= 24 && total / Double(count) > bestScore * 1.5 + 4 { break }
                         }
-                        r += 3
+                        r += sampling
                     }
                     guard count >= 4 else { continue }
                     let score = total / Double(count)
@@ -167,13 +171,16 @@ enum ScrollStepResult: String {
     case backwards
     /// The view changed but the distance can't be told (look-alike rows, a video, a new page).
     case unclear
+    /// The view changed after a step the other way round, and that way has not yet clearly moved the
+    /// page down: at the bottom of a page it scrolls back up, so nothing is kept.
+    case doubtful
 
     /// A step moves on only when it moved the page by at least this share of what it asked for.
     static let progressShare = 0.2
 
-    static func judge(unchanged: Bool, movement: ScrollMovement, asked: Double) -> ScrollStepResult {
+    static func judge(unchanged: Bool, movement: ScrollMovement, asked: Double, trusted: Bool = true) -> ScrollStepResult {
         if unchanged { return .ignored }
-        guard movement.sure else { return .unclear }
+        guard movement.sure else { return trusted ? .unclear : .doubtful }
         if movement.points >= asked * progressShare { return .moved }
         if movement.points <= -asked * progressShare { return .backwards }
         return movement.points >= 2 ? .nudged : .bounced
