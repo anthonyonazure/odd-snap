@@ -28,7 +28,8 @@ public sealed class DestinationTests
                 var response = new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
                 extra?.Invoke(response);
                 return response;
-            }));
+            }
+            ));
             return this;
         }
 

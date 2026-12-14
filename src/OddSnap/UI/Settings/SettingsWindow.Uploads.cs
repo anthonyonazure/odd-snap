@@ -63,6 +63,7 @@ public partial class SettingsWindow
         CustomFieldBox.Text = s.CustomFileFormName;
         CustomJsonPathBox.Text = s.CustomResponseUrlPath;
         CustomHeadersBox.Text = s.CustomHeaders;
+        EnsureCloudDestinationsSection();
     }
 
     private void LoadStickerSettingsIntoUi(StickerSettings s)
