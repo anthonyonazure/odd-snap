@@ -174,8 +174,8 @@ final class ScrollSession: @unchecked Sendable {
     func scroll(_ kind: ScrollPlan.Kind, distance: Double, sign: Int32, at park: CGPoint) async throws {
         switch kind {
         case .precise:
-            // Pixel steps of at most 50 points, as a trackpad sends without a gesture. Larger, quicker
-            // pieces made a Finder list scroll about twice as far (it speeds up fast scrolling).
+            // Pixel steps of at most 25 points, as a trackpad sends without a gesture. Larger, quicker
+            // pieces (even 46 points) made a Finder list scroll about twice as far: it speeds up fast scrolling.
             let (count, each) = Self.preciseSteps(distance)
             for _ in 0..<count {
                 post(.pixel, -each * sign, phase: nil, at: park, past: true)
@@ -204,9 +204,9 @@ final class ScrollSession: @unchecked Sendable {
         }
     }
 
-    /// A plain step of `distance` points as equal pieces of at most 50 points.
+    /// A plain step of `distance` points as equal pieces of at most 25 points.
     static func preciseSteps(_ distance: Double) -> (count: Int, each: Int32) {
-        let count = max(4, Int((distance / 50).rounded(.up)))
+        let count = max(4, Int((distance / 25).rounded(.up)))
         return (count, Int32((distance / Double(count)).rounded()))
     }
 

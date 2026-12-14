@@ -208,7 +208,8 @@ internal static class ScrollStitcher
             // A step much shorter than usual reaches the end of the page. Past it, scrolling only makes
             // the page bounce (elastic overscroll), which looks like tiny steps; those add nothing.
             // A full step again (a feed that loaded more) still counts.
-            var shortStep = usual is { } full && alignment.Shift.Value * 2 < full;
+            // A step the scrolling reported (a short probe, or the measured last bit) is never taken for one.
+            var shortStep = guided is not { Shift: > 0, Sure: true } && usual is { } full && alignment.Shift.Value * 2 < full;
             if (shortStep && ended)
             {
                 skipped++;
