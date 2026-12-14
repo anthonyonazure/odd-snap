@@ -566,11 +566,16 @@ internal static class ScrollStitcher
                 (best, bestScore) = (shift, score);
         }
 
-        if (best is not { } s || MatchedShare(a, b, columns, s, top, bodyEnd) < MinMatchedShare)
+        if (best is not { } s)
+            return new Alignment(null, null);
+        // As when searching everywhere, rows are judged on the columns that move with the page (a fixed
+        // badge in a corner changes too, without moving); at least a third of the changed ones must.
+        var pageColumns = columns.Where(c => MedianChange(a, b, c, s, top, bodyEnd) <= MatchTolerance
+            && ColumnChange(a, b, c, s, top, bodyEnd) < ColumnChange(a, b, c, 0, top, bodyEnd)).ToArray();
+        if (pageColumns.Length < Math.Max(4, columns.Length / 3) || MatchedShare(a, b, pageColumns, s, top, bodyEnd) < MinMatchedShare)
             return new Alignment(null, null);
         var page = new bool[Samples];
-        foreach (var c in columns.Where(c => MedianChange(a, b, c, s, top, bodyEnd) <= MatchTolerance
-            && ColumnChange(a, b, c, s, top, bodyEnd) < ColumnChange(a, b, c, 0, top, bodyEnd)))
+        foreach (var c in pageColumns)
             page[c] = true;
         return new Alignment(s, page);
     }

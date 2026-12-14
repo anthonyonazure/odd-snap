@@ -69,11 +69,12 @@ final class ScrollSession: @unchecked Sendable {
             // list about twice that) and tools can speed it up. So each way of scrolling starts with a
             // short probe step, and from what it moved, later steps are sized to move about the target.
             var gains: [ScrollPlan.Kind: Double] = [:]
+            var probed: Set<ScrollPlan.Kind> = []
             // Ways turned around that have clearly moved the page down; until then their changes are doubtful.
             var trustedTurned: Set<ScrollPlan.Kind> = []
             func planned(_ kind: ScrollPlan.Kind) -> Double {
-                guard let gain = gains[kind] else { return max(30, area.height * 0.3) }
-                return min(area.height * 1.2, max(20, target / gain))
+                guard probed.contains(kind) else { return max(30, area.height * 0.3) }
+                return min(target * 1.5, max(20, target / (gains[kind] ?? 1)))
             }
             let tools = ScrollTools.rewriters()
 
@@ -123,10 +124,12 @@ final class ScrollSession: @unchecked Sendable {
                 let result = ScrollStepResult.judge(unchanged: unchanged, movement: movement, asked: expected,
                                                     trusted: down || trustedTurned.contains(kind))
                 if !down, result == .moved { trustedTurned.insert(kind) }
-                // A clear move, either way, says how far this way of scrolling moves the page per point sent.
-                if movement.sure, result == .moved || result == .backwards {
-                    gains[kind] = abs(movement.points) / sent
+                // A clear, full move, either way, says how far this way of scrolling moves the page per point
+                // sent. The short last step of a page says nothing about that.
+                if movement.sure, result == .moved || result == .backwards, abs(movement.points) >= expected * 0.5 {
+                    gains[kind] = min(4, max(0.25, abs(movement.points) / sent))
                 }
+                probed.insert(kind)
                 var step: [String: Any] = ["n": number, "kind": kind.rawValue, "down": down, "asked": Int(sent.rounded()),
                                            "result": result.rawValue]
                 if movement.sure { step["moved"] = Int(movement.points.rounded()) }
