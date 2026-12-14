@@ -81,41 +81,39 @@ internal sealed partial class AppController
     }
 
     /// <summary>
-    /// The earlier OneDrive sign-in (one account, in Settings, Uploads) becomes a "OneDrive"
-    /// connection, once, so nobody has to sign in again. When OneDrive was the automatic upload,
-    /// the connection takes that over and the old setting is switched off, so nothing uploads twice.
+    /// The earlier OneDrive sign-in (one account, in Settings, Uploads) also becomes a "OneDrive"
+    /// connection, once, so nobody has to sign in again to use it from the card. The earlier
+    /// setting is left exactly as it was: if OneDrive was the automatic upload for screenshots it
+    /// stays that way, and recordings don't start uploading on their own.
     /// </summary>
     private void ImportLegacyOneDrive()
     {
         if (_destinations.LegacyImported)
             return;
         var keychain = new MacKeychain();
-        var refresh = keychain.Get(OneDriveSignIn.RefreshAccount);
-        if (string.IsNullOrEmpty(refresh) || _destinations.Connections.Any(c => c.Kind == DestinationKind.OneDrivePersonal))
-        {
-            _destinations.LegacyImported = true;
-            DestinationFile.Save(_destinations);
+        var connection = LegacyOneDriveConnection(keychain.Get(OneDriveSignIn.RefreshAccount), keychain.Get(OneDriveSignIn.AccountNameAccount),
+            _settings.ImageUploadSettings.OneDriveFolder, _destinations.Connections);
+        if (connection is not null && !Destinations.Secrets.Set(DestinationSecretKeys.For(connection.Id, DestinationSecretKeys.RefreshToken), keychain.Get(OneDriveSignIn.RefreshAccount)))
             return;
-        }
-
-        var connection = DestinationCatalog.NewConnection(DestinationKind.OneDrivePersonal, "OneDrive");
-        connection.Folder = string.IsNullOrWhiteSpace(_settings.ImageUploadSettings.OneDriveFolder) ? "OddSnap" : _settings.ImageUploadSettings.OneDriveFolder.Trim('/');
-        connection.Account = keychain.Get(OneDriveSignIn.AccountNameAccount);
-        var wasAutomatic = _settings.ImageUploadDestination == UploadDestination.OneDrive && _settings.AutoUploadScreenshots;
-        connection.Automatic = wasAutomatic;
-        if (!Destinations.Secrets.Set(DestinationSecretKeys.For(connection.Id, DestinationSecretKeys.RefreshToken), refresh))
-            return;
-        _destinations.Connections.Add(connection);
+        if (connection is not null)
+            _destinations.Connections.Add(connection);
         _destinations.LegacyImported = true;
         DestinationFile.Save(_destinations);
-        if (wasAutomatic)
-        {
-            var updated = _settings.Clone();
-            updated.ImageUploadDestination = UploadDestination.None;
-            ApplySettings(updated);
-        }
+        if (connection is not null)
+            MacLog.Info("destinations", $"Carried the OneDrive sign-in over to cloud destination {connection.Id}; the upload setting is unchanged.");
+    }
 
-        MacLog.Info("destinations", $"Carried the OneDrive sign-in over to cloud destination {connection.Id} (automatic {wasAutomatic}).");
+    /// <summary>The connection the earlier OneDrive sign-in becomes, or null when there is none (or one already exists).</summary>
+    internal static DestinationConnection? LegacyOneDriveConnection(string? refreshToken, string? account, string? folder, IReadOnlyList<DestinationConnection> existing)
+    {
+        if (string.IsNullOrEmpty(refreshToken) || existing.Any(c => c.Kind == DestinationKind.OneDrivePersonal))
+            return null;
+        var connection = DestinationCatalog.NewConnection(DestinationKind.OneDrivePersonal, "OneDrive");
+        connection.Folder = string.IsNullOrWhiteSpace(folder) ? "OddSnap" : folder.Trim('/');
+        connection.Account = account;
+        connection.Automatic = false;
+        connection.LinkMode = DestinationLinkMode.Shareable;
+        return connection;
     }
 
     // ── Sending ─────────────────────────────────────────────────────────────────

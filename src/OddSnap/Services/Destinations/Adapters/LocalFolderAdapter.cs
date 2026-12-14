@@ -96,7 +96,8 @@ public sealed class LocalFolderAdapter : IDestinationAdapter
 
     public Task DeleteAsync(DestinationContext context, DestinationStored stored, CancellationToken cancellation)
     {
-        if (stored.Id is { } path && File.Exists(path))
+        var path = stored.Id ?? FullPath(Root(context), stored.RemotePath);
+        if (File.Exists(path))
             File.Delete(path);
         return Task.CompletedTask;
     }

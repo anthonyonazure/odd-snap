@@ -259,6 +259,21 @@ public sealed class DestinationTests
     }
 
     [Fact]
+    public void TheEarlierOneDriveSignInBecomesAConnectionWithoutChangingWhatUploadsOnItsOwn()
+    {
+        var made = AppController.LegacyOneDriveConnection("refresh-1", "Anthony (a@example.com)", "/Shots/", []);
+        Assert.NotNull(made);
+        Assert.Equal(DestinationKind.OneDrivePersonal, made!.Kind);
+        Assert.Equal("Shots", made.Folder);
+        Assert.Equal("Anthony (a@example.com)", made.Account);
+        Assert.False(made.Automatic);
+        Assert.Equal(DestinationLinkMode.Shareable, made.LinkMode);
+        Assert.Null(AppController.LegacyOneDriveConnection(null, null, null, []));
+        Assert.Null(AppController.LegacyOneDriveConnection("refresh-1", null, null, [DestinationCatalog.NewConnection(DestinationKind.OneDrivePersonal)]));
+        Assert.Equal("OddSnap", AppController.LegacyOneDriveConnection("refresh-1", null, " ", [])!.Folder);
+    }
+
+    [Fact]
     public void PlainHttpIsOnlyAllowedOnThisComputer()
     {
         Assert.True(DestinationHttp.IsAllowed(new Uri("http://127.0.0.1:9000")));
