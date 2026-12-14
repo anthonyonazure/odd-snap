@@ -166,6 +166,9 @@ internal sealed partial class AppController : IDisposable
             case LaunchAction.DestinationSignIn:
                 _ = RunSignInCommandAsync(command.ToolName);
                 break;
+            case LaunchAction.DestinationRemove when FindConnection(command.ToolName) is { } connection:
+                RemoveConnection(connection);
+                break;
         }
     }
 

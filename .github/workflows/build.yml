@@ -40,6 +40,10 @@ jobs:
 
       - name: Run tests
         run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --logger "console;verbosity=normal"
+        env:
+          # The runner has a real logon session, so the Credential Manager round trip for cloud
+          # destination secrets runs here (it writes and removes test-only credentials).
+          ODDSNAP_IT_CREDENTIAL_MANAGER: "1"
 
   # OddSnap for macOS (src/OddSnap.Mac) lives in its own solution so the Windows jobs above are
   # untouched. It builds, tests and packages unsigned (ad hoc) app bundles for both Mac chips.

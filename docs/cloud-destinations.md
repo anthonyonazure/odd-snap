@@ -1,0 +1,90 @@
+# Cloud destinations
+
+OddSnap can send any capture (screenshot, scrolling capture, recording, GIF) to your own cloud
+storage. Add destinations in **Settings → Uploads** (on Windows, **Settings → Uploads → Images**),
+as many as you like, including two accounts of the same kind. Each destination has:
+
+- a **name**, shown on the capture card (Mac) or the preview's cloud button (Windows);
+- a **folder** inside the storage (a `/` makes subfolders, which are made when missing);
+- a **file name pattern** using the save name's tokens (`{name}` `{year}` `{month}` `{day}`
+  `{hour}` `{min}` `{sec}` `{rand}` `{w}` `{h}` `{process}`), for example `{year}/{month}/{name}`;
+  blank keeps the capture's own name;
+- the **link** put on the clipboard: a **shareable** link anyone can open, a **private** link that
+  opens only for you, or **no link**;
+- **Send every capture here**, which uploads each capture on its own.
+
+**Test** writes a small file, makes its link the way uploads will (and opens a shareable one with
+no sign-in to prove it works), then removes the file.
+
+Passwords, keys and sign-ins live only in the macOS Keychain or the Windows Credential Manager.
+`destinations.json` (beside `settings.json`) holds no secrets. A failed upload never touches the
+capture on disk; the card or the upload panel says why and offers **Retry**.
+
+## Storage types
+
+| Type | Signs in with | Shareable link | Notes |
+| --- | --- | --- | --- |
+| OneDrive (personal) | Browser (Microsoft account) | Anyone with the link | Large files go in an upload session. |
+| OneDrive for Business | Browser (work or school account) | Anyone, or your organisation when anyone links are off | Needs a work-account app registration (below). |
+| SharePoint | Browser (work or school account) | As above | Site address plus the document library's name. |
+| Google Drive | Browser (Google account) | Anyone with the link | OddSnap sees only the files and folders it makes. |
+| Dropbox | Browser (Dropbox account) | Dropbox shared link | |
+| Box | Browser, with **your own Box app's client ID and secret** | Open link, or your company when open links are off | Box requires a client secret, so OddSnap can't ship one. |
+| Azure Blob Storage | Connection string, account name and key, or a container SAS URL | Read-only SAS link (1 to 365 days), or a public address | A SAS-only connection needs a public address for shareable links. |
+| Amazon S3 and compatible | Access key ID and secret | Signed link (up to 7 days), or a public address | Presets for AWS, Cloudflare R2, Backblaze B2, Wasabi, Google Cloud Storage (HMAC), MinIO, custom. |
+| Google Cloud Storage | Service account key (JSON) | Signed link (up to 7 days), or a public address | |
+| WebDAV (Nextcloud, ownCloud) | User name and (app) password | Nextcloud or ownCloud public share, or a public address | |
+| SFTP | Password or private key | Needs a public address | The first Test shows the server's fingerprint and asks before trusting it. |
+| Folder | Nothing | Needs a public address | iCloud Drive, a Dropbox or OneDrive folder, a network share. |
+
+Plain `http://` addresses are refused except for this computer (`localhost`, `127.0.0.1`), so a
+local test server works and nothing crosses a network unencrypted.
+
+## Apps the browser sign-ins use
+
+Each browser sign-in uses the authorization code flow with PKCE and a one-time address on this
+computer (`http://localhost`). A destination can name its own app under **Advanced** (App ID, and
+a client secret where the service insists on one), so a different build or person can use their
+own registration without rebuilding OddSnap. Environment variables override the built-in IDs:
+`ODDSNAP_ONEDRIVE_CLIENT_ID`, `ODDSNAP_MICROSOFT_WORK_CLIENT_ID`, `ODDSNAP_GOOGLE_CLIENT_ID`,
+`ODDSNAP_DROPBOX_CLIENT_ID`, `ODDSNAP_BOX_CLIENT_ID`.
+
+- **Microsoft, personal accounts:** built in (a public client registered for personal Microsoft
+  accounts, redirect `http://localhost`, permissions `Files.ReadWrite`, `User.Read`, `offline_access`).
+- **Microsoft, work or school accounts:** a registration whose audience includes work accounts in
+  any organisation, public client, redirect `http://localhost`, delegated permissions
+  `Files.ReadWrite.All`, `Sites.ReadWrite.All`, `User.Read`, `offline_access`. Organisations that
+  allow users to consent only to verified publishers need an administrator to consent once.
+- **Google:** a "Desktop app" OAuth client in a Google Cloud project with the Drive API enabled,
+  scope `drive.file`. Google issues desktop apps a client secret it documents as not
+  confidential; enter it under Advanced with the client ID. Publish the consent screen (In
+  production) so sign-ins don't expire after 7 days.
+- **Dropbox:** an app with "Allow public clients (PKCE)" on, redirect URIs
+  `http://localhost:53682`, `http://localhost:53683` and `http://localhost:53684`, and scopes
+  `account_info.read`, `files.metadata.read`, `files.content.write`, `sharing.write`.
+- **Box:** your own Box Platform app (User Authentication, OAuth 2.0) with redirect URI
+  `http://localhost:53682` and the "Read and write all files and folders" scope; enter its client
+  ID and client secret in the destination.
+
+## Scripted checks
+
+Both apps accept switches for scripted checks:
+
+- `--destination-import FILE`: add connections from a JSON file of
+  `{"connection": {...}, "secrets": {...}}` entries (secrets go to the Keychain or Credential
+  Manager), then delete the file.
+- `--destination-test NAME` and `--upload FILE --to NAME`: run a Test, or upload a file.
+- Mac only: `--destination-signin NAME` and `--destination-remove NAME`.
+- Windows only: several tests and uploads in one launch, and `--exit-after-destinations`.
+
+`src/OddSnap.Mac.Tests/DestinationIntegrationTests.cs` runs real uploads against any connections
+named in `ODDSNAP_IT_DESTINATIONS` (local stand-ins such as MinIO, Azurite, fake-gcs-server and
+rclone's WebDAV and SFTP servers, or real accounts) and is skipped otherwise.
+
+## For developers
+
+The shared layer is `src/OddSnap/Services/Destinations/`: one adapter per storage type
+(`Adapters/`), the browser sign-in (`OAuth/`), the catalog that lists each type's fields, and the
+uploader that names files, retries, renews sign-ins and makes links. The Windows app compiles it
+directly and the Mac app links it. Adding a type means one adapter and one catalog entry; the
+settings screens are built from the catalog.

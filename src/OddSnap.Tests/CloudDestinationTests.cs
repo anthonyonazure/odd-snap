@@ -19,6 +19,39 @@ public class CloudDestinationTests
         Assert.Equal(bytes, parts.SelectMany(p => p).ToArray());
     }
 
+    /// <summary>
+    /// Writes, reads back and removes secrets in the real Credential Manager, including one long
+    /// enough to be split (with characters that take several bytes). Runs only where
+    /// ODDSNAP_IT_CREDENTIAL_MANAGER=1 (the CI runner), since it touches the user's credential store;
+    /// the names are test-only and removed afterwards.
+    /// </summary>
+    [Fact]
+    public void CredentialManagerKeepsShortAndLongSecretsAndForgetsThem()
+    {
+        Assert.SkipUnless(Environment.GetEnvironmentVariable("ODDSNAP_IT_CREDENTIAL_MANAGER") == "1", "Set ODDSNAP_IT_CREDENTIAL_MANAGER=1 to touch the real Credential Manager.");
+        var vault = new WindowsCredentialVault();
+        var shortKey = $"IT.{Guid.NewGuid():N}.short";
+        var longKey = $"IT.{Guid.NewGuid():N}.long";
+        var longValue = string.Concat(Enumerable.Repeat("caf\u00e9-placeholder-", 400));
+        try
+        {
+            Assert.True(vault.Set(shortKey, "placeholder-value"));
+            Assert.True(vault.Set(longKey, longValue));
+            Assert.Equal("placeholder-value", vault.Get(shortKey));
+            Assert.Equal(longValue, vault.Get(longKey));
+            Assert.True(vault.Set(longKey, "now short"));
+            Assert.Equal("now short", vault.Get(longKey));
+        }
+        finally
+        {
+            vault.Set(shortKey, null);
+            vault.Set(longKey, null);
+        }
+
+        Assert.Null(vault.Get(shortKey));
+        Assert.Null(vault.Get(longKey));
+    }
+
     [Fact]
     public void SavedConnectionsHoldNoSecretsOnWindowsEither()
     {

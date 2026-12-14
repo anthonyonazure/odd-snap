@@ -139,31 +139,38 @@ public partial class App
 
     // ── Startup switches, for scripted checks ─────────────────────────────────
 
-    private static string? ArgAfter(IReadOnlyList<string> args, string name)
+    /// <summary>Every value that follows <paramref name="name"/> on the command line, in order.</summary>
+    private static List<string> ArgsAfter(IReadOnlyList<string> args, string name)
     {
+        var values = new List<string>();
         for (var i = 0; i + 1 < args.Count; i++)
         {
             if (args[i].Equals(name, StringComparison.OrdinalIgnoreCase))
-                return args[i + 1];
+                values.Add(args[i + 1]);
         }
 
-        return null;
+        return values;
     }
 
-    /// <summary>Runs --destination-import, --destination-test and --upload … --to …, in that order, once the app has started.</summary>
+    /// <summary>
+    /// Runs --destination-import FILE, then each --destination-test NAME, then each
+    /// --upload FILE --to NAME pair, in order, once the app has started. --exit-after-destinations
+    /// closes OddSnap when they are done (for scripted checks).
+    /// </summary>
     private void RunCloudDestinationSwitches(IReadOnlyList<string> args)
     {
-        var import = ArgAfter(args, "--destination-import");
-        var test = ArgAfter(args, "--destination-test");
-        var upload = ArgAfter(args, "--upload");
-        var to = ArgAfter(args, "--to");
-        if (import is null && test is null && upload is null)
+        var imports = ArgsAfter(args, "--destination-import");
+        var tests = ArgsAfter(args, "--destination-test");
+        var uploads = ArgsAfter(args, "--upload");
+        var targets = ArgsAfter(args, "--to");
+        var exit = args.Any(a => a.Equals("--exit-after-destinations", StringComparison.OrdinalIgnoreCase));
+        if (imports.Count == 0 && tests.Count == 0 && uploads.Count == 0)
             return;
         _ = Dispatcher.InvokeAsync(async () =>
         {
-            if (import is not null)
+            foreach (var import in imports)
                 ImportCloudConnections(import);
-            if (test is not null)
+            foreach (var test in tests)
             {
                 var connection = FindCloudConnection(test);
                 var result = connection is null
@@ -172,19 +179,26 @@ public partial class App
                 AppDiagnostics.LogInfo("destinations.test", result.Success ? $"Test of {test} passed: {result.Note}" : $"Test of {test} failed: {result.Error} {result.HostFingerprint}");
             }
 
-            if (upload is not null)
+            for (var i = 0; i < uploads.Count; i++)
             {
-                var connection = FindCloudConnection(to);
+                var upload = uploads[i];
+                var connection = FindCloudConnection(i < targets.Count ? targets[i] : null);
                 if (connection is null || !File.Exists(upload))
                 {
                     AppDiagnostics.LogWarning("destinations.command", $"--upload needs an existing file and a destination: file found {File.Exists(upload)}, destination found {connection is not null}.");
-                    return;
+                    continue;
                 }
 
                 var result = await SendToCloudAsync(connection, upload);
                 AppDiagnostics.LogInfo("destinations.command", result.Success
-                    ? $"Command upload done: {result.RemotePath}, link {(result.Link is null ? "none" : Uri.TryCreate(result.Link, UriKind.Absolute, out var u) ? u.Host : "local")}."
-                    : $"Command upload failed: {result.Error}");
+                    ? $"Command upload to {connection.Id} done: {result.RemotePath}, link {(result.Link is null ? "none" : Uri.TryCreate(result.Link, UriKind.Absolute, out var u) ? u.Host : "local")}."
+                    : $"Command upload to {connection.Id} failed: {result.Error}");
+            }
+
+            if (exit)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2));
+                Shutdown();
             }
         }, DispatcherPriority.Background);
     }

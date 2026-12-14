@@ -27,7 +27,10 @@ public enum LaunchAction
     DestinationTest,
 
     /// <summary>--destination-signin NAME: start a destination's browser sign-in.</summary>
-    DestinationSignIn
+    DestinationSignIn,
+
+    /// <summary>--destination-remove NAME: forget a destination and its secrets.</summary>
+    DestinationRemove
 }
 
 /// <summary>
@@ -118,6 +121,8 @@ public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind 
                     return new LaunchCommand(LaunchAction.DestinationTest) { ToolName = name };
                 case "--destination-signin" when Next() is { Length: > 0 } name:
                     return new LaunchCommand(LaunchAction.DestinationSignIn) { ToolName = name };
+                case "--destination-remove" when Next() is { Length: > 0 } name:
+                    return new LaunchCommand(LaunchAction.DestinationRemove) { ToolName = name };
             }
         }
 
