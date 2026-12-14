@@ -154,7 +154,7 @@ final class ScrollSession: @unchecked Sendable {
                 }
                 if !plan.record(result) {
                     stoppedBy = frames.count > 1 ? "end" : "no-movement"
-                    stopDetail = "every way of scrolling moved nothing"
+                    stopDetail = plan.stopReason
                     break
                 }
                 if number == maxFrames * 2 + 8 { stoppedBy = "step-limit" }

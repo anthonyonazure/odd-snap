@@ -212,6 +212,8 @@ struct ScrollPlan {
     private var failed: [String] = []
     private var retried = false
     private(set) var everMoved = false
+    /// Why the capture stopped, once `record` returned false.
+    private(set) var stopReason = ""
 
     init(first: Kind = .precise) { kind = first }
 
@@ -228,6 +230,10 @@ struct ScrollPlan {
             failed.removeAll()
             retried = false
             return true
+        case .backwards where !everMoved && !forward:
+            // The one try the other way moved the page up: it was already at its end.
+            stopReason = "the page was already at its end"
+            return false
         case .backwards where turns[kind, default: 0] < 2:
             // It did scroll, the wrong way: the same way, turned around, goes down from here.
             turns[kind, default: 0] += 1
@@ -235,6 +241,11 @@ struct ScrollPlan {
             retried = false
             return true
         default:
+            if !everMoved && !forward {
+                // The try the other way did not clearly move the page down either.
+                stopReason = "nothing moved the page down; it may already be at its end"
+                return false
+            }
             failed.append(key(kind, forward))
             // Edge now and then lets a whole swipe go by, so the same step is tried once more.
             if !retried {
@@ -242,17 +253,22 @@ struct ScrollPlan {
                 return true
             }
             retried = false
-            // Then each other way, in its known direction. Until the page has moved at all, each
-            // way is also tried turned around: at the top of a page a step the wrong way moves nothing.
-            for candidate in Kind.allCases {
-                let directions = everMoved ? [!reversed.contains(candidate)] : [!reversed.contains(candidate), reversed.contains(candidate)]
-                for down in directions where !failed.contains(key(candidate, down)) {
-                    kind = candidate
-                    if down { reversed.remove(candidate) } else { reversed.insert(candidate) }
-                    retried = true
-                    return true
-                }
+            // Then each other way, in its known direction.
+            for candidate in Kind.allCases where !failed.contains(key(candidate, !reversed.contains(candidate))) {
+                kind = candidate
+                retried = true
+                return true
             }
+            // Until the page has moved at all, one step the other way: a tool may turn scrolling
+            // around, and at the top of a page a step the wrong way moves nothing. It counts only if
+            // it clearly moves the page down; at the bottom of a page it moves it up, and that ends it.
+            if !everMoved, let first = Kind.allCases.first {
+                kind = first
+                reversed.insert(first)
+                retried = true
+                return true
+            }
+            stopReason = "every way of scrolling moved nothing"
             return false
         }
     }

@@ -145,16 +145,28 @@ enum ScrollSelfTest {
         tried = []
         going = true
         while going && tried.count < 20 { going = step(plan.forward ? .ignored : .doubtful) }
-        check(tried == ["precise+", "precise+", "precise-", "gesture+", "gesture-", "lines+", "lines-"],
-              "at the bottom of a list, doubtful steps back up are tried once each and the capture stops (got \(tried))")
+        check(tried == ["precise+", "precise+", "gesture+", "lines+", "precise-"],
+              "at the bottom of a list, every way forward, one step the other way, then it stops (got \(tried))")
 
         // Nothing moves from the start: every way, both directions, then give up.
         plan = ScrollPlan()
         tried = []
         going = true
         while going && tried.count < 20 { going = step(.ignored) }
-        check(tried == ["precise+", "precise+", "precise-", "gesture+", "gesture-", "lines+", "lines-"],
-              "when nothing ever moves, every way is tried both ways once (got \(tried))")
+        check(tried == ["precise+", "precise+", "gesture+", "lines+", "precise-"],
+              "when nothing ever moves, every way forward and one the other way are tried (got \(tried))")
+
+        // At the bottom of a page with rows that can be measured: the step back clearly goes up. Stop.
+        plan = ScrollPlan()
+        for _ in 0..<4 { _ = plan.record(.ignored) }
+        check(!plan.forward && !plan.record(.backwards) && plan.stopReason == "the page was already at its end",
+              "a clear step back up at the start means the page was at its end (got \(plan.stopReason))")
+
+        // A tool turns plain steps around at the top of a page: the step the other way moves it down.
+        plan = ScrollPlan()
+        for _ in 0..<4 { _ = plan.record(.ignored) }
+        check(plan.record(.moved) && plan.kind == .precise && !plan.forward && plan.record(.moved),
+              "the step the other way that moves the page down is kept, and goes on")
 
         // The MacBook Pro on 14 December, which scrolled with swipes only: a nudge, then nothing.
         // Starting from swipes, plain steps come next.
