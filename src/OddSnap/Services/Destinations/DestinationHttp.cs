@@ -47,8 +47,9 @@ public static class DestinationHttp
             throw new DestinationException($"Fill in the {what}.");
         if (!value.Contains("://", StringComparison.Ordinal))
             value = "https://" + value;
+        // The text is never repeated in the message: some addresses carry their own key (a SAS URL).
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-            throw new DestinationException($"The {what} isn't a web address: {text}");
+            throw new DestinationException($"The {what} isn't a web address.");
         if (!IsAllowed(uri))
             throw new DestinationException($"The {what} must start with https:// (plain http is only allowed for this computer).");
         return uri;

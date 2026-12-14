@@ -106,7 +106,9 @@ public sealed class DestinationUploader
                     if (link is not null && connection.LinkMode == DestinationLinkMode.Shareable && await OpensAsync(link, cancellation).ConfigureAwait(false) is { } refused)
                         notes.Add($"The shareable link didn't open for someone without the sign-in: {refused}.");
                     else if (link is not null)
-                        notes.Add(connection.LinkMode == DestinationLinkMode.Shareable ? "Made a shareable link and opened it." : "Made a private link.");
+                        notes.Add(connection.LinkMode != DestinationLinkMode.Shareable ? "Made a private link."
+                            : LinkIsTheFile(connection) ? "Made a shareable link and opened it without signing in."
+                            : "Made a shareable link; its page opened without asking to sign in.");
                 }
                 finally
                 {
@@ -167,14 +169,31 @@ public sealed class DestinationUploader
 
         var signed = mode == DestinationLinkMode.Shareable && context.Value("publicBaseUrl").Length == 0 &&
                      context.Connection.Kind is DestinationKind.S3 or DestinationKind.GoogleCloudStorage or DestinationKind.AzureBlob;
-        return (link, signed ? $"The link works for {SignedLinkDays(context.Connection)} days." : null);
+        var notes = new List<string>(context.Notes);
+        if (signed)
+            notes.Add($"The link works for {SignedLinkDays(context.Connection)} days.");
+        return (link, notes.Count == 0 ? null : string.Join(" ", notes));
     }
 
     /// <summary>How long a signed shareable link lasts: the connection's choice, capped at the 7 days S3 and Google allow.</summary>
     public static int SignedLinkDays(DestinationConnection connection) =>
         Math.Clamp(connection.LinkDays, 1, connection.Kind is DestinationKind.S3 or DestinationKind.GoogleCloudStorage ? 7 : 365);
 
-    /// <summary>Opens a shareable link without any sign-in, to prove it works; returns why not, or null.</summary>
+    private static readonly HttpClient LinkChecker = new(new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 8, ConnectTimeout = TimeSpan.FromSeconds(15) })
+    {
+        Timeout = TimeSpan.FromSeconds(25),
+        DefaultRequestHeaders = { { "User-Agent", "OddSnap/1.0" } },
+    };
+
+    private static readonly string[] SignInHosts =
+    [
+        "login.live.com", "login.microsoftonline.com", "accounts.google.com", "account.box.com", "app.box.com/login", "www.dropbox.com/login",
+    ];
+
+    /// <summary>
+    /// Opens a shareable link as a stranger would (no sign-in, following redirects) and returns why it
+    /// didn't work, or null. Landing on a sign-in page counts as not working.
+    /// </summary>
     private async Task<string?> OpensAsync(string link, CancellationToken cancellation)
     {
         if (!Uri.TryCreate(link, UriKind.Absolute, out var uri) || !(uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
@@ -183,17 +202,24 @@ public sealed class DestinationUploader
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 0);
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-            timeout.CancelAfter(TimeSpan.FromSeconds(20));
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            var client = ReferenceEquals(_http, DestinationHttp.Client) ? LinkChecker : _http;
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
+            var landed = response.RequestMessage?.RequestUri ?? uri;
+            var where = landed.Host + landed.AbsolutePath;
+            if (SignInHosts.Any(h => where.StartsWith(h, StringComparison.OrdinalIgnoreCase)))
+                return "it asked to sign in";
             var code = (int)response.StatusCode;
-            return code is >= 200 and < 400 ? null : $"error {code}";
+            return code is >= 200 and < 300 ? null : $"error {code}";
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             return ex.Message;
         }
     }
+
+    /// <summary>Whether a shareable link of this kind is the file itself (blob stores, public addresses) rather than the service's page for it.</summary>
+    private static bool LinkIsTheFile(DestinationConnection connection) =>
+        connection.Kind is DestinationKind.S3 or DestinationKind.AzureBlob or DestinationKind.GoogleCloudStorage || connection.Get("publicBaseUrl").Length > 0;
 
     /// <summary>Runs one operation with the retry rules: a retryable failure twice more, an expired sign-in once more after renewing it.</summary>
     private async Task<DestinationResult> RunAsync(DestinationConnection connection, Func<IDestinationAdapter, DestinationContext, Task<DestinationResult>> operation, CancellationToken cancellation)

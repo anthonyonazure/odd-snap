@@ -16,10 +16,13 @@ namespace OddSnap.Services.Destinations.Adapters;
 public sealed class GraphDriveAdapter : IDestinationAdapter
 {
     private const string Graph = "https://graph.microsoft.com/v1.0";
-    internal const long SimpleLimit = 4L * 1024 * 1024;
+    internal const long DefaultSessionChunk = 10 * 320 * 1024;
+
+    /// <summary>Largest file sent in one request (Microsoft suggests 4 MB); smaller in tests.</summary>
+    internal long SimpleLimit { get; init; } = 4L * 1024 * 1024;
 
     /// <summary>Upload session pieces must be multiples of 320 KiB; ten of them is Microsoft's suggested size.</summary>
-    internal const long SessionChunk = 10 * 320 * 1024;
+    internal long SessionChunk { get; init; } = DefaultSessionChunk;
 
     private static readonly ConcurrentDictionary<string, string> SharePointDrives = new();
 
@@ -82,7 +85,7 @@ public sealed class GraphDriveAdapter : IDestinationAdapter
         return new DestinationStored(path, id, DestinationHttp.Str(result, "webUrl")) { Extra = driveId };
     }
 
-    private static async Task<JsonNode?> SessionAsync(DestinationContext context, string service, string item, DestinationFile file, ByteProgress counter, CancellationToken cancellation)
+    private async Task<JsonNode?> SessionAsync(DestinationContext context, string service, string item, DestinationFile file, ByteProgress counter, CancellationToken cancellation)
     {
         var start = await BearerApi.RequestAsync(context, HttpMethod.Post, item + "/createUploadSession",
             BearerApi.Json(new JsonObject { ["item"] = new JsonObject { ["@microsoft.graph.conflictBehavior"] = "rename" } }), cancellation).ConfigureAwait(false);
@@ -170,7 +173,11 @@ public sealed class GraphDriveAdapter : IDestinationAdapter
                 using var response = await DestinationHttp.SendAsync(request, cancellation, context.Http).ConfigureAwait(false);
                 var body = await DestinationHttp.ReadTextAsync(response, cancellation).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)
+                {
+                    if (scope == "organization")
+                        context.Notes.Add("Your organisation doesn't allow anyone-with-the-link sharing, so the link works for people in your organisation.");
                     return DestinationHttp.Str(DestinationHttp.TryParse(body)?["link"], "webUrl") ?? throw new DestinationException($"{service} made a link but didn't return it.");
+                }
                 // An organisation that forbids anyone links answers 403 (or 400 invalidRequest); try a link for its own people.
                 if (scope == "anonymous" && response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.BadRequest or HttpStatusCode.NotFound && context.Connection.Kind != DestinationKind.OneDrivePersonal)
                 {

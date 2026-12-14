@@ -108,7 +108,7 @@ public static class OAuthProviders
         Service = "Dropbox",
         AuthorizeUrl = "https://www.dropbox.com/oauth2/authorize",
         TokenUrl = "https://api.dropboxapi.com/oauth2/token",
-        Scopes = "account_info.read files.metadata.read files.content.write sharing.write",
+        Scopes = "account_info.read files.metadata.read files.content.write sharing.read sharing.write",
         BuiltInClientId = "",
         ClientIdVariable = "ODDSNAP_DROPBOX_CLIENT_ID",
         FixedPorts = RegisteredPorts,

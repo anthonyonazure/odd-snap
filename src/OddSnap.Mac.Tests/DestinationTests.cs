@@ -108,6 +108,34 @@ public sealed class DestinationTests
         Assert.True(rsa.VerifyData(Encoding.ASCII.GetBytes(jwt[0] + "." + jwt[1]), signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
     }
 
+    /// <summary>
+    /// Google's own V4 signing conformance vectors (googleapis/conformance-tests, storage/v1:
+    /// v4_signatures.json and test_service_account.not-a-test.json). Runs when
+    /// ODDSNAP_IT_GCS_VECTORS names a folder holding both; the key file is not kept in this repo.
+    /// </summary>
+    [Fact]
+    public void GoogleSignedUrlsMatchGooglesPublishedVectors()
+    {
+        var folder = Environment.GetEnvironmentVariable("ODDSNAP_IT_GCS_VECTORS");
+        Assert.SkipWhen(string.IsNullOrEmpty(folder) || !File.Exists(Path.Combine(folder, "v4_signatures.json")), "ODDSNAP_IT_GCS_VECTORS is not set.");
+        var account = GoogleCloudStorageAdapter.ParseKey(File.ReadAllText(Path.Combine(folder!, "test_service_account.not-a-test.json")));
+        var vectors = JsonNode.Parse(File.ReadAllText(Path.Combine(folder!, "v4_signatures.json")))!["signingV4Tests"]!.AsArray();
+        var checkedCount = 0;
+        foreach (var vector in vectors)
+        {
+            var description = (string)vector!["description"]!;
+            if (description is not ("Simple GET" or "Vary expiration and timestamp" or "Vary bucket and object" or "Forward Slashes should not be stripped"))
+                continue;
+            var target = new GoogleCloudStorageAdapter.Target(new Uri("https://storage.googleapis.com"), (string)vector["bucket"]!, account);
+            var url = GoogleCloudStorageAdapter.SignedUrl(target, (string)vector["object"]!,
+                TimeSpan.FromSeconds((int)vector["expiration"]!), DateTimeOffset.Parse((string)vector["timestamp"]!, System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Equal((string)vector["expectedUrl"]!, url);
+            checkedCount++;
+        }
+
+        Assert.Equal(4, checkedCount);
+    }
+
     [Fact]
     public void AzureShareableLinkIsReadOnlyAndNeverTheConnectionsOwnSas()
     {
@@ -202,6 +230,32 @@ public sealed class DestinationTests
         var drive = DestinationCatalog.NewConnection(DestinationKind.GoogleDrive);
         Assert.Equal("sign in", DestinationCatalog.Missing(drive, _ => false, signedIn: false));
         Assert.Null(DestinationCatalog.Missing(drive, _ => false, signedIn: true));
+    }
+
+    [Fact]
+    public async Task FailuresNeverRepeatASecret()
+    {
+        // A mistyped SAS URL, and a SAS URL for a host that can't be reached: neither message may contain the signature.
+        var connection = DestinationCatalog.NewConnection(DestinationKind.AzureBlob);
+        connection.Set("auth", "sas");
+        connection.Set("container", "shots");
+        var secrets = new InMemoryDestinationSecretStore();
+        var uploader = new DestinationUploader(secrets, new HttpClient(new FakeWeb()));
+        var path = TempFile(10);
+        try
+        {
+            foreach (var sas in new[] { "not a url sig=placeholdersecret", "https://acct.blob.core.windows.net/shots?sv=1&sig=placeholdersecret" })
+            {
+                secrets.Set(DestinationSecretKeys.For(connection.Id, "sasUrl"), sas);
+                var result = await uploader.UploadAsync(connection, path, null, null, TestContext.Current.CancellationToken);
+                Assert.False(result.Success);
+                Assert.DoesNotContain("placeholdersecret", result.Error);
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]
@@ -404,7 +458,7 @@ public sealed class DestinationTests
     public async Task LargeOneDriveUploadsGoInPiecesWithoutTheSignInHeader()
     {
         var (context, web) = GraphContext(DestinationKind.OneDrivePersonal);
-        var path = TempFile(GraphDriveAdapter.SessionChunk * 2 + 1000);
+        var path = TempFile(GraphDriveAdapter.DefaultSessionChunk * 2 + 1000);
         try
         {
             web.On(r => r.RequestUri!.AbsoluteUri.EndsWith(":/createUploadSession", StringComparison.Ordinal), HttpStatusCode.OK, """{"uploadUrl":"https://upload.example.com/session"}""");
@@ -417,7 +471,7 @@ public sealed class DestinationTests
             var chunks = web.Sent.Where(s => s.Request.RequestUri!.Host == "upload.example.com").ToList();
             Assert.Equal(3, chunks.Count);
             Assert.All(chunks, c => Assert.Null(c.Request.Headers.Authorization));
-            Assert.Equal($"bytes 0-{GraphDriveAdapter.SessionChunk - 1}/{file.Length}", chunks[0].Request.Content!.Headers.ContentRange!.ToString());
+            Assert.Equal($"bytes 0-{GraphDriveAdapter.DefaultSessionChunk - 1}/{file.Length}", chunks[0].Request.Content!.Headers.ContentRange!.ToString());
             Assert.Contains("conflictBehavior", web.Sent[0].Body);
         }
         finally

@@ -61,7 +61,7 @@ own registration without rebuilding OddSnap. Environment variables override the 
   production) so sign-ins don't expire after 7 days.
 - **Dropbox:** an app with "Allow public clients (PKCE)" on, redirect URIs
   `http://localhost:53682`, `http://localhost:53683` and `http://localhost:53684`, and scopes
-  `account_info.read`, `files.metadata.read`, `files.content.write`, `sharing.write`.
+  `account_info.read`, `files.metadata.read`, `files.content.write`, `sharing.read`, `sharing.write`.
 - **Box:** your own Box Platform app (User Authentication, OAuth 2.0) with redirect URI
   `http://localhost:53682` and the "Read and write all files and folders" scope; enter its client
   ID and client secret in the destination.

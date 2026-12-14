@@ -18,8 +18,11 @@ public sealed class GoogleDriveAdapter : IDestinationAdapter
     private const string Api = "https://www.googleapis.com/drive/v3";
     private const string Upload = "https://www.googleapis.com/upload/drive/v3";
     private const string FolderType = "application/vnd.google-apps.folder";
-    internal const long SimpleLimit = 5L * 1024 * 1024;
-    internal const long ChunkSize = 8L * 1024 * 1024;
+    /// <summary>Largest file sent in one request; larger ones go resumable. Smaller in tests.</summary>
+    internal long SimpleLimit { get; init; } = 5L * 1024 * 1024;
+
+    /// <summary>Resumable pieces must be multiples of 256 KiB.</summary>
+    internal long ChunkSize { get; init; } = 8L * 1024 * 1024;
     private static readonly ConcurrentDictionary<string, string> Folders = new();
 
     private static async Task<string> FolderIdAsync(DestinationContext context, string folderPath, CancellationToken cancellation)

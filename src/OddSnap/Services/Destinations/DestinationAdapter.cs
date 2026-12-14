@@ -17,6 +17,9 @@ public sealed class DestinationContext
 
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.UtcNow;
 
+    /// <summary>Things an adapter wants said beside the result (a link limited to an organisation, for example).</summary>
+    public List<string> Notes { get; } = [];
+
     public string Value(string key) => Connection.Get(key).Trim();
 
     /// <summary>A required non-secret value, or a plain-words error naming the field.</summary>

@@ -18,7 +18,8 @@ public sealed class BoxAdapter : IDestinationAdapter
 {
     private const string Api = "https://api.box.com/2.0";
     private const string UploadApi = "https://upload.box.com/api/2.0";
-    internal const long SimpleLimit = 50L * 1024 * 1024;
+    /// <summary>Largest file sent in one request (Box's limit is 50 MB); smaller in tests.</summary>
+    internal long SimpleLimit { get; init; } = 50L * 1024 * 1024;
     private static readonly ConcurrentDictionary<string, string> Folders = new();
 
     private static async Task<string> FolderIdAsync(DestinationContext context, string folderPath, CancellationToken cancellation)
@@ -86,7 +87,7 @@ public sealed class BoxAdapter : IDestinationAdapter
     }
 
     /// <summary>One-request upload; null when the name is taken.</summary>
-    private static async Task<JsonNode?> SimpleAsync(DestinationContext context, string folder, string name, DestinationFile file, ByteProgress counter, CancellationToken cancellation)
+    private async Task<JsonNode?> SimpleAsync(DestinationContext context, string folder, string name, DestinationFile file, ByteProgress counter, CancellationToken cancellation)
     {
         var content = new MultipartFormDataContent
         {
@@ -103,7 +104,7 @@ public sealed class BoxAdapter : IDestinationAdapter
         return DestinationHttp.TryParse(body);
     }
 
-    private static async Task<JsonNode?> ChunkedAsync(DestinationContext context, string folder, string name, DestinationFile file, ByteProgress counter, CancellationToken cancellation)
+    private async Task<JsonNode?> ChunkedAsync(DestinationContext context, string folder, string name, DestinationFile file, ByteProgress counter, CancellationToken cancellation)
     {
         JsonNode? session;
         using (var start = await BearerApi.RequestAsync(context, HttpMethod.Post, UploadApi + "/files/upload_sessions",
@@ -205,7 +206,12 @@ public sealed class BoxAdapter : IDestinationAdapter
             using var response = await DestinationHttp.SendAsync(request, cancellation, context.Http).ConfigureAwait(false);
             var body = await DestinationHttp.ReadTextAsync(response, cancellation).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
+            {
+                if (access == "company")
+                    context.Notes.Add("Your Box company doesn't allow open links, so the link works for people in your company.");
                 return DestinationHttp.Str(DestinationHttp.TryParse(body)?["shared_link"], "url");
+            }
+
             if (access == "open" && response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Forbidden)
                 continue;
             throw DestinationHttp.Failure(response.StatusCode, "Box", "making a share link", body);

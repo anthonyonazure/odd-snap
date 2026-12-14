@@ -13,8 +13,10 @@ public sealed class DropboxAdapter : IDestinationAdapter
 {
     private const string Content = "https://content.dropboxapi.com/2";
     private const string Api = "https://api.dropboxapi.com/2";
-    internal const long SimpleLimit = 150L * 1024 * 1024;
-    internal const long ChunkSize = 16L * 1024 * 1024;
+    /// <summary>Largest file sent in one request (Dropbox allows 150 MB); smaller in tests.</summary>
+    internal long SimpleLimit { get; init; } = 150L * 1024 * 1024;
+
+    internal long ChunkSize { get; init; } = 16L * 1024 * 1024;
 
     /// <summary>The Dropbox-API-Arg header; JSON with every non-ASCII character escaped, as Dropbox requires.</summary>
     internal static string Arg(JsonNode node) => node.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Default });
