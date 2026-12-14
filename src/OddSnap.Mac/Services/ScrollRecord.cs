@@ -42,6 +42,19 @@ internal static class ScrollRecord
     }
 
     /// <summary>
+    /// For each kept frame, how far below the one before the scrolling expects it, in pixels; null
+    /// where unknown (always the first frame).
+    /// </summary>
+    public static IReadOnlyList<int?> ExpectedShifts(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("shifts", out var shifts) || shifts.ValueKind != JsonValueKind.Array)
+            return [];
+        return shifts.EnumerateArray()
+            .Select(s => s.ValueKind == JsonValueKind.Number && s.TryGetInt32(out var value) ? value : (int?)null)
+            .ToList();
+    }
+
+    /// <summary>
     /// The steps in order, runs of alike steps together, for example
     /// "1-4 swipe down 1213 pt: moved 1180 to 1213; 5 swipe down 1213 pt: nudged 170; 6 swipe down 1213 pt: nothing changed".
     /// </summary>

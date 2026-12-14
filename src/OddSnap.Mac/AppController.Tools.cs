@@ -398,7 +398,8 @@ internal sealed partial class AppController
             StitchResult? stitch = null;
             try
             {
-                stitch = await Task.Run(() => StitchFrames(frames, joined, result.Number("scale") ?? 2));
+                var expected = ScrollRecord.ExpectedShifts(result.Root);
+                stitch = await Task.Run(() => StitchFrames(frames, joined, result.Number("scale") ?? 2, expected));
             }
             catch (Exception ex)
             {
@@ -469,11 +470,11 @@ internal sealed partial class AppController
         });
 
     /// <summary>Joins the frame files, reading one at a time, and writes the PNG. Null when nothing could be joined.</summary>
-    private static StitchResult? StitchFrames(IReadOnlyList<string> paths, string output, double scale)
+    private static StitchResult? StitchFrames(IReadOnlyList<string> paths, string output, double scale, IReadOnlyList<int?> expected)
     {
         if (paths.Count == 0)
             return null;
-        var result = ScrollStitcher.Stitch(paths.Count, i => SKBitmap.Decode(paths[i]), ownsFrames: true);
+        var result = ScrollStitcher.Stitch(paths.Count, i => SKBitmap.Decode(paths[i]), ownsFrames: true, expected: expected);
         if (result.Image is null)
             return null;
         using (result.Image)

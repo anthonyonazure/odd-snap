@@ -72,16 +72,20 @@ internal static class ScrollStitcher
     public const long MaxOutputPixels = 120_000_000;
 
     /// <summary>Joins frames already in memory. The caller keeps ownership of them.</summary>
-    public static StitchResult Stitch(IReadOnlyList<SKBitmap> frames) =>
-        Stitch(frames.Count, i => frames[i], ownsFrames: false);
+    public static StitchResult Stitch(IReadOnlyList<SKBitmap> frames, IReadOnlyList<int?>? expected = null) =>
+        Stitch(frames.Count, i => frames[i], ownsFrames: false, expected: expected);
 
     /// <summary>
     /// Joins <paramref name="count"/> frames that <paramref name="load"/> reads one at a time (from
     /// disk, in the app), so at most one frame is in memory besides the result. Each frame is read
     /// twice: once to line it up, once to draw it. With <paramref name="ownsFrames"/>, each frame is
     /// disposed as soon as it has been used. The result stops at <paramref name="maxPixels"/>.
+    /// <paramref name="expected"/> gives, for each frame, how far the scrolling expects it to have moved
+    /// past the frame before, in pixels (null where unknown): the scrolling measured it, or asked for
+    /// exactly that much. A frame is first lined up near that distance; on pages of look-alike rows a
+    /// few rows' shift otherwise lines up as well as the true one.
     /// </summary>
-    public static StitchResult Stitch(int count, Func<int, SKBitmap?> load, bool ownsFrames, long maxPixels = MaxOutputPixels)
+    public static StitchResult Stitch(int count, Func<int, SKBitmap?> load, bool ownsFrames, long maxPixels = MaxOutputPixels, IReadOnlyList<int?>? expected = null)
     {
         var notes = new List<string>();
         if (count == 0)
@@ -162,8 +166,14 @@ internal static class ScrollStitcher
                 continue;
             }
 
+            // Near the distance the scrolling expects first; a sure match there settles it.
+            var guided = ExpectedShift(expected, keptIndex, i) is { } hint && hint > 0
+                ? Align(rows[keptIndex]!, rows[i]!, top, bottom, height, null, (hint - NearExpected(height), hint + NearExpected(height)))
+                : (Alignment?)null;
             // The usual step only says something about a frame and the one just before it.
-            var alignment = keptIndex == i - 1
+            var alignment = guided is { Shift: > 0, Sure: true } sureGuided
+                ? sureGuided
+                : keptIndex == i - 1
                 ? nextTo[i] is { Shift: not null, Sure: true } next ? next : Align(rows[keptIndex]!, rows[i]!, top, bottom, height, usual)
                 : Align(rows[keptIndex]!, rows[i]!, top, bottom, height);
             if (alignment.Shift is null)
@@ -311,6 +321,25 @@ internal static class ScrollStitcher
     /// <summary>How close a shift must be to the usual step to count as the same step.</summary>
     private static int NearUsual(int height) => Math.Max(4, height / 100);
 
+    /// <summary>How far from the expected distance a frame is looked for first.</summary>
+    private static int NearExpected(int height) => Math.Max(NearShift, height / 50);
+
+    /// <summary>The expected distance from frame <paramref name="from"/> to frame <paramref name="to"/>: the sum of the steps between, when all are known.</summary>
+    private static int? ExpectedShift(IReadOnlyList<int?>? expected, int from, int to)
+    {
+        if (expected is null || to >= expected.Count)
+            return null;
+        var total = 0;
+        for (var k = from + 1; k <= to; k++)
+        {
+            if (expected[k] is not { } step)
+                return null;
+            total += step;
+        }
+
+        return total;
+    }
+
     /// <summary>
     /// How far frame b scrolled past frame a, in rows: b's row r shows what a's row r + shift showed.
     /// Null when nothing lines up well enough, or the overlap is blank so the shift cannot be told;
@@ -328,7 +357,7 @@ internal static class ScrollStitcher
     /// of the rows that show something there match, or when many do and no shift elsewhere comes
     /// close; unsure when only a few do but still no shift elsewhere comes close.
     /// </summary>
-    internal static Alignment Align(byte[][] a, byte[][] b, int top, int bottom, int height, int? usual = null)
+    internal static Alignment Align(byte[][] a, byte[][] b, int top, int bottom, int height, int? usual = null, (int Low, int High)? window = null)
     {
         var bodyEnd = height - bottom;
         var body = bodyEnd - top;
@@ -349,7 +378,8 @@ internal static class ScrollStitcher
         Array.Fill(scores, double.MaxValue);
         int? best = null;
         var bestScore = double.MaxValue;
-        for (var shift = 1; shift <= body - minOverlap; shift++)
+        var (lowest, highest) = window ?? (1, body - minOverlap);
+        for (var shift = Math.Max(1, lowest); shift <= Math.Min(highest, body - minOverlap); shift++)
         {
             // Every other row of the overlap, visited in a spread-out order so the first few already
             // cover the whole overlap (a video at its top cannot end a good shift early).

@@ -79,13 +79,18 @@ final class ScrollSession: @unchecked Sendable {
             var previous = fingerprint(image)
             var kept = ScrollThumb(image, scale: info.scale)
             var nudgeKept = false
-            func keep(_ image: CGImage) throws {
+            // For each kept frame, how far it should sit below the one before, in pixels, for joining.
+            var shifts: [Any] = []
+            // Every step since the last kept frame moved nothing, so the page moved only by the last one.
+            var stillSinceKept = true
+            func keep(_ image: CGImage, expect: Int?) throws {
                 let path = (dir as NSString).appendingPathComponent(String(format: "frame-%03d.png", frames.count))
                 guard writePNG(image, to: path, scale: info.scale) else { throw ScrollError.frame }
                 frames.append(path)
+                shifts.append(expect.map { $0 as Any } ?? NSNull())
                 Output.progress(["event": "frame", "count": frames.count])
             }
-            try keep(image)
+            try keep(image, expect: nil)
 
             // Steps that move nothing are tried other ways, so allow a few more steps than frames.
             for number in 1...(maxFrames * 2 + 8) {
@@ -111,9 +116,17 @@ final class ScrollSession: @unchecked Sendable {
                 // A page that moved down only a little and stayed may have reached its last rows, so
                 // that frame is kept once; the bounce that follows past the end adds nothing.
                 if result.madeProgress || (result == .nudged && !nudgeKept) {
-                    try keep(image)
+                    // The measured distance when sure; for a plain step that could not be measured (pages
+                    // of look-alike rows), the distance asked, which plain steps move exactly.
+                    let expect: Int? = movement.sure
+                        ? Int((movement.points * info.scale).rounded())
+                        : kind == .precise && stillSinceKept ? Int((Self.preciseTotal(distance) * info.scale).rounded()) : nil
+                    try keep(image, expect: expect)
                     kept = thumb
                     nudgeKept = result == .nudged
+                    stillSinceKept = true
+                } else if result != .ignored {
+                    stillSinceKept = false
                 }
                 if !plan.record(result) {
                     stoppedBy = frames.count > 1 ? "end" : "no-movement"
@@ -124,7 +137,7 @@ final class ScrollSession: @unchecked Sendable {
             }
             CGWarpMouseCursorPosition(original)
             Output.success(["frames": frames, "scale": info.scale, "stoppedBy": stoppedBy, "stopDetail": stopDetail,
-                            "style": plan.kind.rawValue, "moved": frames.count > 1, "steps": steps, "tools": tools,
+                            "style": plan.kind.rawValue, "moved": frames.count > 1, "steps": steps, "tools": tools, "shifts": shifts,
                             "natural": natural,
                             "x": area.minX, "y": area.minY, "width": area.width, "height": area.height])
         } catch {
@@ -138,8 +151,7 @@ final class ScrollSession: @unchecked Sendable {
         switch kind {
         case .precise:
             // Pixel steps of at most 100 points, as a trackpad sends without a gesture.
-            let count = max(4, Int((distance / 100).rounded(.up)))
-            let each = Int32((distance / Double(count)).rounded())
+            let (count, each) = Self.preciseSteps(distance)
             for _ in 0..<count {
                 post(.pixel, -each * sign, phase: nil, at: park, past: true)
                 try await Task.sleep(nanoseconds: 16_000_000)
@@ -165,6 +177,18 @@ final class ScrollSession: @unchecked Sendable {
                 try await Task.sleep(nanoseconds: 30_000_000)
             }
         }
+    }
+
+    /// A plain step of `distance` points as equal pieces of at most 100 points.
+    static func preciseSteps(_ distance: Double) -> (count: Int, each: Int32) {
+        let count = max(4, Int((distance / 100).rounded(.up)))
+        return (count, Int32((distance / Double(count)).rounded()))
+    }
+
+    /// The distance a plain step really sends, after rounding its pieces.
+    static func preciseTotal(_ distance: Double) -> Double {
+        let (count, each) = preciseSteps(distance)
+        return Double(count) * Double(each)
     }
 
     /// Posts one scroll event at `point`. Trackpad swipes go in where the hardware's would, which mouse
