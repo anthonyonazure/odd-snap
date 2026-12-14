@@ -76,7 +76,9 @@ final class ScrollSession: @unchecked Sendable {
             var trustedTurned: Set<ScrollPlan.Kind> = []
             func planned(_ kind: ScrollPlan.Kind) -> Double {
                 guard probed.contains(kind) else { return max(30, area.height * 0.3) }
-                return min(target * 1.5, max(20, target / (gains[kind] ?? 1)))
+                // Never more than the usual step: an app that moved less than sent (or a short move
+                // misread as one) must not make the next step jump past the overlap.
+                return min(target, max(20, target / (gains[kind] ?? 1)))
             }
             let tools = ScrollTools.rewriters()
 
