@@ -171,7 +171,7 @@ public sealed class DestinationUploader
                      context.Connection.Kind is DestinationKind.S3 or DestinationKind.GoogleCloudStorage or DestinationKind.AzureBlob;
         var notes = new List<string>(context.Notes);
         if (signed)
-            notes.Add($"The link works for {SignedLinkDays(context.Connection)} days.");
+            notes.Add(SignedLinkDays(context.Connection) == 1 ? "The link works for 1 day." : $"The link works for {SignedLinkDays(context.Connection)} days.");
         return (link, notes.Count == 0 ? null : string.Join(" ", notes));
     }
 

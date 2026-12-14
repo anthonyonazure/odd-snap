@@ -27,7 +27,7 @@ namespace OddSnap.UI;
 /// </summary>
 public partial class ToastWindow
 {
-    private Border? _cloudButton;
+    private Button? _cloudButton;
 
     private void RefreshCloudButton()
     {
@@ -43,20 +43,19 @@ public partial class ToastWindow
         {
             if (OfficeBtn.Parent is not Grid overlay)
                 return;
-            var glyph = new TextBlock
-            {
-                Text = "",
-                FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-                FontSize = 15,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Brushes.White,
-            };
-            _cloudButton = new Border
+            // A real button (not just a shape), so keyboards and screen readers can use it too.
+            var face = new FrameworkElementFactory(typeof(Border));
+            face.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+            face.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(BackgroundProperty));
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+            face.AppendChild(presenter);
+            _cloudButton = new Button
             {
                 Width = 32,
                 Height = 32,
-                CornerRadius = new CornerRadius(4),
+                Template = new ControlTemplate(typeof(Button)) { VisualTree = face },
                 Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)),
                 Cursor = Cursors.Hand,
                 Focusable = true,
@@ -64,28 +63,25 @@ public partial class ToastWindow
                 VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 8, 0, 0),
                 Opacity = OfficeBtn.Opacity,
-                Child = glyph,
                 ToolTip = "Upload to a cloud destination",
+                Content = new TextBlock
+                {
+                    Text = "\uE898",
+                    FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                    FontSize = 15,
+                    Foreground = Brushes.White,
+                },
             };
             System.Windows.Automation.AutomationProperties.SetName(_cloudButton, "Upload to a cloud destination");
-            _cloudButton.MouseLeftButtonDown += (_, e) =>
-            {
-                e.Handled = true;
-                OpenCloudMenu();
-            };
-            _cloudButton.KeyDown += (_, e) =>
-            {
-                if (e.Key is Key.Enter or Key.Space)
-                {
-                    e.Handled = true;
-                    OpenCloudMenu();
-                }
-            };
+            _cloudButton.Click += (_, _) => OpenCloudMenu();
             overlay.Children.Add(_cloudButton);
         }
 
         _cloudButton.Visibility = Visibility.Visible;
     }
+
+    /// <summary>Whether capture previews appear along the bottom of the screen (so upload panels go to the top).</summary>
+    internal static bool PreviewsAtBottom => _position is Models.ToastPosition.Right or Models.ToastPosition.Left;
 
     private void AnimateCloudButton(double targetOpacity) =>
         _cloudButton?.BeginAnimation(OpacityProperty, Motion.To(targetOpacity, 150, Motion.SmoothOut));

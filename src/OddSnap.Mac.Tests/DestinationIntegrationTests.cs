@@ -20,10 +20,12 @@ public sealed class DestinationIntegrationTests
     [Fact]
     public async Task RealUploadsToEveryConfiguredConnection()
     {
+        // The list comes from a file, or straight from ODDSNAP_IT_DESTINATIONS_JSON so a key never has to touch the disk.
         var file = Environment.GetEnvironmentVariable("ODDSNAP_IT_DESTINATIONS");
-        Assert.SkipWhen(string.IsNullOrEmpty(file) || !File.Exists(file), "ODDSNAP_IT_DESTINATIONS is not set, so no real uploads are tried.");
+        var inline = Environment.GetEnvironmentVariable("ODDSNAP_IT_DESTINATIONS_JSON");
+        Assert.SkipWhen(string.IsNullOrEmpty(inline) && (string.IsNullOrEmpty(file) || !File.Exists(file)), "ODDSNAP_IT_DESTINATIONS is not set, so no real uploads are tried.");
 
-        var entries = JsonNode.Parse(await File.ReadAllTextAsync(file!, TestContext.Current.CancellationToken))!.AsArray();
+        var entries = JsonNode.Parse(inline is { Length: > 0 } ? inline : await File.ReadAllTextAsync(file!, TestContext.Current.CancellationToken))!.AsArray();
         var report = new JsonArray();
         var failures = new List<string>();
         var folder = Path.Combine(Path.GetTempPath(), "oddsnap-it-" + Guid.NewGuid().ToString("N")[..8]);

@@ -32,6 +32,11 @@ public partial class SettingsWindow
         {
             _cloudSection = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
             ImageUploadsPanel.Children.Insert(0, _cloudSection);
+            // The page scrolls sideways, so long descriptions would never wrap; keep the section as wide as the view.
+            void Fit() => _cloudSection.MaxWidth = Math.Max(320, UploadsPanel.ViewportWidth);
+            UploadsPanel.SizeChanged += (_, _) => Fit();
+            UploadsPanel.ScrollChanged += (_, _) => Fit();
+            Fit();
             App.CloudConnectionsChanged += OnCloudConnectionsChanged;
             Closed += (_, _) => App.CloudConnectionsChanged -= OnCloudConnectionsChanged;
         }

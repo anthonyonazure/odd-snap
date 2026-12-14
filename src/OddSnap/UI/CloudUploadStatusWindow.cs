@@ -78,7 +78,14 @@ public sealed class CloudUploadStatusWindow : Window
             Open.Remove(this);
             Arrange();
         };
-        SourceInitialized += (_, _) => OddSnapUiCaptureVisibility.TrackAlwaysExcluded(this);
+        // Kept out of captures, like the capture toolbar; ODDSNAP_CAPTURE_SELF=1 lets it be photographed.
+        SourceInitialized += (_, _) =>
+        {
+            if (FloatingToolbarWindow.CaptureSelfForPhotos)
+                OddSnapUiCaptureVisibility.Track(this);
+            else
+                OddSnapUiCaptureVisibility.TrackAlwaysExcluded(this);
+        };
     }
 
     private void ApplyTheme()
@@ -189,18 +196,23 @@ public sealed class CloudUploadStatusWindow : Window
         }
     }
 
-    /// <summary>Stacks the open panels up from the bottom-right corner of the main screen's work area.</summary>
+    /// <summary>
+    /// Stacks the open panels in the right-hand corner opposite the capture previews (top when
+    /// previews show at the bottom, as they do by default), so a panel never covers the preview
+    /// and its buttons.
+    /// </summary>
     private static void Arrange()
     {
         var area = SystemParameters.WorkArea;
-        var bottom = area.Bottom - 16;
+        var fromTop = ToastWindow.PreviewsAtBottom;
+        var edge = fromTop ? area.Top + 16 : area.Bottom - 16;
         foreach (var window in Open.ToList())
         {
             window.UpdateLayout();
             var height = window.ActualHeight > 0 ? window.ActualHeight : 110;
             window.Left = area.Right - window.Width - 16;
-            window.Top = bottom - height;
-            bottom = window.Top - 8;
+            window.Top = fromTop ? edge : edge - height;
+            edge = fromTop ? window.Top + height + 8 : window.Top - 8;
         }
     }
 }

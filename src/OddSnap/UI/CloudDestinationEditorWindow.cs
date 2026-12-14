@@ -403,6 +403,7 @@ public sealed class CloudDestinationEditorWindow : Window
             return;
         _working = new CancellationTokenSource();
         _status.Text = LocalizationService.Translate("Testing…");
+        _status.BringIntoView();
         var draft = _draft.Clone();
         var result = await Task.Run(() => App.CloudUploader.TestAsync(draft, _working.Token));
         _working.Dispose();
@@ -410,10 +411,12 @@ public sealed class CloudDestinationEditorWindow : Window
         if (result.Success)
         {
             _status.Text = "✓ " + result.Note;
+            _status.BringIntoView();
             return;
         }
 
         _status.Text = result.Error ?? "The test failed.";
+        _status.BringIntoView();
         if (result.HostFingerprint is { } fingerprint && _draft.Kind == DestinationKind.Sftp &&
             ThemedConfirmDialog.Confirm(this, "Trust this server?", result.Error ?? fingerprint, "Trust", "Don't trust", danger: false))
         {
