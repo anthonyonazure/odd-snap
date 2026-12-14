@@ -24,7 +24,10 @@ public enum LaunchAction
     DestinationImport,
 
     /// <summary>--destination-test NAME: run a destination's Test and log the outcome.</summary>
-    DestinationTest
+    DestinationTest,
+
+    /// <summary>--destination-signin NAME: start a destination's browser sign-in.</summary>
+    DestinationSignIn
 }
 
 /// <summary>
@@ -113,6 +116,8 @@ public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind 
                     return new LaunchCommand(LaunchAction.DestinationImport, Path: file);
                 case "--destination-test" when Next() is { Length: > 0 } name:
                     return new LaunchCommand(LaunchAction.DestinationTest) { ToolName = name };
+                case "--destination-signin" when Next() is { Length: > 0 } name:
+                    return new LaunchCommand(LaunchAction.DestinationSignIn) { ToolName = name };
             }
         }
 

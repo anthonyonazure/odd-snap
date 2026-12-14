@@ -146,12 +146,13 @@ internal sealed class DestinationEditorWindow : Window
         var advanced = _info.Fields.Where(f => f.Advanced && f.AppliesTo(_draft)).ToList();
         if (advanced.Count > 0)
         {
-            var expander = new Expander { Header = L.T("Advanced"), HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 18) };
+            var expander = new Expander { Header = L.T("Advanced"), HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 18), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
             expander.Content = Ui.Group(null, null, advanced.Select(FieldRow));
             _body.Children.Add(expander);
         }
 
         var test = Ui.Button(L.T("Test"), () => _ = TestAsync(), tip: "Write a small file, check the link, then remove the file");
+        Avalonia.Automation.AutomationProperties.SetName(test, L.T("Test this destination"));
         _status.TextWrapping = TextWrapping.Wrap;
         _body.Children.Add(Ui.Group(L.T("Check"), L.T("Passwords, keys and sign-ins are kept in your macOS Keychain, never in the settings file."),
             Ui.LiveSettingRow(L.T("Test this destination"), _status, test)));
@@ -259,6 +260,7 @@ internal sealed class DestinationEditorWindow : Window
                 ? string.Format(L.T("Signed in as {0}."), _draft.Account ?? L.T("an account"))
                 : string.Format(L.T("Sign in with {0} in your browser."), OddSnap.Services.Destinations.OAuth.OAuthProviders.For(_draft.Kind)!.Service);
             button.Content = signedIn ? L.T("Sign Out") : L.T("Sign In…");
+            Avalonia.Automation.AutomationProperties.SetName(button, signedIn ? L.T("Sign out") : L.T("Sign in"));
         }
 
         button.Click += async (_, _) =>

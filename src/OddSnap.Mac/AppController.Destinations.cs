@@ -271,6 +271,22 @@ internal sealed partial class AppController
         MacLog.Info("destinations", result.Success ? $"Test of {connection.Id} passed: {result.Note}" : $"Test of {connection.Id} failed: {result.Error} {result.HostFingerprint}");
     }
 
+    private async Task RunSignInCommandAsync(string? name)
+    {
+        var connection = FindConnection(name)?.Clone();
+        if (connection is null)
+        {
+            MacLog.Warn("destinations", $"--destination-signin: no destination called {name}.");
+            return;
+        }
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(6));
+        var problem = await SignInAsync(connection, timeout.Token);
+        if (problem is null)
+            SaveConnections(_destinations.Connections.Select(c => c.Id == connection.Id ? connection : c).ToList());
+        MacLog.Info("destinations", problem is null ? $"Command sign-in of {connection.Id} done." : $"Command sign-in of {connection.Id} failed: {problem}");
+    }
+
     /// <summary>
     /// Adds (or replaces) connections from a JSON file of {"connection": {...}, "secrets": {...}},
     /// or a list of them, putting the secrets in the Keychain, then deletes the file, which held them.

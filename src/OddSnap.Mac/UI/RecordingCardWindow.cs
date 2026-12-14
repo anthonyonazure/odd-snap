@@ -276,7 +276,7 @@ internal sealed class RecordingCardWindow : Window, IUploadProgressView
         _busy = false;
         if (_uploadButton is not null)
             _uploadButton.IsEnabled = true;
-        _status.Text = retry is null ? message : message + " " + L.T("Click Upload to try again.");
+        _status.Text = retry is null ? message : message + " " + L.T("Press Upload to try again.");
         if (retry is not null)
         {
             _uploadClick = () =>

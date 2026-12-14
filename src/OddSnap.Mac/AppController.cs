@@ -163,6 +163,9 @@ internal sealed partial class AppController : IDisposable
             case LaunchAction.DestinationTest:
                 _ = RunTestCommandAsync(command.ToolName);
                 break;
+            case LaunchAction.DestinationSignIn:
+                _ = RunSignInCommandAsync(command.ToolName);
+                break;
         }
     }
 

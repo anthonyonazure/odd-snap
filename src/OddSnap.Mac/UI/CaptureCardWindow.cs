@@ -45,6 +45,7 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
     private bool _busy;
     private string? _link;
     private Func<Task> _uploadClick;
+    private string _uploadTitle = "";
 
     public CaptureCardWindow(AppController controller, CaptureOutput output, AfterCaptureAction afterCapture, string? uploadTarget)
     {
@@ -129,6 +130,7 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
         _uploadClick = ChooseAndUploadAsync;
         var upload = new CardAction("upload", string.IsNullOrEmpty(uploadTarget) ? L.T("Upload") + "…" : $"{L.T("Upload")} to {uploadTarget}", L.T("Upload"),
             () => _ = _uploadClick());
+        _uploadTitle = upload.Title;
         var link = new CardAction("link", L.T("Open Link"), L.T("Link"), () =>
         {
             // The link comes from the upload host's reply, so it is opened only if it is a web link.
@@ -442,6 +444,17 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
         await _controller.UploadChoiceAsync(chosen, _output, this, this);
     }
 
+    /// <summary>Renames the Upload button (it says "Retry upload" after a failure), whatever the card style.</summary>
+    private void SetUploadTitle(string title)
+    {
+        ToolTip.SetTip(_uploadButton, title);
+        Avalonia.Automation.AutomationProperties.SetName(_uploadButton, title);
+        if (_uploadButton is Button { Content: string })
+            ((Button)_uploadButton).Content = title;
+        else if (_uploadButton is Button { Content: Panel panel } && panel.Children.OfType<TextBlock>().FirstOrDefault() is { } text)
+            text.Text = title;
+    }
+
     public void ShowUploading(string target, double? fraction)
     {
         _busy = true;
@@ -476,14 +489,16 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
     public void ShowUploadFailed(string message, Action? retry)
     {
         _busy = false;
-        _status.Text = retry is null ? message : message + " " + L.T("Click Upload to try again.");
+        _status.Text = message;
         _uploadButton.IsEnabled = true;
         _uploadButton.IsVisible = true;
         if (retry is not null)
         {
+            SetUploadTitle(L.T("Retry upload"));
             _uploadClick = () =>
             {
                 _uploadClick = ChooseAndUploadAsync;
+                SetUploadTitle(_uploadTitle);
                 retry();
                 return Task.CompletedTask;
             };
