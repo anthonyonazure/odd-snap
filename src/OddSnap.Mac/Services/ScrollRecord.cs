@@ -73,6 +73,13 @@ internal static class ScrollRecord
             var first = steps[start];
             var last = steps[i - 1];
             text.Append(first.Number == last.Number ? Num(first.Number) : $"{Num(first.Number)}-{Num(last.Number)}");
+            if (first.Kind == "pointer")
+            {
+                text.Append(": ").Append(Outcome(first.Result, []));
+                start = i;
+                continue;
+            }
+
             text.Append(' ').Append(KindName(first.Kind)).Append(first.Down ? " down " : " up ").Append(Num(first.Asked)).Append(" pt: ");
             text.Append(Outcome(first.Result, steps.Skip(start).Take(i - start).Select(s => s.Moved).OfType<int>().ToList()));
             start = i;
@@ -103,6 +110,7 @@ internal static class ScrollRecord
             "ignored" => "nothing changed",
             "unclear" => "changed, distance unclear",
             "doubtful" => "changed after scrolling the other way, not kept",
+            "moved-pointer" => "little moved, so the pointer moved to the middle and the capture started again",
             _ => result,
         };
     }

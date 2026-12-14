@@ -56,6 +56,24 @@ public sealed class ScrollRecordTests
     }
 
     [Fact]
+    public void RecordSaysWhenThePointerMovedToTheMiddle()
+    {
+        // The pointer started beside a panel that scrolls: nothing moved, so it moved to the middle.
+        var root = Json("""
+            {"steps":[
+              {"n":1,"kind":"precise","down":true,"asked":506,"moved":0,"result":"bounced"},
+              {"n":2,"kind":"precise","down":true,"asked":1213,"result":"ignored"},
+              {"n":3,"kind":"pointer","down":true,"asked":0,"result":"moved-pointer"},
+              {"n":4,"kind":"precise","down":true,"asked":506,"moved":506,"result":"moved"}
+            ]}
+            """);
+
+        Assert.Equal("1 plain steps down 506 pt: bounced 0; 2 plain steps down 1213 pt: nothing changed; " +
+            "3: little moved, so the pointer moved to the middle and the capture started again; 4 plain steps down 506 pt: moved 506",
+            ScrollRecord.Describe(ScrollRecord.Parse(root)));
+    }
+
+    [Fact]
     public void MissingOrOddStepsDoNotBreakTheRecord()
     {
         Assert.Empty(ScrollRecord.Parse(Json("""{"status":"ok"}""")));

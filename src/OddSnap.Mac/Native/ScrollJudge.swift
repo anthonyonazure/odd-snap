@@ -48,6 +48,9 @@ struct ScrollMovement: Equatable {
     let points: Double
     /// That distance explains the change clearly better than any other, so it can be acted on.
     let sure: Bool
+    /// How much the part that scrolls differs between the frames in place (0 when identical): a view
+    /// that changed only in a corner (a scroll bar appearing) stays low; a page that moved does not.
+    var changedInPlace: Double = 0
 
     static func measure(from a: ScrollThumb, to b: ScrollThumb) -> ScrollMovement {
         guard a.rows == b.rows, a.rows >= 16, a.pixels.count == b.pixels.count else { return ScrollMovement(points: 0, sure: false) }
@@ -151,7 +154,8 @@ struct ScrollMovement: Equatable {
                 var rival = Double.infinity
                 for i in scores.indices where abs(i - best) > neighbourhood { rival = min(rival, scores[i]) }
                 let sure = shown >= 8 && Double(matched) >= Double(shown) * 0.5 && rival - scores[best] >= max(1.5, scores[best])
-                return ScrollMovement(points: Double(best + lowest) * a.pointsPerRow, sure: sure)
+                let inPlace = scores[-lowest].isFinite ? scores[-lowest] : 24
+                return ScrollMovement(points: Double(best + lowest) * a.pointsPerRow, sure: sure, changedInPlace: inPlace)
             }
         }
     }
@@ -187,7 +191,9 @@ enum ScrollStepResult: String {
         guard movement.sure else { return trusted ? .unclear : .doubtful }
         if movement.points >= asked * progressShare { return .moved }
         if movement.points <= -asked * progressShare { return .backwards }
-        if exact && trusted { return .unclear }
+        // Only when the view really changed throughout: one that is the same in place except a corner
+        // did not move (the pointer beside the part that scrolls, a scroll bar appearing).
+        if exact && trusted && movement.changedInPlace >= 3 { return .unclear }
         return movement.points >= 2 ? .nudged : .bounced
     }
 

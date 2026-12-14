@@ -117,9 +117,12 @@ enum ScrollSelfTest {
         check(judge(-700, sure: false) == .unclear, "an unsure distance never turns the capture around")
         check(judge(950, sure: false).madeProgress, "an unsure change is kept, as before")
         check(!judge(4.5).madeProgress && !judge(-6).madeProgress, "nudges and bounces do not count as progress")
-        let misread = ScrollStepResult.judge(unchanged: false, movement: ScrollMovement(points: -1, sure: true), asked: asked, exact: true)
+        let misread = ScrollStepResult.judge(unchanged: false, movement: ScrollMovement(points: -1, sure: true, changedInPlace: 9), asked: asked, exact: true)
         check(misread == .unclear && misread.madeProgress,
               "a plain step that changed the view but measures as no move was misread (a notification over the page): kept")
+        let beside = ScrollStepResult.judge(unchanged: false, movement: ScrollMovement(points: 0, sure: true, changedInPlace: 0.1), asked: asked, exact: true)
+        check(beside == .bounced && !beside.madeProgress,
+              "a plain step after which the view is the same in place did not move it (the pointer beside the panel that scrolls)")
         let turned = ScrollStepResult.judge(unchanged: false, movement: ScrollMovement(points: 300, sure: false), asked: asked, trusted: false)
         check(turned == .doubtful && !turned.madeProgress,
               "an unmeasured change after scrolling the other way is not kept: at the bottom it was a step back up")

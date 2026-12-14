@@ -57,7 +57,13 @@ final class ScrollSession: @unchecked Sendable {
             Lifeline.onStop { [weak self] _ in self?.stopRequested = true }
 
             let original = CGEvent(source: nil)?.location ?? .zero
-            let park = CGPoint(x: area.maxX - 6, y: area.midY)
+            // The pointer first waits in the area's right-edge strip, where scroll bars live and which
+            // joining ignores. In web apps whose content scrolls in a panel set in from the window's edge
+            // (signed-in Upwork on the MacBook Pro), that strip is beside the panel and scrolling there
+            // moves only the page around it, by a few points. So when little moves, it tries the middle.
+            let parks = [CGPoint(x: area.maxX - 6, y: area.midY), CGPoint(x: area.midX, y: area.midY)]
+            var parkIndex = 0
+            var park = parks[0]
             CGWarpMouseCursorPosition(park)
             // macOS applies natural scrolling to the trackpad and mouse themselves, not to scroll events an
             // app posts: on the test Air with it off, steps flipped for it all went up. So steps always
@@ -98,6 +104,8 @@ final class ScrollSession: @unchecked Sendable {
             var shifts: [Any] = []
             // Every step since the last kept frame moved nothing, so the page moved only by the last one.
             var stillSinceKept = true
+            // How far the kept frames have taken the page, in points.
+            var progress = 0.0
             func keep(_ image: CGImage, expect: Int?) throws {
                 let path = (dir as NSString).appendingPathComponent(String(format: "frame-%03d.png", frames.count))
                 guard writePNG(image, to: path, scale: info.scale) else { throw ScrollError.frame }
@@ -165,6 +173,7 @@ final class ScrollSession: @unchecked Sendable {
                         ? Int((movement.points * info.scale).rounded())
                         : kind == .precise && stillSinceKept ? Int((expected * info.scale).rounded()) : nil
                     try keep(image, expect: expect)
+                    progress += movement.sure && result != .unclear ? movement.points : expected
                     kept = thumb
                     nudgeKept = result == .nudged
                     stillSinceKept = true
@@ -172,6 +181,30 @@ final class ScrollSession: @unchecked Sendable {
                     stillSinceKept = false
                 }
                 if !plan.record(result) {
+                    // Less than a fifth of the area in all: the pointer may sit beside the part that
+                    // scrolls. Start again from the view as it is, with the pointer in the middle.
+                    if progress < area.height * 0.2, parkIndex + 1 < parks.count, !stopRequested {
+                        parkIndex += 1
+                        park = parks[parkIndex]
+                        CGWarpMouseCursorPosition(park)
+                        steps.append(["n": number, "kind": "pointer", "down": true, "asked": 0, "result": "moved-pointer"])
+                        for path in frames { try? FileManager.default.removeItem(atPath: path) }
+                        frames.removeAll()
+                        shifts.removeAll()
+                        plan = ScrollPlan(first: first ?? .precise)
+                        gains.removeAll()
+                        probed.removeAll()
+                        trustedTurned.removeAll()
+                        progress = 0
+                        nudgeKept = false
+                        stillSinceKept = true
+                        try await Task.sleep(nanoseconds: 200_000_000)
+                        image = try await SCK.region(info, local, content)
+                        previous = fingerprint(image)
+                        kept = ScrollThumb(image, scale: info.scale)
+                        try keep(image, expect: nil)
+                        continue
+                    }
                     stoppedBy = frames.count > 1 ? "end" : "no-movement"
                     stopDetail = plan.stopReason
                     break
@@ -247,7 +280,9 @@ final class ScrollSession: @unchecked Sendable {
         event.flags.subtract([.maskShift, .maskControl, .maskAlternate, .maskCommand, .maskAlphaShift, .maskSecondaryFn])
         event.location = point
         if let phase { event.setIntegerValueField(ScrollPhase.field, value: phase) }
-        event.post(tap: past ? .cgSessionEventTap : .cghidEventTap)
+        // For checks only: ODDSNAP_SCROLL_AT_HARDWARE=1 posts every kind where the hardware's go, as before.
+        let atHardware = ProcessInfo.processInfo.environment["ODDSNAP_SCROLL_AT_HARDWARE"] == "1"
+        event.post(tap: past && !atHardware ? .cgSessionEventTap : .cghidEventTap)
     }
 
     /// A tiny grey thumbnail used only to tell whether the view still moves.
