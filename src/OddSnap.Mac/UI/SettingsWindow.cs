@@ -19,7 +19,7 @@ namespace OddSnap.Mac.UI;
 /// Changes apply at once (the Mac convention). Labels and descriptions come from the shared
 /// OddSnap.AppModel settings catalog wherever the Windows app has the same setting.
 /// </summary>
-internal sealed class SettingsWindow : Window
+internal sealed partial class SettingsWindow : Window
 {
     private sealed record Page(string Id, string Title, string Symbol, Color Color, Func<IEnumerable<Control>> Build);
 
@@ -327,6 +327,8 @@ internal sealed class SettingsWindow : Window
             keychain.Margin = new Thickness(10, -10, 10, 18);
             yield return keychain;
         }
+
+        yield return CloudDestinationsGroup();
 
         var providers = new List<(AiChatProvider Value, string Label)>
         {

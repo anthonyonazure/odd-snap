@@ -41,6 +41,7 @@ internal sealed partial class AppController
                 ? ShowRecordingCard(video.FilePath, 8, video.Width, video.Height, onClipboard: false)
                 : null,
             "card" => LatestEntry(Services.HistoryKindFilter.Image) is { } shot && LoadExisting(shot) is { } capture ? ShowCardWindow(capture) : null,
+            "destination" => ShowDestinationPreview(parts.Length > 1 ? parts[1] : null),
             _ => null,
         };
         if (window is null)
@@ -53,6 +54,19 @@ internal sealed partial class AppController
             Dispatcher.UIThread.Post(() => SizeForPreview(window, size), DispatcherPriority.Background);
         if (checkLayout)
             DispatcherTimer.RunOnce(() => LogLayoutProblems(window, name, size ?? "default"), TimeSpan.FromSeconds(1.5));
+    }
+
+    /// <summary>--preview destination:KIND opens the editor for a new connection of that kind (or an existing one by name).</summary>
+    private Window? ShowDestinationPreview(string? which)
+    {
+        var existing = FindConnection(which);
+        var kind = Enum.TryParse<OddSnap.Services.Destinations.DestinationKind>(which, ignoreCase: true, out var parsed) ? parsed : OddSnap.Services.Destinations.DestinationKind.S3;
+        var editor = existing is null
+            ? new DestinationEditorWindow(this, OddSnap.Services.Destinations.DestinationCatalog.NewConnection(kind), isNew: true)
+            : new DestinationEditorWindow(this, existing, isNew: false);
+        Platform.MacShell.ActivateApp();
+        editor.Show();
+        return editor;
     }
 
     private static void SizeForPreview(Window window, string size)

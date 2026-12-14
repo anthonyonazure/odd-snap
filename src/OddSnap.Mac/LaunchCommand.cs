@@ -15,7 +15,16 @@ public enum LaunchAction
     Tool,
     CheckUpdates,
     OpenMenu,
-    Preview
+    Preview,
+
+    /// <summary>--upload FILE --to NAME: send a file to a cloud destination.</summary>
+    UploadTo,
+
+    /// <summary>--destination-import FILE: add cloud destinations (and their secrets) from a JSON file, then delete it.</summary>
+    DestinationImport,
+
+    /// <summary>--destination-test NAME: run a destination's Test and log the outcome.</summary>
+    DestinationTest
 }
 
 /// <summary>
@@ -98,10 +107,27 @@ public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind 
                     return new LaunchCommand(LaunchAction.Tool) { ToolName = tool.ToLowerInvariant() };
                 case "--check-updates":
                     return new LaunchCommand(LaunchAction.CheckUpdates);
+                case "--upload" when Next() is { Length: > 0 } file:
+                    return new LaunchCommand(LaunchAction.UploadTo, Path: file) { ToolName = ValueAfter(args, "--to") };
+                case "--destination-import" when Next() is { Length: > 0 } file:
+                    return new LaunchCommand(LaunchAction.DestinationImport, Path: file);
+                case "--destination-test" when Next() is { Length: > 0 } name:
+                    return new LaunchCommand(LaunchAction.DestinationTest) { ToolName = name };
             }
         }
 
         return Nothing;
+    }
+
+    private static string? ValueAfter(IReadOnlyList<string> args, string name)
+    {
+        for (var i = 0; i + 1 < args.Count; i++)
+        {
+            if (args[i].Equals(name, StringComparison.OrdinalIgnoreCase))
+                return args[i + 1];
+        }
+
+        return null;
     }
 
     /// <summary>The value of a --delay switch anywhere after <paramref name="start"/>, clamped to 0 to 60 seconds.</summary>

@@ -137,6 +137,7 @@ internal sealed partial class AppController
             if (gifNote is not null)
                 MacLog.Info("record", gifNote);
             ShowRecordingCard(saved, seconds, _recordingWidth, _recordingHeight, onClipboard: true);
+            SendAutomatically(saved, new OddSnap.Services.Destinations.DestinationCaptureInfo(_recordingWidth, _recordingHeight), _recordingCard);
         });
     }
 

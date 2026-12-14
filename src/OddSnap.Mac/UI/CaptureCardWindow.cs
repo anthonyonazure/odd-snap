@@ -21,7 +21,7 @@ namespace OddSnap.Mac.UI;
 /// (buttons, with More opening a native menu), Panel (every action as a tile) or Icon bar (the
 /// picture with a strip of icons).
 /// </summary>
-internal sealed class CaptureCardWindow : Window
+internal sealed class CaptureCardWindow : Window, IUploadProgressView
 {
     private const double CardWidth = 320;
 
@@ -44,6 +44,7 @@ internal sealed class CaptureCardWindow : Window
     private readonly Func<Task>? _openMore;
     private bool _busy;
     private string? _link;
+    private Func<Task> _uploadClick;
 
     public CaptureCardWindow(AppController controller, CaptureOutput output, AfterCaptureAction afterCapture, string? uploadTarget)
     {
@@ -123,8 +124,11 @@ internal sealed class CaptureCardWindow : Window
                 moreItems.Add(("-", "-"));
             moreItems.Add((tools[i].Id, tools[i].Title));
         }
-        var upload = new CardAction("upload", uploadTarget is null ? L.T("Upload") : $"{L.T("Upload")} to {uploadTarget}", L.T("Upload"),
-            () => _ = _controller.UploadAsync(_output, this));
+        // One place to send it: Upload goes straight there. Several (the upload setting and cloud
+        // destinations): Upload asks which. After a failure the same button retries.
+        _uploadClick = ChooseAndUploadAsync;
+        var upload = new CardAction("upload", string.IsNullOrEmpty(uploadTarget) ? L.T("Upload") + "…" : $"{L.T("Upload")} to {uploadTarget}", L.T("Upload"),
+            () => _ = _uploadClick());
         var link = new CardAction("link", L.T("Open Link"), L.T("Link"), () =>
         {
             // The link comes from the upload host's reply, so it is opened only if it is a web link.
@@ -392,7 +396,102 @@ internal sealed class CaptureCardWindow : Window
             workingArea.Bottom - (int)Math.Round(height * scale) - margin);
     }
 
-    // ── Upload progress, driven by AppController.UploadAsync ───────────────────────
+    // ── Upload progress, driven by AppController.UploadAsync and SendAsync ─────────
+
+    public bool IsOpen => IsVisible;
+
+    private async Task ChooseAndUploadAsync()
+    {
+        var choices = _controller.UploadChoices();
+        if (choices.Count == 0)
+            return;
+        string? chosen;
+        if (choices.Count == 1)
+        {
+            chosen = choices[0].Id;
+        }
+        else
+        {
+            _timer.Stop();
+            var scale = Screens.ScreenFromVisual(_uploadButton)?.Scaling ?? 1;
+            var corner = _uploadButton.PointToScreen(new Point(0, _uploadButton.Bounds.Height + 4));
+            var items = choices.Select(c => (c.Id, string.Format(L.T("Upload to {0}"), c.Title))).ToList();
+            chosen = await _controller.PopupMenuAsync(items, new Point(corner.X / scale, corner.Y / scale));
+            if (chosen is null && !_controller.NativeMenusAvailable)
+            {
+                var flyout = new MenuFlyout();
+                foreach (var (id, title) in items)
+                {
+                    var item = new MenuItem { Header = title };
+                    item.Click += (_, _) => _ = _controller.UploadChoiceAsync(id, _output, this, this);
+                    flyout.Items.Add(item);
+                }
+
+                flyout.ShowAt(_uploadButton);
+                return;
+            }
+
+            if (chosen is null)
+            {
+                if (IsVisible && !_busy)
+                    _timer.Start();
+                return;
+            }
+        }
+
+        await _controller.UploadChoiceAsync(chosen, _output, this, this);
+    }
+
+    public void ShowUploading(string target, double? fraction)
+    {
+        _busy = true;
+        _timer.Stop();
+        _uploadButton.IsEnabled = false;
+        _status.Text = fraction is { } f && f > 0
+            ? string.Format(L.T("Uploading to {0}… {1}%"), target, (int)(f * 100))
+            : string.Format(L.T("Uploading to {0}…"), target);
+    }
+
+    public void ShowUploaded(string target, string? link, bool copied, string? note)
+    {
+        _busy = false;
+        _uploadClick = ChooseAndUploadAsync;
+        _uploadButton.IsEnabled = true;
+        _status.Text = (link is null
+            ? string.Format(L.T("Uploaded to {0}."), target)
+            : copied ? string.Format(L.T("Uploaded to {0}. Link copied."), target) : string.Format(L.T("Uploaded to {0}."), target))
+            + (note is null ? "" : " " + note);
+        if (link is not null && AppController.IsWebLink(link))
+        {
+            _link = link;
+            _linkButton.IsVisible = true;
+        }
+
+        // Another destination may still be wanted, so Upload stays when there is more than one.
+        _uploadButton.IsVisible = _controller.UploadChoices().Count > 1;
+        _timer.Interval = Lifetime * 2;
+        _timer.Start();
+    }
+
+    public void ShowUploadFailed(string message, Action? retry)
+    {
+        _busy = false;
+        _status.Text = retry is null ? message : message + " " + L.T("Click Upload to try again.");
+        _uploadButton.IsEnabled = true;
+        _uploadButton.IsVisible = true;
+        if (retry is not null)
+        {
+            _uploadClick = () =>
+            {
+                _uploadClick = ChooseAndUploadAsync;
+                retry();
+                return Task.CompletedTask;
+            };
+        }
+
+        _timer.Interval = Lifetime * 3;
+        _timer.Start();
+    }
 
     public void ShowUploading(string target)
     {
