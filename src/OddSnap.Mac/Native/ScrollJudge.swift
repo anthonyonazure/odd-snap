@@ -178,11 +178,16 @@ enum ScrollStepResult: String {
     /// A step moves on only when it moved the page by at least this share of what it asked for.
     static let progressShare = 0.2
 
-    static func judge(unchanged: Bool, movement: ScrollMovement, asked: Double, trusted: Bool = true) -> ScrollStepResult {
+    /// `exact` is for steps that move a page by just what they send (plain steps do, in every app
+    /// tried): when such a step changed the view, a small measured move is taken for a misreading
+    /// (a notification over the page lines up with itself and pulls the measure towards no move), so
+    /// the frame is kept as unclear and expected to sit a full step down.
+    static func judge(unchanged: Bool, movement: ScrollMovement, asked: Double, trusted: Bool = true, exact: Bool = false) -> ScrollStepResult {
         if unchanged { return .ignored }
         guard movement.sure else { return trusted ? .unclear : .doubtful }
         if movement.points >= asked * progressShare { return .moved }
         if movement.points <= -asked * progressShare { return .backwards }
+        if exact && trusted { return .unclear }
         return movement.points >= 2 ? .nudged : .bounced
     }
 

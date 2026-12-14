@@ -113,16 +113,31 @@ final class ScrollSession: @unchecked Sendable {
                 let sent = kind == .precise ? Self.preciseTotal(distance) : distance
                 let expected = sent * (gains[kind] ?? 1)
                 try await scroll(kind, distance: distance, sign: down ? sign : -sign, at: park)
-                // A swipe can leave the page springing back at its end (elastic bounce); let it settle.
-                try await Task.sleep(nanoseconds: UInt64((kind == .gesture ? max(settle, 0.7) : settle) * 1_000_000_000))
+                try await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000))
+                // Apps take a step in their own time: Edge sometimes moves a burst of small pieces late,
+                // Chrome animates, and a page past its end springs back. The frame is the view once it
+                // has stopped changing (two looks alike), or after about 1.2 seconds more.
                 image = try await SCK.region(info, local, content)
-                let print = fingerprint(image)
+                var print = fingerprint(image)
+                for _ in 0..<10 {
+                    try await Task.sleep(nanoseconds: 120_000_000)
+                    let later = try await SCK.region(info, local, content)
+                    let laterPrint = fingerprint(later)
+                    let still = difference(print, laterPrint) < 0.6
+                    image = later
+                    print = laterPrint
+                    if still { break }
+                }
                 let unchanged = difference(previous, print) < 0.6
                 previous = print
                 let thumb = ScrollThumb(image, scale: info.scale)
+                // For checks only: ODDSNAP_SCROLL_EVERY_STEP=1 also writes the view after every step.
+                if ProcessInfo.processInfo.environment["ODDSNAP_SCROLL_EVERY_STEP"] == "1" {
+                    _ = writePNG(image, to: (dir as NSString).appendingPathComponent(String(format: "step-%03d.png", number)), scale: info.scale)
+                }
                 let movement = unchanged ? ScrollMovement(points: 0, sure: true) : ScrollMovement.measure(from: kept, to: thumb)
                 let result = ScrollStepResult.judge(unchanged: unchanged, movement: movement, asked: expected,
-                                                    trusted: down || trustedTurned.contains(kind))
+                                                    trusted: down || trustedTurned.contains(kind), exact: kind == .precise)
                 if !down, result == .moved { trustedTurned.insert(kind) }
                 // A clear, full move, either way, says how far this way of scrolling moves the page per point
                 // sent. The short last step of a page says nothing about that.
@@ -142,7 +157,7 @@ final class ScrollSession: @unchecked Sendable {
                     // The measured distance when sure; for a plain step that could not be measured (pages
                     // of look-alike rows), the distance it was expected to move: plain steps move by the
                     // same amount every time.
-                    let expect: Int? = movement.sure
+                    let expect: Int? = movement.sure && result != .unclear
                         ? Int((movement.points * info.scale).rounded())
                         : kind == .precise && stillSinceKept ? Int((expected * info.scale).rounded()) : nil
                     try keep(image, expect: expect)
