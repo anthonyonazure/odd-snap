@@ -149,6 +149,10 @@ public sealed class GraphDriveAdapter : IDestinationAdapter
     private static string ItemUrl(DestinationStored stored) =>
         stored.Extra is { Length: > 0 } driveId ? $"{Graph}/drives/{driveId}/items/{stored.Id}" : $"{Graph}/me/drive/items/{stored.Id}";
 
+    /// <summary>The item's address: by ID when known, otherwise by its path in the drive.</summary>
+    private static async Task<string> ItemUrlAsync(DestinationContext context, DestinationStored stored, CancellationToken cancellation) =>
+        stored.Id is { Length: > 0 } ? ItemUrl(stored) : $"{await DriveAsync(context, cancellation).ConfigureAwait(false)}/root:/{DestinationHttp.EscapePath(stored.RemotePath)}";
+
     public async Task<string?> LinkAsync(DestinationContext context, DestinationStored stored, DestinationLinkMode mode, CancellationToken cancellation)
     {
         if (mode == DestinationLinkMode.Private)
@@ -183,7 +187,7 @@ public sealed class GraphDriveAdapter : IDestinationAdapter
 
     public async Task DeleteAsync(DestinationContext context, DestinationStored stored, CancellationToken cancellation)
     {
-        var request = await BearerApi.RequestAsync(context, HttpMethod.Delete, ItemUrl(stored), null, cancellation).ConfigureAwait(false);
+        var request = await BearerApi.RequestAsync(context, HttpMethod.Delete, await ItemUrlAsync(context, stored, cancellation).ConfigureAwait(false), null, cancellation).ConfigureAwait(false);
         await BearerApi.SendJsonAsync(context, request, ServiceName(context.Connection), "removing the test file", cancellation).ConfigureAwait(false);
     }
 

@@ -49,3 +49,6 @@ src/OddSnap/oddsnap_*.png
 site/node_modules/
 *.tsbuildinfo
 site/vite-dev.*.log
+
+# Browser automation scratch output (never commit)
+.playwright-mcp/

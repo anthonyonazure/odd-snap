@@ -30,7 +30,10 @@ public enum LaunchAction
     DestinationSignIn,
 
     /// <summary>--destination-remove NAME: forget a destination and its secrets.</summary>
-    DestinationRemove
+    DestinationRemove,
+
+    /// <summary>--destination-delete-file NAME --path REMOTE: remove one uploaded file (cleaning up after checks).</summary>
+    DestinationDeleteFile
 }
 
 /// <summary>
@@ -121,6 +124,8 @@ public sealed record LaunchCommand(LaunchAction Action, CaptureKind CaptureKind 
                     return new LaunchCommand(LaunchAction.DestinationTest) { ToolName = name };
                 case "--destination-signin" when Next() is { Length: > 0 } name:
                     return new LaunchCommand(LaunchAction.DestinationSignIn) { ToolName = name };
+                case "--destination-delete-file" when Next() is { Length: > 0 } name:
+                    return new LaunchCommand(LaunchAction.DestinationDeleteFile, Path: ValueAfter(args, "--path")) { ToolName = name };
                 case "--destination-remove" when Next() is { Length: > 0 } name:
                     return new LaunchCommand(LaunchAction.DestinationRemove) { ToolName = name };
             }

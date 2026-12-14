@@ -166,6 +166,13 @@ internal sealed partial class AppController : IDisposable
             case LaunchAction.DestinationSignIn:
                 _ = RunSignInCommandAsync(command.ToolName);
                 break;
+            case LaunchAction.DestinationDeleteFile when FindConnection(command.ToolName) is { } owner && command.Path is { Length: > 0 } remote:
+                _ = Task.Run(async () =>
+                {
+                    var deleted = await Destinations.DeleteAsync(owner, new OddSnap.Services.Destinations.DestinationStored(remote), CancellationToken.None);
+                    MacLog.Info("destinations", deleted.Success ? $"Deleted {remote} from {owner.Id}." : $"Couldn't delete {remote} from {owner.Id}: {deleted.Error}");
+                });
+                break;
             case LaunchAction.DestinationRemove when FindConnection(command.ToolName) is { } connection:
                 RemoveConnection(connection);
                 break;
