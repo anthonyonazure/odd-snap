@@ -22,6 +22,7 @@ public static class DestinationNaming
             return Clean(ownName) + extension;
 
         var segments = pattern.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(segment => segment is not ("." or ".."))
             .Select(segment => FileNameTemplate.Format(segment.Replace("{name}", ownName, StringComparison.OrdinalIgnoreCase), info?.Width ?? 0, info?.Height ?? 0, info?.Process))
             .Where(segment => segment.Length > 0 && segment != "." && segment != "..")
             .ToList();
