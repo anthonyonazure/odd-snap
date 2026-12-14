@@ -67,9 +67,9 @@ final class ScrollSession: @unchecked Sendable {
             let distance = max(30, area.height * 0.72)
             let tools = ScrollTools.rewriters()
 
-            // For checks only: ODDSNAP_SCROLL_FIRST=precise (or lines) starts with that way of scrolling.
+            // For checks only: ODDSNAP_SCROLL_FIRST=gesture (or lines) starts with that way of scrolling.
             let first = ProcessInfo.processInfo.environment["ODDSNAP_SCROLL_FIRST"].flatMap(ScrollPlan.Kind.init(rawValue:))
-            var plan = ScrollPlan(first: first ?? .gesture)
+            var plan = ScrollPlan(first: first ?? .precise)
             var frames: [String] = []
             var steps: [[String: Any]] = []
             var stoppedBy = "max-frames"

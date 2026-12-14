@@ -187,11 +187,13 @@ enum ScrollStepResult: String {
 struct ScrollPlan {
     /// The ways OddSnap can scroll, in the order it tries them.
     enum Kind: String, CaseIterable {
-        /// A trackpad swipe (began, changed, ended). Mouse tools leave touch gestures alone.
-        case gesture
-        /// Plain pixel steps, as a smooth-scrolling mouse sends.
+        /// Plain pixel steps, as a smooth-scrolling mouse sends, posted past mouse tools. Apps move
+        /// exactly as far as asked (Edge: 637 of 636 points, every step).
         case precise
-        /// Mouse wheel clicks.
+        /// A trackpad swipe (began, changed, ended). Edge acts on all, part or none of a synthetic
+        /// swipe and sometimes keeps going after it, so swipes come second.
+        case gesture
+        /// Mouse wheel clicks, posted past mouse tools.
         case lines
     }
 
@@ -204,7 +206,7 @@ struct ScrollPlan {
     private var retried = false
     private(set) var everMoved = false
 
-    init(first: Kind = .gesture) { kind = first }
+    init(first: Kind = .precise) { kind = first }
 
     /// True when the current way scrolls down as first guessed; false when it is turned around.
     var forward: Bool { !reversed.contains(kind) }

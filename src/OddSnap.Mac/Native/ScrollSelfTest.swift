@@ -133,31 +133,31 @@ enum ScrollSelfTest {
         _ = step(.moved)
         var going = true
         while going && tried.count < 20 { going = step(.bounced) }
-        check(tried == ["gesture+", "gesture+", "gesture+", "gesture+", "precise+", "lines+"],
-              "at the end of a page: one more swipe, then plain steps and wheel clicks, then stop (got \(tried))")
+        check(tried == ["precise+", "precise+", "precise+", "precise+", "gesture+", "lines+"],
+              "at the end of a page: one more plain step, then a swipe and wheel clicks, then stop (got \(tried))")
 
         // Nothing moves from the start: every way, both directions, then give up.
         plan = ScrollPlan()
         tried = []
         going = true
         while going && tried.count < 20 { going = step(.ignored) }
-        check(tried == ["gesture+", "gesture+", "gesture-", "precise+", "precise-", "lines+", "lines-"],
+        check(tried == ["precise+", "precise+", "precise-", "gesture+", "gesture-", "lines+", "lines-"],
               "when nothing ever moves, every way is tried both ways once (got \(tried))")
 
-        // The MacBook Pro on 14 December: three swipes, a nudge and then nothing; plain steps next.
-        plan = ScrollPlan()
+        // The MacBook Pro on 14 December, which scrolled with swipes only: a nudge, then nothing.
+        // Starting from swipes, plain steps come next.
+        plan = ScrollPlan(first: .gesture)
         tried = []
         _ = step(.nudged)
         _ = step(.ignored)
-        _ = step(.ignored)
-        check(tried == ["gesture+", "gesture+", "gesture-"] && plan.kind == .precise && plan.forward,
+        check(tried == ["gesture+", "gesture+"] && plan.kind == .precise && plan.forward,
               "after swipes that do nothing, plain steps are tried (got \(tried), then \(plan.kind) \(plan.forward))")
         _ = step(.moved)
         _ = step(.moved)
         check(plan.kind == .precise && plan.forward, "a way that works is kept")
 
         // A tool turns plain steps around: the step goes backwards, so that way turns and goes on.
-        plan = ScrollPlan(first: .precise)
+        plan = ScrollPlan()
         check(plan.record(.backwards) && plan.kind == .precise && !plan.forward, "a step that went backwards turns that way around")
         check(plan.record(.moved) && !plan.forward, "and keeps going the turned way")
 
@@ -172,7 +172,7 @@ enum ScrollSelfTest {
 
         // One swipe let go by in the middle of a page does not end the capture.
         plan = ScrollPlan()
-        check(plan.record(.moved) && plan.record(.ignored) && plan.kind == .gesture && plan.record(.moved),
-              "a single ignored swipe is retried and the capture goes on")
+        check(plan.record(.moved) && plan.record(.ignored) && plan.kind == .precise && plan.record(.moved),
+              "a single step let go by is retried and the capture goes on")
     }
 }
