@@ -366,9 +366,10 @@ internal sealed partial class AppController
             var dir = Path.Combine(_paths.CacheDirectory, $"scroll-{Guid.NewGuid():N}");
             var args = new List<string>
             {
-                // Each step takes about a second (measured, and waiting for the view to settle), so the
-                // time allowed grows with the longest capture setting: 3 minutes at 60 steps.
-                "scroll-capture", "--out-dir", dir, "--timeout", (_settings.ScrollMaxFrames * 3 + 60).ToString(CultureInfo.InvariantCulture),
+                // A step takes one to two seconds (measured, and waiting for the view to settle; up to about
+                // three on a page with a video playing), so the time allowed grows with the longest capture
+                // setting: 6 minutes at 60 steps.
+                "scroll-capture", "--out-dir", dir, "--timeout", (_settings.ScrollMaxFrames * 4 + 120).ToString(CultureInfo.InvariantCulture),
                 "--max-frames", _settings.ScrollMaxFrames.ToString(CultureInfo.InvariantCulture),
                 "--x", Fmt(selection.Number("x")), "--y", Fmt(selection.Number("y")),
                 "--width", Fmt(selection.Number("width")), "--height", Fmt(selection.Number("height")),
