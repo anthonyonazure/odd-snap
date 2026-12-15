@@ -644,4 +644,17 @@ public sealed class DestinationTests
         if (BuildSecrets.Get("ODDSNAP_GOOGLE_CLIENT_SECRET") is null)
             Assert.Contains("isn't available in this build", OAuthProviders.Google.Unavailable(app, ownApp: false), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ABuildCarriesTheGoogleSecretItWasBuiltWith()
+    {
+        // Run only after building with ODDSNAP_GOOGLE_CLIENT_SECRET set to a dummy value, with that
+        // variable unset at run time and ODDSNAP_IT_EXPECT_BUILD_SECRET naming the same value.
+        var expected = Environment.GetEnvironmentVariable("ODDSNAP_IT_EXPECT_BUILD_SECRET");
+        Assert.SkipWhen(string.IsNullOrEmpty(expected), "Not a build-secret check run.");
+        Assert.Null(Environment.GetEnvironmentVariable("ODDSNAP_GOOGLE_CLIENT_SECRET"));
+        var app = OAuthProviders.Google.ResolveApp(null, null);
+        Assert.Equal(expected, app.ClientSecret);
+        Assert.Null(OAuthProviders.Google.Unavailable(app, ownApp: false));
+    }
 }
