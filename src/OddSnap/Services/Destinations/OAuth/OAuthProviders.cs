@@ -137,8 +137,12 @@ public static class OAuthProviders
         AuthorizeUrl = "https://accounts.google.com/o/oauth2/v2/auth",
         TokenUrl = "https://oauth2.googleapis.com/token",
         Scopes = "https://www.googleapis.com/auth/drive.file openid email profile",
-        BuiltInClientId = "",
+        // OddSnap's "Desktop app" client. Google refuses the code exchange without the client
+        // secret even with PKCE ("client_secret is missing", checked for real), so the secret
+        // comes from the release build (BuildSecrets), never from this repository.
+        BuiltInClientId = "895544920585-p8ae5ki9mva2cc6bv14gqu2ag4gl70ml.apps.googleusercontent.com",
         ClientIdVariable = "ODDSNAP_GOOGLE_CLIENT_ID",
+        SecretRequired = true,
         BuiltInSecretName = "ODDSNAP_GOOGLE_CLIENT_SECRET",
         RedirectHost = "127.0.0.1",
         ExtraAuthorizeParameters = new Dictionary<string, string> { ["access_type"] = "offline", ["prompt"] = "consent select_account" },

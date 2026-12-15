@@ -626,4 +626,14 @@ public sealed class DestinationTests
         Assert.DoesNotContain("wasabi", providers);
         Assert.Contains("custom", providers);
     }
+
+    [Fact]
+    public void GoogleSignInUsesTheBuiltInAppAndNeedsTheBuildsSecret()
+    {
+        var app = OAuthProviders.Google.ResolveApp(null, null);
+        Assert.EndsWith(".apps.googleusercontent.com", app.ClientId, StringComparison.Ordinal);
+        Assert.True(OAuthProviders.Google.SecretRequired);
+        if (BuildSecrets.Get("ODDSNAP_GOOGLE_CLIENT_SECRET") is null)
+            Assert.Contains("isn't available in this build", OAuthProviders.Google.Unavailable(app, ownApp: false), StringComparison.Ordinal);
+    }
 }
