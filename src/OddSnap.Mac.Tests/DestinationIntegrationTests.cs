@@ -54,6 +54,13 @@ public sealed class DestinationIntegrationTests
                     row["signIn"] = "signed in through the browser";
                 }
 
+                // Leftovers from earlier checks to remove first (paths in the destination), when asked.
+                foreach (var leftover in entry["deletePaths"]?.AsArray() ?? [])
+                {
+                    var removed = await uploader.DeleteAsync(connection, new DestinationStored(leftover!.GetValue<string>()), TestContext.Current.CancellationToken);
+                    row["deleted " + leftover.GetValue<string>()] = removed.Success ? "removed" : removed.Error;
+                }
+
                 var test = await uploader.TestAsync(connection, TestContext.Current.CancellationToken);
                 if (entry["trustOnFirstUse"]?.GetValue<bool>() == true)
                 {
