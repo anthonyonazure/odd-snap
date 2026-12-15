@@ -40,6 +40,8 @@ struct OddSnapNative {
             TranslateCommand.translate(options)
         case "translation-languages":
             TranslateCommand.languages()
+        case "translate-selftest":
+            TranslateSelfTest.run()
         case "record":
             RecordCommand.run(options)
         case "gif":
