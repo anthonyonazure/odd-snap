@@ -624,6 +624,7 @@ public sealed class DestinationTests
         var providers = DestinationCatalog.Info(DestinationKind.S3).Fields.Single(f => f.Key == "provider").Choices.Select(c => c.Value).ToList();
         Assert.DoesNotContain("b2", providers);
         Assert.DoesNotContain("wasabi", providers);
+        Assert.DoesNotContain("r2", providers);
         Assert.Contains("custom", providers);
 
         // Dropbox stays offered but is marked until a real upload proves it.

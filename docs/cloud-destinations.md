@@ -30,7 +30,7 @@ capture on disk; the card or the upload panel says why and offers **Retry**.
 | Google Drive | Browser (Google account) | Anyone with the link | OddSnap sees only the files and folders it makes. |
 | Dropbox (not yet tested) | Browser (Dropbox account) | Dropbox shared link | Not yet proven with a real Dropbox account; until OddSnap has a Dropbox app, it needs your own app key under Advanced. Settings mark it "not yet tested". |
 | Azure Blob Storage | Connection string, account name and key, or a container SAS URL | Read-only SAS link (1 to 365 days), or a public address | A SAS-only connection needs a public address for shareable links. |
-| Amazon S3 and compatible | Access key ID and secret | Signed link (up to 7 days), or a public address | Presets for AWS, Cloudflare R2, Google Cloud Storage (HMAC) and MinIO; any other S3 compatible service by its address. |
+| Amazon S3 and compatible | Access key ID and secret | Signed link (up to 7 days), or a public address | Presets for AWS, Google Cloud Storage (HMAC) and MinIO; any other S3 compatible service (Cloudflare R2, Backblaze B2, Wasabi and so on) by its address, not yet proven with a real upload. |
 | Google Cloud Storage | Service account key (JSON) | Signed link (up to 7 days), or a public address | |
 | WebDAV (Nextcloud, ownCloud) | User name and (app) password | Nextcloud or ownCloud public share, or a public address | |
 | SFTP | Password or private key | Needs a public address | The first Test shows the server's fingerprint and asks before trusting it. |

@@ -8,8 +8,8 @@ using System.Xml.Linq;
 namespace OddSnap.Services.Destinations.Adapters;
 
 /// <summary>
-/// Amazon S3 and the services that speak its language: Cloudflare R2, Google Cloud Storage with
-/// HMAC keys, MinIO, or any other S3 compatible service at its own address. Small files go up in one
+/// Amazon S3 and the services that speak its language: Google Cloud Storage with HMAC keys,
+/// MinIO, or any other S3 compatible service at its own address. Small files go up in one
 /// request; large recordings go in 16 MB parts (multipart upload), so a dropped connection
 /// costs one part, not the whole file.
 /// </summary>
@@ -55,11 +55,6 @@ public sealed class S3Adapter : IDestinationAdapter
                 service = "Amazon S3";
                 // Bucket names with dots break the certificate check in host-name style.
                 pathStyleDefault = bucket.Contains('.');
-                break;
-            case "r2":
-                endpoint = new Uri($"https://{context.Required("accountId", "Cloudflare account ID")}.r2.cloudflarestorage.com");
-                region = "auto";
-                service = "Cloudflare R2";
                 break;
             case "gcs":
                 endpoint = new Uri("https://storage.googleapis.com");

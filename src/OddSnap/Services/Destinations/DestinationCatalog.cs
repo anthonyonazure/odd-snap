@@ -127,19 +127,18 @@ public static class DestinationCatalog
             FolderLabel = "Folder in the container",
             ShareableNote = "A read-only link that lasts the number of days you choose (signed with the account key), or a public address if you set one.",
         },
-        new(DestinationKind.S3, "Amazon S3 and compatible", "Amazon S3, Cloudflare R2, Google Cloud Storage (HMAC keys), MinIO or another S3 compatible service at its own address.", DestinationAuthStyle.Keys,
+        new(DestinationKind.S3, "Amazon S3 and compatible", "Amazon S3, Google Cloud Storage (HMAC keys), MinIO or another S3 compatible service at its own address.", DestinationAuthStyle.Keys,
             [
                 new("provider", "Service", DestinationFieldKind.Choice)
                 {
                     Default = "aws",
                     Choices =
                     [
-                        new("aws", "Amazon S3"), new("r2", "Cloudflare R2"), new("gcs", "Google Cloud Storage (HMAC keys)"),
+                        new("aws", "Amazon S3"), new("gcs", "Google Cloud Storage (HMAC keys)"),
                         new("minio", "MinIO"), new("custom", "Other S3 compatible service (its address)"),
                     ],
                 },
                 new("region", "Region") { Placeholder = "us-east-1", DependsOn = "provider", DependsOnValues = ["aws", "minio", "custom"] },
-                new("accountId", "Cloudflare account ID") { Required = true, DependsOn = "provider", DependsOnValues = ["r2"] },
                 new("endpoint", "Service address") { Required = true, DependsOn = "provider", DependsOnValues = ["minio", "custom"], Placeholder = "https://s3.example.com" },
                 new("bucket", "Bucket") { Required = true },
                 new("accessKeyId", "Access key ID", DestinationFieldKind.Secret) { Required = true },
