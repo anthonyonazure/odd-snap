@@ -85,6 +85,9 @@ jobs:
       - name: Play selection gestures on the native helper
         run: scripts/mac/test-overlay.sh
 
+      - name: Check scrolling capture's step decisions on the native helper
+        run: scripts/mac/test-scroll.sh
+
       - name: Package OddSnap.app
         run: |
           scripts/mac/build-app.sh --arch arm64 --zip

@@ -22,6 +22,15 @@ internal sealed record StitchResult(SKBitmap? Image, int FramesUsed, int FramesS
     /// that stay put, as on X); null when the whole width scrolled.
     /// </summary>
     public (int Left, int Right)? MovingPart { get; init; }
+
+    /// <summary>The height of one frame, in pixels.</summary>
+    public int FrameHeight { get; init; }
+
+    /// <summary>How many rows the joined page has below the first frame: what scrolling added.</summary>
+    public int ExtraRows { get; init; }
+
+    /// <summary>Frames the scrolling says moved the page down that could not be lined up: part of the page may be missing.</summary>
+    public int FramesLost { get; init; }
 }
 
 /// <summary>
@@ -66,16 +75,20 @@ internal static class ScrollStitcher
     public const long MaxOutputPixels = 120_000_000;
 
     /// <summary>Joins frames already in memory. The caller keeps ownership of them.</summary>
-    public static StitchResult Stitch(IReadOnlyList<SKBitmap> frames) =>
-        Stitch(frames.Count, i => frames[i], ownsFrames: false);
+    public static StitchResult Stitch(IReadOnlyList<SKBitmap> frames, IReadOnlyList<int?>? expected = null) =>
+        Stitch(frames.Count, i => frames[i], ownsFrames: false, expected: expected);
 
     /// <summary>
     /// Joins <paramref name="count"/> frames that <paramref name="load"/> reads one at a time (from
     /// disk, in the app), so at most one frame is in memory besides the result. Each frame is read
     /// twice: once to line it up, once to draw it. With <paramref name="ownsFrames"/>, each frame is
     /// disposed as soon as it has been used. The result stops at <paramref name="maxPixels"/>.
+    /// <paramref name="expected"/> gives, for each frame, how far the scrolling expects it to have moved
+    /// past the frame before, in pixels (null where unknown): the scrolling measured it, or asked for
+    /// exactly that much. A frame is first lined up near that distance; on pages of look-alike rows a
+    /// few rows' shift otherwise lines up as well as the true one.
     /// </summary>
-    public static StitchResult Stitch(int count, Func<int, SKBitmap?> load, bool ownsFrames, long maxPixels = MaxOutputPixels)
+    public static StitchResult Stitch(int count, Func<int, SKBitmap?> load, bool ownsFrames, long maxPixels = MaxOutputPixels, IReadOnlyList<int?>? expected = null)
     {
         var notes = new List<string>();
         if (count == 0)
@@ -130,6 +143,7 @@ internal static class ScrollStitcher
         var used = 1;
         var skipped = 0;
         var unmatched = 0;
+        var lost = 0;
         var truncated = false;
         var maxRows = width > 0 ? maxPixels / width : 0;
         var rowsSoFar = (long)(height - bottom);
@@ -156,10 +170,26 @@ internal static class ScrollStitcher
                 continue;
             }
 
+            // Near the distance the scrolling expects first; a sure match there settles it.
+            var hint = ExpectedShift(expected, keptIndex, i);
+            Alignment? guided = null;
+            if (hint is { } forward && forward > 0)
+            {
+                var near = NearExpected(height);
+                guided = AlignWithin(rows[keptIndex]!, rows[i]!, top, bottom, height, forward - near, forward + near);
+                // The last step of a page moves less than asked, but the scrolling still went forward.
+                if (guided is not { Shift: > 0 })
+                    guided = AlignWithin(rows[keptIndex]!, rows[i]!, top, bottom, height, 1, forward + near);
+            }
+
             // The usual step only says something about a frame and the one just before it.
-            var alignment = keptIndex == i - 1
+            var alignment = guided is { Shift: > 0, Sure: true } sureGuided
+                ? sureGuided
+                : keptIndex == i - 1
                 ? nextTo[i] is { Shift: not null, Sure: true } next ? next : Align(rows[keptIndex]!, rows[i]!, top, bottom, height, usual)
                 : Align(rows[keptIndex]!, rows[i]!, top, bottom, height);
+            if (hint is > 0 && alignment.Shift is not > 0)
+                lost++;
             if (alignment.Shift is null)
             {
                 skipped++;
@@ -178,7 +208,8 @@ internal static class ScrollStitcher
             // A step much shorter than usual reaches the end of the page. Past it, scrolling only makes
             // the page bounce (elastic overscroll), which looks like tiny steps; those add nothing.
             // A full step again (a feed that loaded more) still counts.
-            var shortStep = usual is { } full && alignment.Shift.Value * 2 < full;
+            // A step the scrolling reported (a short probe, or the measured last bit) is never taken for one.
+            var shortStep = guided is not { Shift: > 0, Sure: true } && usual is { } full && alignment.Shift.Value * 2 < full;
             if (shortStep && ended)
             {
                 skipped++;
@@ -272,6 +303,9 @@ internal static class ScrollStitcher
             FramesUnmatched = unmatched,
             MovingPart = part,
             StoppedEarly = used > 1 && unmatchedSinceJoin && !ended && !truncated,
+            FrameHeight = height,
+            ExtraRows = total - height,
+            FramesLost = lost,
         };
     }
 
@@ -302,6 +336,25 @@ internal static class ScrollStitcher
 
     /// <summary>How close a shift must be to the usual step to count as the same step.</summary>
     private static int NearUsual(int height) => Math.Max(4, height / 100);
+
+    /// <summary>How far from the expected distance a frame is looked for first.</summary>
+    private static int NearExpected(int height) => Math.Max(NearShift, height / 50);
+
+    /// <summary>The expected distance from frame <paramref name="from"/> to frame <paramref name="to"/>: the sum of the steps between, when all are known.</summary>
+    private static int? ExpectedShift(IReadOnlyList<int?>? expected, int from, int to)
+    {
+        if (expected is null || to >= expected.Count)
+            return null;
+        var total = 0;
+        for (var k = from + 1; k <= to; k++)
+        {
+            if (expected[k] is not { } step)
+                return null;
+            total += step;
+        }
+
+        return total;
+    }
 
     /// <summary>
     /// How far frame b scrolled past frame a, in rows: b's row r shows what a's row r + shift showed.
@@ -486,6 +539,46 @@ internal static class ScrollStitcher
         return !clear || Score(a, b, columns, usualStep, top, bodyEnd) <= bestScore + ClearMargin
             ? new Alignment(usualStep, new bool[Samples], Sure: false)
             : new Alignment(null, null);
+    }
+
+    /// <summary>
+    /// Lines frame b up with frame a between <paramref name="low"/> and <paramref name="high"/> rows, around
+    /// the distance the scrolling measured or sent: the best shift there, taken only when most rows that
+    /// show something line up. The scrolling knows the page moved forward, so a spring back or a still
+    /// view, which pages of look-alike rows can fake, is not considered.
+    /// </summary>
+    internal static Alignment AlignWithin(byte[][] a, byte[][] b, int top, int bottom, int height, int low, int high)
+    {
+        var bodyEnd = height - bottom;
+        var body = bodyEnd - top;
+        if (body < 8 || IsBlank(b, top, bodyEnd))
+            return new Alignment(null, null);
+        var columns = Enumerable.Range(0, Samples).Where(c => ColumnChange(a, b, c, 0, top, bodyEnd) > StillColumnTolerance).ToArray();
+        if (columns.Length == 0)
+            return new Alignment(null, null);
+
+        var minOverlap = Math.Max(4, body / 8);
+        int? best = null;
+        var bestScore = double.MaxValue;
+        for (var shift = Math.Max(1, low); shift <= Math.Min(high, body - minOverlap); shift++)
+        {
+            var score = Score(a, b, columns, shift, top, bodyEnd);
+            if (score < bestScore)
+                (best, bestScore) = (shift, score);
+        }
+
+        if (best is not { } s)
+            return new Alignment(null, null);
+        // As when searching everywhere, rows are judged on the columns that move with the page (a fixed
+        // badge in a corner changes too, without moving); at least a third of the changed ones must.
+        var pageColumns = columns.Where(c => MedianChange(a, b, c, s, top, bodyEnd) <= MatchTolerance
+            && ColumnChange(a, b, c, s, top, bodyEnd) < ColumnChange(a, b, c, 0, top, bodyEnd)).ToArray();
+        if (pageColumns.Length < Math.Max(4, columns.Length / 3) || MatchedShare(a, b, pageColumns, s, top, bodyEnd) < MinMatchedShare)
+            return new Alignment(null, null);
+        var page = new bool[Samples];
+        foreach (var c in pageColumns)
+            page[c] = true;
+        return new Alignment(s, page);
     }
 
     /// <summary>Rows at the top and bottom that are the same in both frames (sticky header and footer).</summary>
