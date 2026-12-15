@@ -203,7 +203,7 @@ public partial class App
         }, DispatcherPriority.Background);
     }
 
-    /// <summary>Adds connections (and their secrets, into the Credential Manager) from a JSON file, then deletes the file.</summary>
+    /// <summary>Adds connections (and their secrets, into the Credential Manager) from a JSON file or named pipe, then deletes the file.</summary>
     private static void ImportCloudConnections(string file)
     {
         try
@@ -233,12 +233,16 @@ public partial class App
         }
         finally
         {
-            try
+            // A named pipe (\\.\pipe\NAME) lets a check hand over secrets without them touching the disk; there is nothing to delete.
+            if (!file.StartsWith(@"\\.\pipe\", StringComparison.OrdinalIgnoreCase))
             {
-                File.Delete(file);
-            }
-            catch (IOException)
-            {
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
             }
         }
     }

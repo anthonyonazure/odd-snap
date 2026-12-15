@@ -182,7 +182,9 @@ public sealed class DestinationUploader
     private static readonly HttpClient LinkChecker = new(new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 8, ConnectTimeout = TimeSpan.FromSeconds(15) })
     {
         Timeout = TimeSpan.FromSeconds(25),
-        DefaultRequestHeaders = { { "User-Agent", "OddSnap/1.0" } },
+        // Shareable links are made for browsers, and OneDrive refuses its links (403) to anything
+        // that doesn't introduce itself as one, so the check does what a browser would.
+        DefaultRequestHeaders = { { "User-Agent", "Mozilla/5.0 (compatible; OddSnap link check)" } },
     };
 
     private static readonly string[] SignInHosts =
