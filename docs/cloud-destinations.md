@@ -77,9 +77,10 @@ Both apps accept switches for scripted checks:
 
 - `--destination-import FILE`: add connections from a JSON file of
   `{"connection": {...}, "secrets": {...}}` entries (secrets go to the Keychain or Credential
-  Manager), then delete the file.
+  Manager), then delete the file. FILE can be a named pipe on Windows (`\\.\pipe\NAME`) or a FIFO
+  on the Mac, so secrets for a check never touch the disk.
 - `--destination-test NAME` and `--upload FILE --to NAME`: run a Test, or upload a file.
-- Mac only: `--destination-signin NAME` and `--destination-remove NAME`.
+- `--destination-signin NAME`: run the browser sign-in for a connection. Mac only: `--destination-remove NAME`.
 - Windows only: several tests and uploads in one launch, and `--exit-after-destinations`.
 
 `src/OddSnap.Mac.Tests/DestinationIntegrationTests.cs` runs real uploads against any connections

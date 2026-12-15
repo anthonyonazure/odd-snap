@@ -153,23 +153,44 @@ public partial class App
     }
 
     /// <summary>
-    /// Runs --destination-import FILE, then each --destination-test NAME, then each
+    /// Runs --destination-import FILE, then each --destination-signin NAME, then each --destination-test NAME, then each
     /// --upload FILE --to NAME pair, in order, once the app has started. --exit-after-destinations
     /// closes OddSnap when they are done (for scripted checks).
     /// </summary>
     private void RunCloudDestinationSwitches(IReadOnlyList<string> args)
     {
         var imports = ArgsAfter(args, "--destination-import");
+        var signIns = ArgsAfter(args, "--destination-signin");
         var tests = ArgsAfter(args, "--destination-test");
         var uploads = ArgsAfter(args, "--upload");
         var targets = ArgsAfter(args, "--to");
         var exit = args.Any(a => a.Equals("--exit-after-destinations", StringComparison.OrdinalIgnoreCase));
-        if (imports.Count == 0 && tests.Count == 0 && uploads.Count == 0)
+        if (imports.Count == 0 && signIns.Count == 0 && tests.Count == 0 && uploads.Count == 0)
             return;
         _ = Dispatcher.InvokeAsync(async () =>
         {
             foreach (var import in imports)
                 ImportCloudConnections(import);
+            foreach (var signIn in signIns)
+            {
+                var connection = FindCloudConnection(signIn);
+                if (connection is null)
+                {
+                    AppDiagnostics.LogWarning("destinations.signin", $"No destination called {signIn}.");
+                    continue;
+                }
+
+                try
+                {
+                    await CloudUploader.Tokens.SignInAsync(connection, CloudDestinationEditorWindow.OpenBrowser, CancellationToken.None);
+                    AppDiagnostics.LogInfo("destinations.signin", $"Command sign-in of {connection.Id} done.");
+                }
+                catch (DestinationException ex)
+                {
+                    AppDiagnostics.LogWarning("destinations.signin", $"Command sign-in of {connection.Id} did not finish: {ex.Message}");
+                }
+            }
+
             foreach (var test in tests)
             {
                 var connection = FindCloudConnection(test);

@@ -385,7 +385,7 @@ public sealed class CloudDestinationEditorWindow : Window
         return row;
     }
 
-    private static void OpenBrowser(string url)
+    internal static void OpenBrowser(string url)
     {
         try
         {
