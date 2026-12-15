@@ -3,6 +3,7 @@ import Foundation
 /// `oddsnap-native translate-selftest`: checks how recognized text is prepared for translation,
 /// without a screen, a language pack or any permission. The first case is the one seen on the test
 /// Air: a Spanish sentence wrapped after "nueve de la" was translated as "nine o'clock. Tomorrow".
+/// The mixed-language case relies on Apple's language detection, which needs no download.
 enum TranslateSelfTest {
     private static var passed = 0
     private static var failures: [String] = []
@@ -28,7 +29,7 @@ enum TranslateSelfTest {
                "Buenos días. La biblioteca abre a las nueve de la mañana y cierra a las ocho de la noche.\nPor favor, devuelva los libros antes del viernes.",
                "wrapped sentence")
         expect("we walked along the\nold river path and\nthen went home.", "we walked along the old river path and then went home.", "sentence over three lines")
-        expect("Bitte geben Sie die Bücher bis\nfreitag zurück.", "Bitte geben Sie die Bücher bis freitag zurück.", "wrap before a small letter with an umlaut")
+        expect("Bitte geben Sie die Bücher bis\nzum Freitag zurück.", "Bitte geben Sie die Bücher bis zum Freitag zurück.", "German wrap before a small letter")
         expect("first we packed the bags,\nthen we left.", "first we packed the bags, then we left.", "a comma carries on")
         expect("spaces at the end   \n   and at the start", "spaces at the end and at the start", "spaces around the join")
         expect("Привет, как у тебя\nдела?", "Привет, как у тебя дела?", "Cyrillic small letter")
@@ -45,6 +46,9 @@ enum TranslateSelfTest {
         expect("Items\n- milk\n• eggs", "Items\n- milk\n• eggs", "list marks")
         expect("a paragraph\n\nanother one", "a paragraph\n\nanother one", "blank line between paragraphs")
         expect("page\n42 rows", "page\n42 rows", "a line starting with a number")
+        // The known limit: a wrap just before a capital (a name, a German noun) or a number is
+        // left split, because a capital is also how a heading or a new item starts.
+        expect("Wir treffen uns am kommenden\nFreitag im Park.", "Wir treffen uns am kommenden\nFreitag im Park.", "wrap before a capital stays split")
         expect("東京は\n大きい", "東京は\n大きい", "scripts without small letters")
         expect("", "", "no text")
         expect("one line", "one line", "a single line")
