@@ -34,8 +34,7 @@ public sealed class OAuthTokenService
         !string.IsNullOrEmpty(_secrets.Get(DestinationSecretKeys.For(connection.Id, DestinationSecretKeys.RefreshToken)));
 
     public OAuthSignIn.App AppFor(DestinationConnection connection, OAuthProvider provider) =>
-        new(provider.ResolveClientId(connection.Get(ClientIdField)),
-            _secrets.Get(DestinationSecretKeys.For(connection.Id, ClientSecretField)) is { Length: > 0 } secret ? secret.Trim() : null);
+        provider.ResolveApp(connection.Get(ClientIdField), _secrets.Get(DestinationSecretKeys.For(connection.Id, ClientSecretField)));
 
     /// <summary>
     /// Runs the browser sign-in for <paramref name="connection"/> and keeps the renewable sign-in.

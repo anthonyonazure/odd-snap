@@ -43,6 +43,17 @@ public sealed class DestinationIntegrationTests
                 var row = new JsonObject { ["name"] = connection.DisplayName, ["kind"] = connection.Kind.ToString(), ["link"] = connection.LinkMode.ToString() };
                 report.Add(row);
 
+                // A browser sign-in with no renewable sign-in given: sign in now. With
+                // ODDSNAP_SIGNIN_URL_FILE set, the sign-in page's address goes to that file, to be
+                // finished in a browser that is already signed in to the service.
+                if (DestinationCatalog.Info(connection.Kind).SignsInWithBrowser && !uploader.Tokens.IsSignedIn(connection))
+                {
+                    await uploader.Tokens.SignInAsync(connection,
+                        _ => throw new InvalidOperationException($"Set {OddSnap.Services.Destinations.OAuth.OAuthSignIn.SignInPageFileVariable} to finish this sign-in in a browser."),
+                        TestContext.Current.CancellationToken);
+                    row["signIn"] = "signed in through the browser";
+                }
+
                 var test = await uploader.TestAsync(connection, TestContext.Current.CancellationToken);
                 if (entry["trustOnFirstUse"]?.GetValue<bool>() == true)
                 {

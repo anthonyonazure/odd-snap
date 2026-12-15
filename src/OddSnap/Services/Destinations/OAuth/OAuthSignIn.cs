@@ -25,16 +25,30 @@ public static class OAuthSignIn
 
     public sealed record App(string ClientId, string? ClientSecret);
 
+    /// <summary>Names a file that receives the sign-in page's address instead of the browser (checks only).</summary>
+    public const string SignInPageFileVariable = "ODDSNAP_SIGNIN_URL_FILE";
+
+    /// <summary>
+    /// Opens the sign-in page, or, for checks on a computer with no signed-in browser, writes its
+    /// address (which holds nothing secret) to <paramref name="pageFile"/> so it can be finished in
+    /// a browser elsewhere through a forwarded port.
+    /// </summary>
+    public static async Task ShowPageAsync(string page, Action<string> openBrowser, string? pageFile, CancellationToken cancellation)
+    {
+        if (string.IsNullOrWhiteSpace(pageFile))
+            openBrowser(page);
+        else
+            await File.WriteAllTextAsync(pageFile, page, cancellation).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Signs in and returns the tokens, or throws <see cref="DestinationException"/> with what went
     /// wrong. <paramref name="openBrowser"/> opens a URL in the person's browser.
     /// </summary>
     public static async Task<OAuthTokens> SignInAsync(OAuthProvider provider, App app, Action<string> openBrowser, CancellationToken cancellation, HttpClient? http = null)
     {
-        if (string.IsNullOrWhiteSpace(app.ClientId))
-            throw new DestinationException($"{provider.Service} sign-in needs an app ID. Add the app ID under Advanced, or use a build of OddSnap that has one.");
-        if (provider.SecretRequired && string.IsNullOrWhiteSpace(app.ClientSecret))
-            throw new DestinationException($"{provider.Service} needs the app's client secret as well as its ID. Add both under Advanced.");
+        if (provider.Unavailable(app, app.ClientId != provider.ResolveClientId(null)) is { } unavailable)
+            throw new DestinationException(unavailable);
 
         var verifier = Base64Url(RandomNumberGenerator.GetBytes(32));
         var state = Base64Url(RandomNumberGenerator.GetBytes(16));
@@ -42,7 +56,8 @@ public static class OAuthSignIn
         // No trailing slash: Microsoft's registration is http://localhost (any port), and Dropbox and
         // Box match the registered http://localhost:PORT exactly.
         var redirect = $"http://{provider.RedirectHost}:{receiver.Port}";
-        openBrowser(AuthorizeUrl(provider, app.ClientId, redirect, state, CodeChallenge(verifier)));
+        await ShowPageAsync(AuthorizeUrl(provider, app.ClientId, redirect, state, CodeChallenge(verifier)), openBrowser,
+            Environment.GetEnvironmentVariable(SignInPageFileVariable), cancellation).ConfigureAwait(false);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(BrowserWait);

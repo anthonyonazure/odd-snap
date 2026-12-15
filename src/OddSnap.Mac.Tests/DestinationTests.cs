@@ -540,4 +540,79 @@ public sealed class DestinationTests
         var huge = 500L * 1024 * 1024 * 1024;
         Assert.True(huge / S3Adapter.PartSize(huge) < 10_000);
     }
+
+    // ── Built-in apps and build-time secrets ─────────────────────────────────────
+
+    [Fact]
+    public void WorkAccountsSignInThroughTheSameMicrosoftAppAsPersonalOnes()
+    {
+        Assert.Equal(OAuthProviders.MicrosoftClientId, OAuthProviders.MicrosoftPersonal.ResolveApp(null, null).ClientId);
+        Assert.Equal(OAuthProviders.MicrosoftClientId, OAuthProviders.MicrosoftWork.ResolveApp(null, null).ClientId);
+        Assert.Contains("/organizations/", OAuthProviders.MicrosoftWork.AuthorizeUrl, StringComparison.Ordinal);
+        Assert.Contains("/consumers/", OAuthProviders.MicrosoftPersonal.AuthorizeUrl, StringComparison.Ordinal);
+        Assert.Null(OAuthProviders.MicrosoftWork.Unavailable(OAuthProviders.MicrosoftWork.ResolveApp(null, null), ownApp: false));
+    }
+
+    [Fact]
+    public void ABuildWithoutTheAppSecretSaysPlainlyThatSignInIsUnavailable()
+    {
+        var google = OAuthProviders.Google with { BuiltInClientId = "built-in.apps.googleusercontent.com", SecretRequired = true, BuiltInSecretName = "ODDSNAP_TEST_SECRET_NEVER_SET" };
+        var app = google.ResolveApp(null, null);
+        Assert.Equal("built-in.apps.googleusercontent.com", app.ClientId);
+        Assert.Null(app.ClientSecret);
+        var why = google.Unavailable(app, ownApp: false);
+        Assert.Contains("isn't available in this build", why, StringComparison.Ordinal);
+
+        // A secret typed for the connection never pairs with OddSnap's own app ID.
+        Assert.Null(google.ResolveApp(null, "typed").ClientSecret);
+    }
+
+    [Fact]
+    public void TheBuildSecretIsUsedWithTheBuiltInAppAndYourOwnAppUsesYourOwn()
+    {
+        const string name = "ODDSNAP_TEST_SECRET_FOR_BUILT_IN_APP";
+        Environment.SetEnvironmentVariable(name, "build-secret");
+        try
+        {
+            var google = OAuthProviders.Google with { BuiltInClientId = "built-in", SecretRequired = true, BuiltInSecretName = name };
+            var builtIn = google.ResolveApp(null, null);
+            Assert.Equal("build-secret", builtIn.ClientSecret);
+            Assert.Null(google.Unavailable(builtIn, ownApp: false));
+
+            var own = google.ResolveApp("my-own-id", "my-own-secret");
+            Assert.Equal(new OAuthSignIn.App("my-own-id", "my-own-secret"), own);
+            Assert.Contains("client secret", google.Unavailable(google.ResolveApp("my-own-id", null), ownApp: true), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, null);
+        }
+    }
+
+    [Fact]
+    public void BoxWithoutYourOwnAppAsksForIt()
+    {
+        var why = OAuthProviders.Box.Unavailable(OAuthProviders.Box.ResolveApp(null, null), ownApp: false);
+        Assert.Contains("your own Box app", why, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheSignInPageCanGoToAFileInsteadOfTheBrowser()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"oddsnap-signin-{Guid.NewGuid():N}.txt");
+        try
+        {
+            string? opened = null;
+            await OAuthSignIn.ShowPageAsync("https://example.com/authorize?x=1", url => opened = url, file, TestContext.Current.CancellationToken);
+            Assert.Null(opened);
+            Assert.Equal("https://example.com/authorize?x=1", await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
+
+            await OAuthSignIn.ShowPageAsync("https://example.com/authorize?x=2", url => opened = url, null, TestContext.Current.CancellationToken);
+            Assert.Equal("https://example.com/authorize?x=2", opened);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
 }

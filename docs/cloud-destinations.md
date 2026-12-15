@@ -25,7 +25,7 @@ capture on disk; the card or the upload panel says why and offers **Retry**.
 | Type | Signs in with | Shareable link | Notes |
 | --- | --- | --- | --- |
 | OneDrive (personal) | Browser (Microsoft account) | Anyone with the link | Large files go in an upload session. |
-| OneDrive for Business | Browser (work or school account) | Anyone, or your organisation when anyone links are off | Needs a work-account app registration (below). |
+| OneDrive for Business | Browser (work or school account) | Anyone, or your organisation when anyone links are off | Uses the same built-in Microsoft app as personal OneDrive. |
 | SharePoint | Browser (work or school account) | As above | Site address plus the document library's name. |
 | Google Drive | Browser (Google account) | Anyone with the link | OddSnap sees only the files and folders it makes. |
 | Dropbox | Browser (Dropbox account) | Dropbox shared link | |
@@ -49,16 +49,21 @@ own registration without rebuilding OddSnap. Environment variables override the 
 `ODDSNAP_ONEDRIVE_CLIENT_ID`, `ODDSNAP_MICROSOFT_WORK_CLIENT_ID`, `ODDSNAP_GOOGLE_CLIENT_ID`,
 `ODDSNAP_DROPBOX_CLIENT_ID`, `ODDSNAP_BOX_CLIENT_ID`.
 
-- **Microsoft, personal accounts:** built in (a public client registered for personal Microsoft
-  accounts, redirect `http://localhost`, permissions `Files.ReadWrite`, `User.Read`, `offline_access`).
-- **Microsoft, work or school accounts:** a registration whose audience includes work accounts in
-  any organisation, public client, redirect `http://localhost`, delegated permissions
-  `Files.ReadWrite.All`, `Sites.ReadWrite.All`, `User.Read`, `offline_access`. Organisations that
-  allow users to consent only to verified publishers need an administrator to consent once.
+- **Microsoft (personal and work or school accounts):** one built-in app, a public client open to
+  personal accounts and work accounts in any organisation, redirect `http://localhost`. Personal
+  OneDrive asks for `Files.ReadWrite`, `User.Read`, `offline_access`; OneDrive for Business and
+  SharePoint ask for `Files.ReadWrite.All`, `Sites.ReadWrite.All`, `User.Read`, `offline_access`.
+  People can grant those for themselves, unless their organisation lets users consent only to
+  verified publishers; then an administrator consents once, or the destination names its own app.
 - **Google:** a "Desktop app" OAuth client in a Google Cloud project with the Drive API enabled,
-  scope `drive.file`. Google issues desktop apps a client secret it documents as not
-  confidential; enter it under Advanced with the client ID. Publish the consent screen (In
-  production) so sign-ins don't expire after 7 days.
+  scope `drive.file`, consent screen published (In production) so sign-ins don't expire after 7
+  days. Its client ID is built in. Google insists on the client secret it issues to desktop apps
+  (while documenting that an installed app can't keep it confidential), so official releases carry
+  it from the release workflows' `ODDSNAP_GOOGLE_CLIENT_SECRET` secret at build time
+  (`Directory.Build.targets`); it is never in the repository. A build without it builds and runs
+  the same, and Google sign-in says plainly that this build doesn't include it. Setting
+  `ODDSNAP_GOOGLE_CLIENT_SECRET` when building (or running) a private build supplies it, and a
+  destination can instead name its own Google app's ID and secret under Advanced.
 - **Dropbox:** an app with "Allow public clients (PKCE)" on, redirect URIs
   `http://localhost:53682`, `http://localhost:53683` and `http://localhost:53684`, and scopes
   `account_info.read`, `files.metadata.read`, `files.content.write`, `sharing.read`, `sharing.write`.
@@ -79,7 +84,13 @@ Both apps accept switches for scripted checks:
 
 `src/OddSnap.Mac.Tests/DestinationIntegrationTests.cs` runs real uploads against any connections
 named in `ODDSNAP_IT_DESTINATIONS` (local stand-ins such as MinIO, Azurite, fake-gcs-server and
-rclone's WebDAV and SFTP servers, or real accounts) and is skipped otherwise.
+rclone's WebDAV and SFTP servers, or real accounts) and is skipped otherwise. Browser sign-ins
+with no saved sign-in run first.
+
+On a test computer with no browser signed in to the service, set `ODDSNAP_SIGNIN_URL_FILE` to a
+file name: the app or check writes the sign-in page's address there instead of opening a browser
+(it holds nothing secret). Open it in a browser that is signed in, on a computer whose
+`localhost` port forwards to the test computer's.
 
 ## For developers
 

@@ -90,6 +90,9 @@ jobs:
         run: dotnet restore src/OddSnap/OddSnap.csproj -r ${{ matrix.rid }}
 
       - name: Publish
+        env:
+          # Google's desktop sign-in secret, built into the app (see Directory.Build.targets); never in the repo.
+          ODDSNAP_GOOGLE_CLIENT_SECRET: ${{ secrets.ODDSNAP_GOOGLE_CLIENT_SECRET }}
         run: >
           dotnet publish src/OddSnap/OddSnap.csproj
           -c Release
