@@ -615,4 +615,15 @@ public sealed class DestinationTests
             File.Delete(file);
         }
     }
+
+    [Fact]
+    public void OnlyKindsProvenWithARealUploadAreOffered()
+    {
+        Assert.DoesNotContain(DestinationCatalog.Offered, info => info.Kind == DestinationKind.Box);
+        Assert.Contains(DestinationCatalog.Offered, info => info.Kind == DestinationKind.S3);
+        var providers = DestinationCatalog.Info(DestinationKind.S3).Fields.Single(f => f.Key == "provider").Choices.Select(c => c.Value).ToList();
+        Assert.DoesNotContain("b2", providers);
+        Assert.DoesNotContain("wasabi", providers);
+        Assert.Contains("custom", providers);
+    }
 }

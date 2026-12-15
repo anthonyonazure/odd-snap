@@ -18,6 +18,12 @@ public sealed record DestinationInfo(
     /// <summary>A sentence about the shareable link (how long it lasts, what it needs), for Settings.</summary>
     public string ShareableNote { get; init; } = "";
 
+    /// <summary>
+    /// Whether the Add menu offers this kind. Off for a kind whose code exists but was never proven
+    /// with a real upload (Box), so nothing is offered that hasn't been seen working.
+    /// </summary>
+    public bool Offered { get; init; } = true;
+
     public bool SignsInWithBrowser => Auth == DestinationAuthStyle.Browser;
 }
 
@@ -44,6 +50,9 @@ public static class DestinationCatalog
     };
 
     private static readonly IReadOnlyList<DestinationLinkMode> AllModes = [DestinationLinkMode.Shareable, DestinationLinkMode.Private, DestinationLinkMode.None];
+
+    /// <summary>The kinds the Add menu offers: every kind proven with a real upload.</summary>
+    public static IEnumerable<DestinationInfo> Offered => All.Where(info => info.Offered);
 
     public static IReadOnlyList<DestinationInfo> All { get; } =
     [
@@ -84,6 +93,7 @@ public static class DestinationCatalog
             ], AllModes)
         {
             ShareableNote = "Anyone with the link can view the file, if your Box company allows open links; otherwise people in your company.",
+            Offered = false,
         },
         new(DestinationKind.AzureBlob, "Azure Blob Storage", "A container in an Azure storage account.", DestinationAuthStyle.Keys,
             [
@@ -104,18 +114,18 @@ public static class DestinationCatalog
             FolderLabel = "Folder in the container",
             ShareableNote = "A read-only link that lasts the number of days you choose (signed with the account key), or a public address if you set one.",
         },
-        new(DestinationKind.S3, "Amazon S3 and compatible", "Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO, Google Cloud Storage (HMAC keys) or any S3 compatible service.", DestinationAuthStyle.Keys,
+        new(DestinationKind.S3, "Amazon S3 and compatible", "Amazon S3, Cloudflare R2, Google Cloud Storage (HMAC keys), MinIO or another S3 compatible service at its own address.", DestinationAuthStyle.Keys,
             [
                 new("provider", "Service", DestinationFieldKind.Choice)
                 {
                     Default = "aws",
                     Choices =
                     [
-                        new("aws", "Amazon S3"), new("r2", "Cloudflare R2"), new("b2", "Backblaze B2"), new("wasabi", "Wasabi"),
-                        new("gcs", "Google Cloud Storage (HMAC keys)"), new("minio", "MinIO"), new("custom", "Other (custom address)"),
+                        new("aws", "Amazon S3"), new("r2", "Cloudflare R2"), new("gcs", "Google Cloud Storage (HMAC keys)"),
+                        new("minio", "MinIO"), new("custom", "Other S3 compatible service (its address)"),
                     ],
                 },
-                new("region", "Region") { Placeholder = "us-east-1", DependsOn = "provider", DependsOnValues = ["aws", "b2", "wasabi", "minio", "custom"], Help = "Backblaze shows it in the endpoint, for example us-west-004." },
+                new("region", "Region") { Placeholder = "us-east-1", DependsOn = "provider", DependsOnValues = ["aws", "minio", "custom"] },
                 new("accountId", "Cloudflare account ID") { Required = true, DependsOn = "provider", DependsOnValues = ["r2"] },
                 new("endpoint", "Service address") { Required = true, DependsOn = "provider", DependsOnValues = ["minio", "custom"], Placeholder = "https://s3.example.com" },
                 new("bucket", "Bucket") { Required = true },

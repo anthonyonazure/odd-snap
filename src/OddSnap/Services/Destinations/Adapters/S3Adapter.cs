@@ -8,8 +8,8 @@ using System.Xml.Linq;
 namespace OddSnap.Services.Destinations.Adapters;
 
 /// <summary>
-/// Amazon S3 and the services that speak its language: Cloudflare R2, Backblaze B2, Wasabi,
-/// MinIO, Google Cloud Storage with HMAC keys, or any custom address. Small files go up in one
+/// Amazon S3 and the services that speak its language: Cloudflare R2, Google Cloud Storage with
+/// HMAC keys, MinIO, or any other S3 compatible service at its own address. Small files go up in one
 /// request; large recordings go in 16 MB parts (multipart upload), so a dropped connection
 /// costs one part, not the whole file.
 /// </summary>
@@ -60,16 +60,6 @@ public sealed class S3Adapter : IDestinationAdapter
                 endpoint = new Uri($"https://{context.Required("accountId", "Cloudflare account ID")}.r2.cloudflarestorage.com");
                 region = "auto";
                 service = "Cloudflare R2";
-                break;
-            case "b2":
-                region = region.Length > 0 ? region : throw new DestinationException("Fill in Region for Backblaze B2 (it is in the bucket's endpoint, for example us-west-004).");
-                endpoint = new Uri($"https://s3.{region}.backblazeb2.com");
-                service = "Backblaze B2";
-                break;
-            case "wasabi":
-                region = region.Length > 0 ? region : "us-east-1";
-                endpoint = new Uri($"https://s3.{region}.wasabisys.com");
-                service = "Wasabi";
                 break;
             case "gcs":
                 endpoint = new Uri("https://storage.googleapis.com");

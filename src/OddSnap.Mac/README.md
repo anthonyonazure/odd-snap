@@ -56,7 +56,7 @@ software under GPL-3.0-or-later.
   the browser for a personal Microsoft account, and OddSnap stays signed in (the renewable
   sign-in is kept in the Keychain). Each upload gets a link anyone with it can open.
 - **Cloud destinations**: any number of named connections to OneDrive, SharePoint, Google Drive,
-  Dropbox, Box, Azure Blob, S3 and compatible services, Google Cloud Storage, WebDAV, SFTP or a
+  Dropbox, Azure Blob, Amazon S3 and compatible services, Google Cloud Storage, WebDAV, SFTP or a
   synced folder such as iCloud Drive, offered by the card's Upload button and optionally sent every
   capture. See `docs/cloud-destinations.md`.
 - **Text recognition (OCR)** with Apple's Vision, on the Mac: the text is copied and shown in a

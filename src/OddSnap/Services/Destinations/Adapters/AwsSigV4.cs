@@ -6,7 +6,7 @@ using System.Text;
 namespace OddSnap.Services.Destinations.Adapters;
 
 /// <summary>
-/// AWS Signature Version 4, which S3 and every S3 compatible service (R2, B2, Wasabi, MinIO,
+/// AWS Signature Version 4, which S3 and every S3 compatible service (R2, MinIO,
 /// Google Cloud Storage's HMAC keys) use to check requests. Signs request headers, and makes
 /// presigned links that let anyone read one object for a limited time.
 /// </summary>

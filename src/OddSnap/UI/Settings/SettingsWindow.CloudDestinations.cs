@@ -75,7 +75,7 @@ public partial class SettingsWindow
         add.Click += (_, _) =>
         {
             var menu = new ContextMenu { PlacementTarget = add, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-            foreach (var info in DestinationCatalog.All)
+            foreach (var info in DestinationCatalog.Offered)
             {
                 var item = new MenuItem { Header = info.Name };
                 var kind = info.Kind;

@@ -28,7 +28,7 @@ internal sealed partial class SettingsWindow
         var add = Ui.Button(L.T("Add…"), () => { });
         Avalonia.Automation.AutomationProperties.SetName(add, "Add a cloud destination");
         var menu = new MenuFlyout();
-        foreach (var info in DestinationCatalog.All)
+        foreach (var info in DestinationCatalog.Offered)
         {
             var item = new MenuItem { Header = info.Name };
             item.Click += (_, _) => OpenDestinationEditor(DestinationCatalog.NewConnection(info.Kind), isNew: true);

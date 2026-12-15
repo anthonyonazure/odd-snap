@@ -29,9 +29,8 @@ capture on disk; the card or the upload panel says why and offers **Retry**.
 | SharePoint | Browser (work or school account) | As above | Site address plus the document library's name. |
 | Google Drive | Browser (Google account) | Anyone with the link | OddSnap sees only the files and folders it makes. |
 | Dropbox | Browser (Dropbox account) | Dropbox shared link | |
-| Box | Browser, with **your own Box app's client ID and secret** | Open link, or your company when open links are off | Box requires a client secret, so OddSnap can't ship one. |
 | Azure Blob Storage | Connection string, account name and key, or a container SAS URL | Read-only SAS link (1 to 365 days), or a public address | A SAS-only connection needs a public address for shareable links. |
-| Amazon S3 and compatible | Access key ID and secret | Signed link (up to 7 days), or a public address | Presets for AWS, Cloudflare R2, Backblaze B2, Wasabi, Google Cloud Storage (HMAC), MinIO, custom. |
+| Amazon S3 and compatible | Access key ID and secret | Signed link (up to 7 days), or a public address | Presets for AWS, Cloudflare R2, Google Cloud Storage (HMAC) and MinIO; any other S3 compatible service by its address. |
 | Google Cloud Storage | Service account key (JSON) | Signed link (up to 7 days), or a public address | |
 | WebDAV (Nextcloud, ownCloud) | User name and (app) password | Nextcloud or ownCloud public share, or a public address | |
 | SFTP | Password or private key | Needs a public address | The first Test shows the server's fingerprint and asks before trusting it. |
@@ -67,9 +66,9 @@ own registration without rebuilding OddSnap. Environment variables override the 
 - **Dropbox:** an app with "Allow public clients (PKCE)" on, redirect URIs
   `http://localhost:53682`, `http://localhost:53683` and `http://localhost:53684`, and scopes
   `account_info.read`, `files.metadata.read`, `files.content.write`, `sharing.read`, `sharing.write`.
-- **Box:** your own Box Platform app (User Authentication, OAuth 2.0) with redirect URI
-  `http://localhost:53682` and the "Read and write all files and folders" scope; enter its client
-  ID and client secret in the destination.
+- **Box:** not offered. An adapter exists (Box insists on a client secret, so it would need its own
+  app's ID and secret), but it was never proven with a real upload, so the Add menu leaves it out
+  (`Offered = false` in the catalog).
 
 ## Scripted checks
 
