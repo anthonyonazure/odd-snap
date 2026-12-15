@@ -366,7 +366,10 @@ internal sealed partial class AppController
             var dir = Path.Combine(_paths.CacheDirectory, $"scroll-{Guid.NewGuid():N}");
             var args = new List<string>
             {
-                "scroll-capture", "--out-dir", dir, "--timeout", "180",
+                // A step takes one to two seconds (measured, and waiting for the view to settle; up to about
+                // three on a page with a video playing), so the time allowed grows with the longest capture
+                // setting: 6 minutes at 60 steps.
+                "scroll-capture", "--out-dir", dir, "--timeout", (_settings.ScrollMaxFrames * 4 + 120).ToString(CultureInfo.InvariantCulture),
                 "--max-frames", _settings.ScrollMaxFrames.ToString(CultureInfo.InvariantCulture),
                 "--x", Fmt(selection.Number("x")), "--y", Fmt(selection.Number("y")),
                 "--width", Fmt(selection.Number("width")), "--height", Fmt(selection.Number("height")),
@@ -398,7 +401,8 @@ internal sealed partial class AppController
             StitchResult? stitch = null;
             try
             {
-                stitch = await Task.Run(() => StitchFrames(frames, joined, result.Number("scale") ?? 2));
+                var expected = ScrollRecord.ExpectedShifts(result.Root);
+                stitch = await Task.Run(() => StitchFrames(frames, joined, result.Number("scale") ?? 2, expected));
             }
             catch (Exception ex)
             {
@@ -421,7 +425,13 @@ internal sealed partial class AppController
             }
 
             var stoppedBy = result.String("stoppedBy");
-            MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {stoppedBy}, scrolled with {result.String("style") ?? "?"} steps{(result.Bool("swipesOnly") == true ? " (swipes only: another app on this Mac changes scrolling)" : "")}{(stitch.Truncated ? ", cut at the size limit" : "")}.");
+            var stopDetail = result.String("stopDetail");
+            MacLog.Info("scroll", $"{frames.Count} frames, {stitch.FramesUsed} joined, stopped by {stoppedBy}{(string.IsNullOrEmpty(stopDetail) ? "" : $" ({stopDetail})")}, last scrolled with {result.String("style") ?? "?"} steps{(stitch.Truncated ? ", cut at the size limit" : "")}.");
+            // The written record of every step, so a report can be diagnosed from the log alone.
+            MacLog.Info("scroll", "Steps: " + ScrollRecord.Describe(ScrollRecord.Parse(result.Root)) + ".");
+            var tools = result.Strings("tools");
+            if (tools.Count > 0)
+                MacLog.Info("scroll", $"Apps on this Mac that can change scroll events: {string.Join(", ", tools)}; plain steps and wheel clicks were sent past them.");
             if (stitch.Notes.Count > 0)
                 MacLog.Info("scroll", "Joining: " + string.Join(" ", stitch.Notes.Take(4)) + (stitch.Notes.Count > 4 ? $" ({stitch.Notes.Count - 4} more)" : ""));
             if (stitch.MovingPart is { } part)
@@ -445,9 +455,27 @@ internal sealed partial class AppController
                     : "Nothing scrolled: only something playing in place (a video) changed.");
                 ToastWindow.Show(L.T("Nothing scrolled"), ScrollDidNotMoveText);
             }
+            else if (stitch.ExtraRows * 5 < stitch.FrameHeight)
+            {
+                // Less than a fifth of a screen was added: say so, rather than leave one screen looking like a finished scroll.
+                MacLog.Warn("scroll", $"The page moved only {stitch.ExtraRows / Math.Max(1, result.Number("scale") ?? 2):0} points in all.");
+                ToastWindow.Show(L.T("Barely scrolled"), ScrollBarelyMovedText);
+            }
+            else if (stoppedBy == "max-frames")
+            {
+                // The page went on: say where the capture stopped, rather than leave it looking finished.
+                MacLog.Warn("scroll", $"Stopped at the longest capture setting ({_settings.ScrollMaxFrames} steps) before the end of the page.");
+                ToastWindow.Show(L.T("Page cut short"), ScrollFrameLimitText);
+            }
             else if (stitch.Truncated)
             {
                 ToastWindow.Show(L.T("Page cut short"), "The page was longer than OddSnap can join into one picture, so the capture stops part way down.");
+            }
+            else if (stitch.FramesLost > 0)
+            {
+                // Say so rather than hand over a page with a hole in it.
+                MacLog.Warn("scroll", $"{stitch.FramesLost} frames that scrolled could not be lined up; part of the page may be missing.");
+                ToastWindow.Show(L.T("Part of the page may be missing"), ScrollFramesLostText);
             }
             else if (stitch.StoppedEarly)
             {
@@ -457,11 +485,11 @@ internal sealed partial class AppController
         });
 
     /// <summary>Joins the frame files, reading one at a time, and writes the PNG. Null when nothing could be joined.</summary>
-    private static StitchResult? StitchFrames(IReadOnlyList<string> paths, string output, double scale)
+    private static StitchResult? StitchFrames(IReadOnlyList<string> paths, string output, double scale, IReadOnlyList<int?> expected)
     {
         if (paths.Count == 0)
             return null;
-        var result = ScrollStitcher.Stitch(paths.Count, i => SKBitmap.Decode(paths[i]), ownsFrames: true);
+        var result = ScrollStitcher.Stitch(paths.Count, i => SKBitmap.Decode(paths[i]), ownsFrames: true, expected: expected);
         if (result.Image is null)
             return null;
         using (result.Image)
@@ -479,6 +507,21 @@ internal sealed partial class AppController
 
         return result;
     }
+
+    /// <summary>Shown when frames that scrolled could not be lined up, so part of the page may be missing.</summary>
+    internal const string ScrollFramesLostText =
+        "Some steps of the page could not be lined up with the rest, so part of it may be missing. " +
+        "Try again, or click just the part that scrolls.";
+
+    /// <summary>Shown when the capture reached the longest capture setting before the end of the page.</summary>
+    internal const string ScrollFrameLimitText =
+        "The page went on past the longest capture set in Settings, under Tools, so this capture stops there. " +
+        "Choose a longer one to capture more.";
+
+    /// <summary>Shown when the page moved only a little in all, so the capture is about one screen.</summary>
+    internal const string ScrollBarelyMovedText =
+        "The page moved only a little when OddSnap scrolled it, so this capture is about one screen. " +
+        "If the page is longer, scroll back to the top and try again.";
 
     /// <summary>Shown when no kind of scrolling moved the window, so the capture is a single screen.</summary>
     internal const string ScrollDidNotMoveText =
