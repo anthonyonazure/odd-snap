@@ -28,7 +28,7 @@ capture on disk; the card or the upload panel says why and offers **Retry**.
 | OneDrive for Business | Browser (work or school account) | Anyone, or your organisation when anyone links are off | Uses the same built-in Microsoft app as personal OneDrive. |
 | SharePoint | Browser (work or school account) | As above | Site address plus the document library's name. |
 | Google Drive | Browser (Google account) | Anyone with the link | OddSnap sees only the files and folders it makes. |
-| Dropbox | Browser (Dropbox account) | Dropbox shared link | |
+| Dropbox (not yet tested) | Browser (Dropbox account) | Dropbox shared link | Not yet proven with a real Dropbox account; until OddSnap has a Dropbox app, it needs your own app key under Advanced. Settings mark it "not yet tested". |
 | Azure Blob Storage | Connection string, account name and key, or a container SAS URL | Read-only SAS link (1 to 365 days), or a public address | A SAS-only connection needs a public address for shareable links. |
 | Amazon S3 and compatible | Access key ID and secret | Signed link (up to 7 days), or a public address | Presets for AWS, Cloudflare R2, Google Cloud Storage (HMAC) and MinIO; any other S3 compatible service by its address. |
 | Google Cloud Storage | Service account key (JSON) | Signed link (up to 7 days), or a public address | |
@@ -63,7 +63,7 @@ own registration without rebuilding OddSnap. Environment variables override the 
   the same, and Google sign-in says plainly that this build doesn't include it. Setting
   `ODDSNAP_GOOGLE_CLIENT_SECRET` when building (or running) a private build supplies it, and a
   destination can instead name its own Google app's ID and secret under Advanced.
-- **Dropbox:** an app with "Allow public clients (PKCE)" on, redirect URIs
+- **Dropbox (not yet registered or tested):** an app with "Allow public clients (PKCE)" on, redirect URIs
   `http://localhost:53682`, `http://localhost:53683` and `http://localhost:53684`, and scopes
   `account_info.read`, `files.metadata.read`, `files.content.write`, `sharing.read`, `sharing.write`.
 - **Box:** not offered. An adapter exists (Box insists on a client secret, so it would need its own

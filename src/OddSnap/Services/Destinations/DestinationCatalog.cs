@@ -24,6 +24,18 @@ public sealed record DestinationInfo(
     /// </summary>
     public bool Offered { get; init; } = true;
 
+    /// <summary>
+    /// For a kind offered before it has been seen working with the real service (Dropbox): a
+    /// sentence settings show beside it, so nobody mistakes it for a proven one.
+    /// </summary>
+    public string? Untested { get; init; }
+
+    /// <summary>The name as menus and lists show it, marked when not yet tested.</summary>
+    public string MenuLabel => Untested is null ? Name : $"{Name} (not yet tested)";
+
+    /// <summary>The description with the not-yet-tested sentence, for the editor.</summary>
+    public string FullDescription => Untested is null ? Description : $"{Description} {Untested}";
+
     public bool SignsInWithBrowser => Auth == DestinationAuthStyle.Browser;
 }
 
@@ -85,6 +97,7 @@ public static class DestinationCatalog
             [AppClientId], AllModes)
         {
             ShareableNote = "Anyone with the link can view the file.",
+            Untested = "Not yet tested with a real Dropbox account. This build has no Dropbox app of its own, so it needs your own Dropbox app key under Advanced.",
         },
         new(DestinationKind.Box, "Box", "A Box account. Box needs your own Box app's ID and client secret (Box doesn't allow sign-in without one).", DestinationAuthStyle.Browser,
             [

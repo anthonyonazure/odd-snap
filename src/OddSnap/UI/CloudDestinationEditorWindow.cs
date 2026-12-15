@@ -142,7 +142,7 @@ public sealed class CloudDestinationEditorWindow : Window
     {
         _body.Children.Clear();
         _secretInputs.Clear();
-        _body.Children.Add(Caption(_info.Description));
+        _body.Children.Add(Caption(_info.FullDescription));
         _body.Children.Add(Row("Name", "How it is listed on the preview and in Settings.", Box(_draft.Name, null, v => _draft.Name = v)));
         foreach (var field in _info.Fields.Where(f => !f.Advanced && f.AppliesTo(_draft)))
             _body.Children.Add(FieldRow(field));

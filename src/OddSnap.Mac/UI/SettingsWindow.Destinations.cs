@@ -13,7 +13,7 @@ internal sealed partial class SettingsWindow
         foreach (var connection in _controller.Connections)
         {
             var info = DestinationCatalog.Info(connection.Kind);
-            var parts = new List<string> { info.Name };
+            var parts = new List<string> { info.MenuLabel };
             if (!string.IsNullOrWhiteSpace(connection.Account))
                 parts.Add(connection.Account!);
             if (connection.Automatic)
@@ -30,7 +30,7 @@ internal sealed partial class SettingsWindow
         var menu = new MenuFlyout();
         foreach (var info in DestinationCatalog.Offered)
         {
-            var item = new MenuItem { Header = info.Name };
+            var item = new MenuItem { Header = info.MenuLabel };
             item.Click += (_, _) => OpenDestinationEditor(DestinationCatalog.NewConnection(info.Kind), isNew: true);
             menu.Items.Add(item);
         }

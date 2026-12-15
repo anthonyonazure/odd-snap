@@ -56,7 +56,7 @@ public partial class SettingsWindow
         foreach (var connection in App.CloudConnections)
         {
             var info = DestinationCatalog.Info(connection.Kind);
-            var parts = new List<string> { info.Name };
+            var parts = new List<string> { info.MenuLabel };
             if (!string.IsNullOrWhiteSpace(connection.Account))
                 parts.Add(connection.Account!);
             if (connection.Automatic)
@@ -77,7 +77,7 @@ public partial class SettingsWindow
             var menu = new ContextMenu { PlacementTarget = add, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
             foreach (var info in DestinationCatalog.Offered)
             {
-                var item = new MenuItem { Header = info.Name };
+                var item = new MenuItem { Header = info.MenuLabel };
                 var kind = info.Kind;
                 item.Click += (_, _) => OpenCloudDestinationEditor(DestinationCatalog.NewConnection(kind), isNew: true);
                 menu.Items.Add(item);

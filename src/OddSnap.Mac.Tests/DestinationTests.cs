@@ -625,6 +625,13 @@ public sealed class DestinationTests
         Assert.DoesNotContain("b2", providers);
         Assert.DoesNotContain("wasabi", providers);
         Assert.Contains("custom", providers);
+
+        // Dropbox stays offered but is marked until a real upload proves it.
+        var dropbox = DestinationCatalog.Info(DestinationKind.Dropbox);
+        Assert.True(dropbox.Offered);
+        Assert.Equal("Dropbox (not yet tested)", dropbox.MenuLabel);
+        Assert.Contains("Not yet tested", dropbox.FullDescription, StringComparison.Ordinal);
+        Assert.Equal("Google Drive", DestinationCatalog.Info(DestinationKind.GoogleDrive).MenuLabel);
     }
 
     [Fact]

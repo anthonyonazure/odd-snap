@@ -74,7 +74,7 @@ internal sealed class DestinationEditorWindow : Window
     {
         _body.Children.Clear();
         _secretBoxes.Clear();
-        _body.Children.Add(Ui.Caption(_info.Description));
+        _body.Children.Add(Ui.Caption(_info.FullDescription));
         _body.Children[^1].Margin = new Thickness(2, 0, 2, 14);
 
         var name = new TextBox { Text = _draft.Name, Width = 240 };
