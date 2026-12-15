@@ -44,7 +44,7 @@ enum TranslateCommand {
                     var translated: [String] = []
                     for part in parts {
                         if let language = part.language, let session = sessions[language] {
-                            translated.append(try await session.translate(part.text).targetText)
+                            translated.append(try await session.translate(unwrap(part.text)).targetText)
                         } else {
                             translated.append(part.text)
                         }
@@ -73,6 +73,36 @@ enum TranslateCommand {
             }
         }
         return runs.map { run in (run.language ?? detect(run.lines.joined(separator: " ")), run.lines.joined(separator: "\n")) }
+    }
+
+    /// The text with lines that the page wrapped in the middle of a sentence joined back together.
+    /// Apple's translation takes each line on its own, so "nine in the" / "morning" came out as two
+    /// unrelated pieces. A line joins the next one only when it holds at least three words, doesn't
+    /// end a sentence, and the next one starts with a small letter; headings, short list items, menu
+    /// entries and blank lines between paragraphs stay as they are. Text recognition still copies
+    /// the lines as they appear.
+    static func unwrap(_ text: String) -> String {
+        var lines: [String] = []
+        for line in text.components(separatedBy: "\n") {
+            if let last = lines.last, continues(last, with: line) {
+                lines[lines.count - 1] = last.trimmingCharacters(in: .whitespaces) + " " + line.trimmingCharacters(in: .whitespaces)
+            } else {
+                lines.append(line)
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Whether `next` carries on the sentence that `line` leaves unfinished.
+    static func continues(_ line: String, with next: String) -> Bool {
+        let closers: Set<Character> = ["\"", "'", "\u{201D}", "\u{2019}", "\u{BB}", ")", "]", "}"]
+        let enders: Set<Character> = [".", "!", "?", "\u{2026}", ":", ";", "\u{3002}", "\u{FF01}", "\u{FF1F}", "\u{FF0E}"]
+        var end = line.trimmingCharacters(in: .whitespaces)
+        while let last = end.last, closers.contains(last) { end.removeLast() }
+        guard let last = end.last, !enders.contains(last) else { return false }
+        guard end.split(whereSeparator: \.isWhitespace).count >= 3 else { return false }
+        guard let first = next.trimmingCharacters(in: .whitespaces).first else { return false }
+        return first.isLetter && first.isLowercase
     }
 
     /// The languages Apple's translation supports, and which pairs with English are installed.

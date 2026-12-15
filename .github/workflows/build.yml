@@ -88,6 +88,9 @@ jobs:
       - name: Check scrolling capture's step decisions on the native helper
         run: scripts/mac/test-scroll.sh
 
+      - name: Check how recognized text is prepared for translation
+        run: scripts/mac/test-translate.sh
+
       - name: Package OddSnap.app
         run: |
           scripts/mac/build-app.sh --arch arm64 --zip
