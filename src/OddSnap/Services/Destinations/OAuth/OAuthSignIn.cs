@@ -295,6 +295,13 @@ public sealed class LoopbackReceiver : IDisposable
         {
             throw new OperationCanceledException(cancellation);
         }
+        finally
+        {
+            // The other listener (IPv4 or IPv6) is still waiting; it fails when the receiver stops.
+            // Observe that failure so it isn't reported later as an unhandled background error.
+            foreach (var accept in accepts)
+                _ = accept.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
     }
 
     private static async Task<Answer> AcceptLoopAsync(TcpListener listener, CancellationToken cancellation)

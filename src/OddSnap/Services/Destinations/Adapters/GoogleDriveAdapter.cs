@@ -131,9 +131,35 @@ public sealed class GoogleDriveAdapter : IDestinationAdapter
         return stored.WebUrl;
     }
 
-    public async Task DeleteAsync(DestinationContext context, DestinationStored stored, CancellationToken cancellation) =>
-        await BearerApi.SendJsonAsync(context, await BearerApi.RequestAsync(context, HttpMethod.Delete, $"{Api}/files/{stored.Id}", null, cancellation).ConfigureAwait(false),
-            "Google Drive", "removing the test file", cancellation).ConfigureAwait(false);
+    public async Task DeleteAsync(DestinationContext context, DestinationStored stored, CancellationToken cancellation)
+    {
+        var id = string.IsNullOrEmpty(stored.Id) ? await IdForPathAsync(context, stored.RemotePath, cancellation).ConfigureAwait(false) : stored.Id;
+        await BearerApi.SendJsonAsync(context, await BearerApi.RequestAsync(context, HttpMethod.Delete, $"{Api}/files/{Uri.EscapeDataString(id)}", null, cancellation).ConfigureAwait(false),
+            "Google Drive", "removing the file", cancellation).ConfigureAwait(false);
+        if (string.IsNullOrEmpty(stored.Id))
+            ForgetFolders(context.Connection.Id); // the path may have been a folder OddSnap remembered
+    }
+
+    /// <summary>The ID of the file or folder at <paramref name="remotePath"/> (Drive has no paths, so it walks the names), without making anything.</summary>
+    private static async Task<string> IdForPathAsync(DestinationContext context, string remotePath, CancellationToken cancellation)
+    {
+        var segments = remotePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 0)
+            throw new DestinationException("Google Drive needs the path of the file to remove.");
+        var parent = "root";
+        for (var i = 0; i < segments.Length; i++)
+        {
+            var last = i == segments.Length - 1;
+            var query = $"name = '{Quote(segments[i])}' and '{Quote(parent)}' in parents and trashed = false" + (last ? "" : $" and mimeType = '{FolderType}'");
+            var found = await BearerApi.SendJsonAsync(context,
+                await BearerApi.RequestAsync(context, HttpMethod.Get, $"{Api}/files?q={Uri.EscapeDataString(query)}&fields=files(id)&pageSize=1&spaces=drive", null, cancellation).ConfigureAwait(false),
+                "Google Drive", "finding the file", cancellation).ConfigureAwait(false);
+            parent = DestinationHttp.Str(found?["files"]?.AsArray().FirstOrDefault(), "id")
+                ?? throw new DestinationException($"Google Drive has nothing at {remotePath} that OddSnap can see.");
+        }
+
+        return parent;
+    }
 
     public async Task<string> DescribeAsync(DestinationContext context, CancellationToken cancellation)
     {

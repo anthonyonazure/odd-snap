@@ -249,6 +249,23 @@ public sealed class DestinationAdapterTests
     }
 
     [Fact]
+    public async Task GoogleDriveRemovesAFileByItsPath()
+    {
+        var web = new FakeService()
+            .On(s => s.Method == HttpMethod.Get && Uri.UnescapeDataString(s.Uri.Query).Contains("name = 'OddSnap-test'", StringComparison.Ordinal), HttpStatusCode.OK, """{"files":[{"id":"folder-9"}]}""")
+            .On(s => s.Method == HttpMethod.Get && Uri.UnescapeDataString(s.Uri.Query).Contains("name = 'a.png'", StringComparison.Ordinal), HttpStatusCode.OK, """{"files":[{"id":"file-9"}]}""")
+            .On(s => s.Method == HttpMethod.Delete && s.Uri.AbsolutePath == "/drive/v3/files/file-9", HttpStatusCode.NoContent, "");
+        var connection = DestinationCatalog.NewConnection(DestinationKind.GoogleDrive);
+        await new GoogleDriveAdapter().DeleteAsync(Context(connection, web), new DestinationStored("OddSnap-test/a.png"), Ct);
+        var folderQuery = Uri.UnescapeDataString(web.Seen[0].Uri.Query);
+        Assert.Contains("'root' in parents", folderQuery);
+        Assert.Contains("mimeType = 'application/vnd.google-apps.folder'", folderQuery);
+        Assert.Contains("'folder-9' in parents", Uri.UnescapeDataString(web.Seen[1].Uri.Query));
+        Assert.DoesNotContain("mimeType", Uri.UnescapeDataString(web.Seen[1].Uri.Query));
+        Assert.Equal(HttpMethod.Delete, web.Seen[^1].Method);
+    }
+
+    [Fact]
     public async Task GoogleDriveResumesFromWhereGoogleSaysItStopped()
     {
         var pieces = 0;
