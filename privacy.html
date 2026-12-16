@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OddSnap privacy policy</title>
+  <meta name="description" content="What Anthony's build of OddSnap does with your data: captures stay on your device and go only to storage you connect.">
+  <link rel="icon" href="assets/oddsnap-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="./"><img src="assets/oddsnap-icon.png" alt=""><b>oddsnap</b><span>/ anthony's build</span></a>
+      <nav>
+        <a href="./">home</a>
+        <a href="privacy.html" aria-current="page">privacy</a>
+        <a href="https://github.com/anthonyonazure/odd-snap">source</a>
+      </nav>
+    </header>
+
+    <section class="term">
+      <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">privacy.md</span></div>
+      <div class="body">
+        <div class="prompt"><span class="user">anthony@oddsnap</span>:<span class="path">~</span>$ cat privacy.md</div>
+        <h1>Privacy policy</h1>
+        <p class="muted">Last updated 16 December 2026. Applies to Anthony's build of OddSnap for Windows and Mac, published at <a href="https://github.com/anthonyonazure/odd-snap">github.com/anthonyonazure/odd-snap</a>, and to this website.</p>
+
+        <h2>In short</h2>
+        <ul class="clean">
+          <li>Your captures, recordings and settings stay on your computer.</li>
+          <li>A file leaves your computer only when you send it somewhere: a storage account you connected, an upload service you chose, or a web service you opened from OddSnap.</li>
+          <li>Google Drive access is limited to the files OddSnap itself creates.</li>
+          <li>Sign-in tokens, passwords and keys for cloud storage are kept in the macOS Keychain or Windows Credential Manager.</li>
+          <li>There is no OddSnap account, no advertising, and no analytics, telemetry or crash reporting in the app or on this website.</li>
+        </ul>
+
+        <h2>Who is responsible</h2>
+        <p>This build is published by Anthony, as an independent fork of <a href="https://github.com/jasperdevs/odd-snap">OddSnap by jasperdevs</a>. It is not an official OddSnap release. Contact: <a href="mailto:anthony.clendenen@gmail.com">anthony.clendenen@gmail.com</a>.</p>
+
+        <h2>What stays on your computer</h2>
+        <p>Screenshots, scrolling captures, recordings, GIFs, text recognized in images, color history, thumbnails, search indexes, settings and diagnostic logs are stored on your computer, by default in your user folders (for example Pictures/OddSnap). OddSnap never sends them anywhere on its own. You can delete them from OddSnap's history or from those folders.</p>
+        <p>Text recognition (OCR) runs on your computer with the operating system's own engine. On the Mac, translation uses Apple's built-in translation.</p>
+
+        <h2>When data leaves your computer</h2>
+        <p>Only when you choose one of these:</p>
+        <h3>Cloud storage you connect</h3>
+        <p>If you add a cloud destination (OneDrive, OneDrive for Business, SharePoint, Google Drive, Azure Blob Storage, Amazon S3 or an S3 compatible service, Google Cloud Storage, WebDAV, SFTP, Dropbox) and send a capture to it, or turn on "every capture" for it, OddSnap uploads that file to your account there, in the folder you set, and can create a share link for it if you ask. OddSnap talks directly to that service; nothing passes through any server run by Anthony. That service's own privacy policy applies to what you store there.</p>
+        <h3>Upload services and web features</h3>
+        <p>OddSnap can also upload to public image hosts and other services you pick in its upload settings, and some features open a web service with your capture or text when you use them (for example visual search with Google Lens, asking an AI assistant such as ChatGPT, Claude or Gemini, translation with Google Translate on Windows when you add a key, and background removal or upscaling with Remove.bg, Photoroom or DeepAI). Those services receive the file or text needed for that action, under their own privacy policies. Public hosts may make a file viewable by anyone who has its link.</p>
+        <h3>Optional downloads and update checks</h3>
+        <p>If you install optional local models (for stickers, upscaling or translation), OddSnap downloads them from their public hosts, such as Hugging Face and the Python package index. OddSnap checks GitHub for new versions of this build and downloads updates from this fork's GitHub releases when you install them; you can turn automatic checks off in Settings on both Windows and Mac. GitHub receives ordinary request details such as your IP address when that happens.</p>
+
+        <h2>Google user data (Google Drive)</h2>
+        <p>If you connect Google Drive, OddSnap asks Google for the <b>drive.file</b> permission, plus your basic profile (name, email address and picture) so it can show which account is connected. drive.file lets OddSnap see and change only the files and folders OddSnap creates in your Drive; it cannot read, list or change anything else.</p>
+        <ul class="clean">
+          <li><b>How it is used:</b> to create the folder you chose, upload the captures you send, make a share link when you ask for one, and remove the small test file it writes when you press Test.</li>
+          <li><b>Where it is kept:</b> the sign-in token stays on your computer, in the macOS Keychain or Windows Credential Manager. Your email address and name are shown in OddSnap's settings and kept with the connection on your computer.</li>
+          <li><b>Sharing:</b> Google user data is not sent to Anthony, sold, used for advertising, or shared with anyone. It goes only between your computer and Google.</li>
+          <li><b>Limited Use:</b> OddSnap's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</li>
+          <li><b>Removing access:</b> remove the connection in OddSnap's settings to delete the token from your computer, and revoke OddSnap at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+        </ul>
+
+        <h2>Microsoft and other sign-ins</h2>
+        <p>OneDrive and SharePoint use Microsoft's sign-in in your browser. OddSnap asks for access to your files (and, for work accounts, the SharePoint sites you can reach), your basic profile, and permission to stay signed in, and keeps the sign-in token in the Keychain or Credential Manager. You can sign out or remove the connection in OddSnap, and remove the app's access in your Microsoft account settings. Keys, passwords and connection strings you enter for other storage are kept the same way, never in OddSnap's settings files.</p>
+        <p>Credentials for the older upload services are kept as the upstream project does: protected with Windows data protection for your user on Windows, and in the Keychain on the Mac.</p>
+
+        <h2>Analytics, advertising and tracking</h2>
+        <p>None. The app contains no analytics, telemetry, crash reporting or advertising code, and this website uses no cookies, no analytics and loads nothing from other sites.</p>
+
+        <h2>Children</h2>
+        <p>OddSnap is not directed to children, and no personal information is collected from anyone through the app or this website.</p>
+
+        <h2>Changes</h2>
+        <p>If this build starts handling data differently, this page will be updated first, with a new date at the top.</p>
+
+        <div class="note">Questions or requests about your data: <a href="mailto:anthony.clendenen@gmail.com">anthony.clendenen@gmail.com</a>, or open an issue at <a href="https://github.com/anthonyonazure/odd-snap/issues">github.com/anthonyonazure/odd-snap/issues</a>.</div>
+      </div>
+    </section>
+
+    <footer>
+      <p>Anthony's build of OddSnap, free software under the <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>. Based on <a href="https://github.com/jasperdevs/odd-snap">OddSnap by jasperdevs</a>.</p>
+      <p><a href="./">Home</a> · <a href="https://github.com/anthonyonazure/odd-snap/releases">Releases</a></p>
+    </footer>
+  </div>
+</body>
+</html>

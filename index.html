@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OddSnap, Anthony's build</title>
+  <meta name="description" content="Anthony's build of OddSnap, the open source screenshot and recording tool by jasperdevs, with cloud storage for OneDrive, SharePoint, Google Drive, Azure and S3 compatible services.">
+  <link rel="icon" href="assets/oddsnap-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="./"><img src="assets/oddsnap-icon.png" alt=""><b>oddsnap</b><span>/ anthony's build</span></a>
+      <nav>
+        <a href="./" aria-current="page">home</a>
+        <a href="privacy.html">privacy</a>
+        <a href="https://github.com/anthonyonazure/odd-snap">source</a>
+      </nav>
+    </header>
+
+    <section class="term">
+      <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">anthony@oddsnap: ~</span></div>
+      <div class="body">
+        <div class="prompt"><span class="user">anthony@oddsnap</span>:<span class="path">~</span>$ oddsnap --about</div>
+        <h1>Capture anything. <em>Send it to your own cloud.</em></h1>
+        <p class="lede">This is Anthony's build of <a href="https://github.com/jasperdevs/odd-snap">OddSnap</a>, the open source screenshot, scrolling capture, OCR, annotation and screen recording tool by jasperdevs. It adds one thing on top: your captures can go straight to storage you already use.</p>
+        <div class="actions">
+          <a class="btn" href="https://github.com/anthonyonazure/odd-snap/releases">Download from GitHub releases</a>
+          <a class="btn ghost" href="privacy.html">Privacy policy</a>
+        </div>
+        <div class="prompt" style="margin-top:14px"><span class="user">anthony@oddsnap</span>:<span class="path">~</span>$<span class="cursor" aria-hidden="true"></span></div>
+      </div>
+    </section>
+
+    <section class="term">
+      <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">cloud-destinations.txt</span></div>
+      <div class="body">
+        <h2>What this build adds</h2>
+        <p>Add as many named connections as you like in Settings, Uploads, Cloud destinations. Each one has its own folder, file name pattern and link choice, and can receive every capture automatically. Uploads show progress, then the link; if one fails, the capture stays on your computer and you can retry.</p>
+        <div class="grid">
+          <div class="cell"><b>OneDrive</b> <span class="tag ok">tested</span><br><span class="muted">personal and work accounts</span></div>
+          <div class="cell"><b>SharePoint</b> <span class="tag ok">tested</span><br><span class="muted">any document library you can reach</span></div>
+          <div class="cell"><b>Google Drive</b> <span class="tag ok">tested</span><br><span class="muted">sees only files OddSnap makes</span></div>
+          <div class="cell"><b>Azure Blob Storage</b> <span class="tag ok">tested</span><br><span class="muted">SAS, account key or connection string</span></div>
+          <div class="cell"><b>S3 compatible</b> <span class="tag ok">tested</span><br><span class="muted">tested through Google Cloud Storage</span></div>
+          <div class="cell"><b>Google Cloud Storage</b> <span class="tag ok">tested</span><br><span class="muted">service account or HMAC keys</span></div>
+          <div class="cell"><b>Folders</b> <span class="tag ok">tested</span><br><span class="muted">iCloud Drive or any synced folder</span></div>
+          <div class="cell"><b>SFTP and WebDAV</b> <span class="tag wait">test servers</span><br><span class="muted">checked against test servers so far</span></div>
+          <div class="cell"><b>Dropbox</b> <span class="tag wait">not yet tested</span><br><span class="muted">needs your own Dropbox app key for now</span></div>
+        </div>
+        <p class="muted" style="margin-top:10px">"Tested" means a real upload was made from the Windows app and the Mac app. Sign-ins use your browser, and passwords, keys and sign-in tokens stay in the macOS Keychain or Windows Credential Manager.</p>
+      </div>
+    </section>
+
+    <section class="term">
+      <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">screenshot.png</span></div>
+      <div class="body">
+        <figure class="shot">
+          <img src="assets/oddsnap-shot.jpg" alt="OddSnap's capture and annotation tools on Windows" width="1280" height="716" loading="lazy">
+          <figcaption>OddSnap on Windows. The capture, OCR, annotation and recording tools come from the upstream project.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="term">
+      <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">credits.md</span></div>
+      <div class="body">
+        <h2>Credits and licence</h2>
+        <p>OddSnap is created and maintained by <a href="https://github.com/jasperdevs">jasperdevs</a> at <a href="https://github.com/jasperdevs/odd-snap">github.com/jasperdevs/odd-snap</a>. This build is an independent fork by Anthony, published at <a href="https://github.com/anthonyonazure/odd-snap">github.com/anthonyonazure/odd-snap</a>. It is not an official OddSnap release, and the upstream author is not responsible for it.</p>
+        <p>Both are free software under the <a href="https://www.gnu.org/licenses/gpl-3.0.html">GNU General Public License, version 3</a>. The full source of this build, including every change from upstream, is in the fork's repository.</p>
+        <h2>Platforms</h2>
+        <ul class="clean">
+          <li>Windows 10 (version 2004 or later) and Windows 11, on x64, ARM64 and x86, installed for your user without administrator rights.</li>
+          <li>macOS 14 Sonoma or later, on Apple silicon and Intel, from the fork's Mac releases.</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer>
+      <p>Anthony's build of OddSnap. Questions: <a href="mailto:anthony.clendenen@gmail.com">anthony.clendenen@gmail.com</a> or <a href="https://github.com/anthonyonazure/odd-snap/issues">GitHub issues</a>.</p>
+      <p>This site has no analytics, no cookies and loads nothing from other sites. <a href="privacy.html">Privacy policy</a>.</p>
+    </footer>
+  </div>
+</body>
+</html>
