@@ -1,0 +1,195 @@
+name: Release (Anthony's build)
+
+# Publishes the Windows build of this fork, as a draft release in this repository, for tags like
+# v0.9.1-anthony.1 (the upstream version it is based on, then a fork release number). It is kept
+# apart from the upstream release workflow so the fork never publishes under the upstream
+# project's name, app ID or WinGet package, and so its installs update only from this fork:
+# ODDSNAP_UPDATE_REPOSITORY points the app's updater here (src/OddSnap/Services/AppRepository.cs).
+# A person checks the draft and publishes it. See docs/fork-releases.md.
+on:
+  push:
+    tags:
+      - 'v*-anthony*'
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    if: github.repository != 'jasperdevs/odd-snap'
+    runs-on: windows-latest
+    name: Solution build + tests
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore solution
+        run: dotnet restore OddSnap.sln
+
+      - name: Build solution (Debug)
+        run: dotnet build OddSnap.sln -c Debug --no-restore -warnaserror
+
+      - name: Run tests
+        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --logger "console;verbosity=normal"
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [win-x64, win-arm64, win-x86]
+
+    runs-on: windows-latest
+    name: Package ${{ matrix.rid }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Install Velopack CLI
+        shell: pwsh
+        run: dotnet tool install -g vpk --version 0.0.1298
+
+      - name: Read versions
+        id: version
+        shell: pwsh
+        run: |
+          [xml]$csproj = Get-Content src/OddSnap/OddSnap.csproj -Raw
+          $upstream = ($csproj.Project.PropertyGroup.Version | Select-Object -First 1).Trim()
+          $package = "${{ github.ref_name }}".TrimStart('v')
+          if (-not $package.StartsWith("$upstream-")) {
+            throw "Tag ${{ github.ref_name }} must start with v$upstream- (the upstream version this build is based on)."
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "upstream=$upstream" -Encoding utf8
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "package=$package" -Encoding utf8
+
+      - name: Restore dependencies
+        run: dotnet restore src/OddSnap/OddSnap.csproj -r ${{ matrix.rid }}
+
+      - name: Publish
+        env:
+          # Google's desktop sign-in secret, built into the app (see Directory.Build.targets); never in the repo.
+          ODDSNAP_GOOGLE_CLIENT_SECRET: ${{ secrets.ODDSNAP_GOOGLE_CLIENT_SECRET }}
+          # Installs of this build update from this fork, never from the upstream project.
+          ODDSNAP_UPDATE_REPOSITORY: ${{ github.repository }}
+        run: >
+          dotnet publish src/OddSnap/OddSnap.csproj
+          -c Release
+          -r ${{ matrix.rid }}
+          --self-contained true
+          -p:PublishSingleFile=true
+          -o publish
+
+      - name: Build Velopack package
+        shell: pwsh
+        run: |
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          $outDir = Join-Path $PWD "vpk-${{ matrix.rid }}"
+          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+          & vpk pack `
+            --packId 'AnthonyOnAzure.OddSnap' `
+            --packVersion '${{ steps.version.outputs.package }}' `
+            --packDir 'publish' `
+            --mainExe 'OddSnap.exe' `
+            --packTitle "OddSnap (Anthony's build)" `
+            --packAuthors 'anthonyonazure' `
+            --icon 'src/OddSnap/Assets/oddsnap.ico' `
+            --channel '${{ matrix.rid }}' `
+            --runtime '${{ matrix.rid }}' `
+            --releaseNotes 'docs/fork-releases.md' `
+            --outputDir $outDir
+          if ($LASTEXITCODE -ne 0) { throw "vpk pack failed." }
+
+          $arch = "${{ matrix.rid }}" -replace '^win-', ''
+          $package = "${{ steps.version.outputs.package }}"
+          $setup = Get-ChildItem $outDir -Filter '*-Setup.exe' | Select-Object -First 1
+          $portable = Get-ChildItem $outDir -Filter '*-Portable.zip' | Select-Object -First 1
+          $full = Get-ChildItem $outDir -Filter '*-full.nupkg' | Select-Object -First 1
+          if ($null -eq $setup -or $null -eq $portable -or $null -eq $full) { throw "Velopack output is incomplete in $outDir." }
+          $names = @{
+            $setup.Name = "OddSnap-Anthony-Setup-$arch.exe"
+            $portable.Name = "OddSnap-Anthony-Portable-$arch.zip"
+            $full.Name = "OddSnap-Anthony-Update-$package-${{ matrix.rid }}-full.nupkg"
+          }
+          foreach ($old in @($names.Keys)) { Rename-Item -LiteralPath (Join-Path $outDir $old) -NewName $names[$old] }
+
+          # The update feed files name the package; keep them in step with the renamed files.
+          foreach ($file in Get-ChildItem $outDir | Where-Object { $_.Name -like 'RELEASES-*' -or $_.Name -like 'releases.*.json' -or $_.Name -like 'assets.*.json' }) {
+            $text = Get-Content -LiteralPath $file.FullName -Raw
+            foreach ($old in @($names.Keys)) { $text = $text.Replace($old, $names[$old]) }
+            Set-Content -LiteralPath $file.FullName -Value $text -NoNewline -Encoding utf8
+          }
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Velopack-${{ matrix.rid }}
+          path: vpk-${{ matrix.rid }}/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Read versions
+        id: version
+        run: |
+          upstream="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/OddSnap/OddSnap.csproj | head -n 1)"
+          echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
+          echo "package=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Build release notes
+        env:
+          UPSTREAM: ${{ steps.version.outputs.upstream }}
+          PACKAGE: ${{ steps.version.outputs.package }}
+        run: |
+          {
+            echo "**Anthony's build of OddSnap, with cloud storage.** Based on upstream OddSnap $UPSTREAM by [jasperdevs](https://github.com/jasperdevs/odd-snap). This is not an upstream release; installs of it update only from this fork."
+            echo
+            echo "## Downloads"
+            echo
+            echo "- **OddSnap-Anthony-Setup-x64.exe**: installer for most Windows PCs (installs for your user, no administrator needed)"
+            echo "- **OddSnap-Anthony-Setup-arm64.exe**: installer for Windows on ARM"
+            echo "- **OddSnap-Anthony-Setup-x86.exe**: installer for 32-bit Windows"
+            echo "- **OddSnap-Anthony-Portable-*.zip**: portable copies"
+            echo
+            echo "The .nupkg, releases.*.json, assets.*.json and RELEASES-* files are for automatic updates; they are not the normal download. The installers are not code signed, so Windows SmartScreen may ask you to confirm (More info, Run anyway)."
+            echo
+            cat docs/fork-releases.md
+          } > dist/RELEASE_BODY.md
+
+      - name: Create draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: OddSnap ${{ steps.version.outputs.package }} (Anthony's build with cloud storage)
+          draft: true
+          files: |
+            dist/OddSnap-Anthony-Setup-*.exe
+            dist/OddSnap-Anthony-Portable-*.zip
+            dist/OddSnap-Anthony-Update-*.nupkg
+            dist/RELEASES-*
+            dist/releases.*.json
+            dist/assets.*.json
+          body_path: dist/RELEASE_BODY.md

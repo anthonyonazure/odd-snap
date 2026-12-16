@@ -8,5 +8,7 @@
   -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'OddSnap' Or '$(MSBuildProjectName)' == 'OddSnap.Mac'">
     <AssemblyMetadata Include="ODDSNAP_GOOGLE_CLIENT_SECRET" Value="$(ODDSNAP_GOOGLE_CLIENT_SECRET)" Condition="'$(ODDSNAP_GOOGLE_CLIENT_SECRET)' != ''" />
+    <!-- A fork's release builds update from the fork (src/OddSnap/Services/AppRepository.cs); unset means the upstream project. -->
+    <AssemblyMetadata Include="ODDSNAP_UPDATE_REPOSITORY" Value="$(ODDSNAP_UPDATE_REPOSITORY)" Condition="'$(ODDSNAP_UPDATE_REPOSITORY)' != ''" />
   </ItemGroup>
 </Project>

@@ -24,8 +24,8 @@ public sealed record UpdateCheckResult(
 
 public static class UpdateService
 {
-    private const string LatestReleaseApiUrl = "https://api.github.com/repos/jasperdevs/odd-snap/releases/latest";
-    private const string ReleasesPageUrl = "https://github.com/jasperdevs/odd-snap/releases/latest";
+    private static readonly string LatestReleaseApiUrl = AppRepository.LatestReleaseApi;
+    private static readonly string ReleasesPageUrl = AppRepository.LatestReleasePage;
     private const long MaxLatestReleaseResponseBytes = 1L * 1024 * 1024;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(15);
 
@@ -264,7 +264,7 @@ public static class UpdateService
         if (assets is not { Count: > 0 })
             return null;
 
-        var arch = GetRuntimeChannel();
+        var arch = GetRuntimeChannel().Replace("win-", "", StringComparison.Ordinal);
 
         static bool IsZip(string name) => name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
         static bool IsInstaller(string name) =>
@@ -276,13 +276,14 @@ public static class UpdateService
 
         return assets.FirstOrDefault(asset =>
                    IsInstaller(asset.Name) &&
-                   asset.Name.Contains(arch, StringComparison.OrdinalIgnoreCase))
+                   MatchesArchitecture(asset.Name, arch))
                ?? assets.FirstOrDefault(asset =>
                    IsZip(asset.Name) &&
-                   asset.Name.Contains(arch, StringComparison.OrdinalIgnoreCase))
-               ?? assets.FirstOrDefault(asset => IsInstaller(asset.Name))
-               ?? assets.FirstOrDefault(asset => IsZip(asset.Name));
+                   MatchesArchitecture(asset.Name, arch));
     }
+
+    internal static bool MatchesArchitecture(string fileName, string architecture) =>
+        Regex.IsMatch(fileName, $@"(?:^|[-_.]){Regex.Escape(architecture)}(?:[-_.]|$)", RegexOptions.IgnoreCase);
 
     private sealed class UpdateRateLimitedException(string message) : InvalidOperationException(message);
 

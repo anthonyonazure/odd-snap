@@ -24,7 +24,7 @@ internal static class AppStoragePaths
 
     public static string SettingsPath => Path.Combine(DataDirectory, "settings.json");
     public static string LogDirectory => Path.Combine(DataDirectory, "logs");
-    public static string UpdateCheckCachePath => Path.Combine(DataDirectory, "update-check.json");
+    public static string UpdateCheckCachePath => Path.Combine(DataDirectory, AppRepository.UpdateCacheFileName(AppRepository.Name));
 
     /// <summary>Capture history (database, stickers, thumbnails).</summary>
     public static string HistoryDirectory => IsPortable
