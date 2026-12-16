@@ -154,9 +154,9 @@ public static class UninstallService
         key.SetValue("DisplayIcon", exe, RegistryValueKind.String);
         key.SetValue("UninstallString", $"\"{exe}\" --uninstall", RegistryValueKind.String);
         key.SetValue("QuietUninstallString", $"\"{exe}\" --uninstall", RegistryValueKind.String);
-        key.SetValue("URLInfoAbout", "https://github.com/jasperdevs/odd-snap", RegistryValueKind.String);
-        key.SetValue("URLUpdateInfo", "https://github.com/jasperdevs/odd-snap/releases/latest", RegistryValueKind.String);
-        key.SetValue("HelpLink", "https://github.com/jasperdevs/odd-snap/issues", RegistryValueKind.String);
+        key.SetValue("URLInfoAbout", AppRepository.WebUrl, RegistryValueKind.String);
+        key.SetValue("URLUpdateInfo", AppRepository.LatestReleasePage, RegistryValueKind.String);
+        key.SetValue("HelpLink", AppRepository.IssuesPage, RegistryValueKind.String);
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
         key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"), RegistryValueKind.String);

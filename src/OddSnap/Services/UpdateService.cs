@@ -24,8 +24,8 @@ public sealed record UpdateCheckResult(
 
 public static class UpdateService
 {
-    private const string LatestReleaseApiUrl = "https://api.github.com/repos/jasperdevs/odd-snap/releases/latest";
-    private const string ReleasesPageUrl = "https://github.com/jasperdevs/odd-snap/releases/latest";
+    private static readonly string LatestReleaseApiUrl = AppRepository.LatestReleaseApi;
+    private static readonly string ReleasesPageUrl = AppRepository.LatestReleasePage;
     private const long MaxLatestReleaseResponseBytes = 1L * 1024 * 1024;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(15);
 

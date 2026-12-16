@@ -324,7 +324,7 @@ public partial class SettingsWindow
 
     private static UpdateManager CreateVelopackUpdateManager()
     {
-        var source = new GithubSource("https://github.com/jasperdevs/odd-snap", accessToken: null, prerelease: false);
+        var source = new GithubSource(AppRepository.WebUrl, accessToken: null, prerelease: false);
         return new UpdateManager(source, new UpdateOptions
         {
             ExplicitChannel = UpdateService.GetRuntimeChannel()

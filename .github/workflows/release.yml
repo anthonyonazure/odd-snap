@@ -12,6 +12,8 @@ permissions:
 jobs:
   # Releases must not ship with a red test suite.
   test:
+    # Only the upstream project publishes these releases; a fork uses its own release workflow.
+    if: github.repository == 'jasperdevs/odd-snap'
     runs-on: windows-latest
     name: Solution build + tests
 
