@@ -26,6 +26,9 @@ public static partial class AppRepository
 
     public static string IssuesPage => $"{WebUrl}/issues";
 
+    internal static string UpdateCacheFileName(string repository) =>
+        repository == Upstream ? "update-check.json" : $"update-check-{repository.Replace('/', '-')}.json";
+
     /// <summary>The configured repository when it looks like "owner/name", otherwise the upstream project.</summary>
     public static string Resolve(string? configured) =>
         configured is not null && RepositoryPattern().IsMatch(configured.Trim()) ? configured.Trim() : Upstream;
