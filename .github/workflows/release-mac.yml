@@ -37,6 +37,8 @@ jobs:
       - name: Package OddSnap.app
         env:
           ODDSNAP_VERSION: ${{ steps.version.outputs.version }}
+          # Google's desktop sign-in secret, built into the app (see Directory.Build.targets); never in the repo.
+          ODDSNAP_GOOGLE_CLIENT_SECRET: ${{ secrets.ODDSNAP_GOOGLE_CLIENT_SECRET }}
         run: |
           scripts/mac/build-app.sh --arch arm64 --zip
           scripts/mac/build-app.sh --arch x64 --zip

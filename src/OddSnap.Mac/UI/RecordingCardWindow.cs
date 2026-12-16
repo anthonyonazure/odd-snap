@@ -16,7 +16,7 @@ namespace OddSnap.Mac.UI;
 /// frame with a play button, the length, and Play, Save as GIF (for a video), Show in Finder and
 /// Copy. It follows the menu style like the capture card does.
 /// </summary>
-internal sealed class RecordingCardWindow : Window
+internal sealed class RecordingCardWindow : Window, IUploadProgressView
 {
     private const double CardWidth = 320;
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(12);
@@ -26,12 +26,18 @@ internal sealed class RecordingCardWindow : Window
     private readonly DispatcherTimer _timer;
     private readonly TextBlock _status;
     private readonly Border _content;
+    private readonly int _width;
+    private readonly int _height;
     private bool _busy;
+    private Control? _uploadButton;
+    private Func<Task>? _uploadClick;
 
     public RecordingCardWindow(AppController controller, string path, double seconds, int width, int height, bool onClipboard)
     {
         _controller = controller;
         _path = path;
+        _width = width;
+        _height = height;
         var style = controller.Settings.MenuStyle;
         var isGif = Path.GetExtension(path).Equals(".gif", StringComparison.OrdinalIgnoreCase);
 
@@ -101,6 +107,12 @@ internal sealed class RecordingCardWindow : Window
             actions.Add(("gif", L.T("Save as GIF"), L.T("Save as GIF"), () => _ = SaveAsGifAsync()));
         actions.Add(("finder", L.T("Show in Finder"), L.T("Finder"), () => MacShell.RevealInFinder(_path)));
         actions.Add(("copy", L.T("Copy"), L.T("Copy"), Copy));
+        // Recordings go to cloud destinations (the single upload setting is for images).
+        if (controller.Connections.Count > 0)
+        {
+            _uploadClick = ChooseAndUploadAsync;
+            actions.Add(("upload", L.T("Upload"), L.T("Upload"), () => _ = _uploadClick!()));
+        }
 
         Control buttons;
         if (style == MacMenuStyle.Menu)
@@ -115,6 +127,8 @@ internal sealed class RecordingCardWindow : Window
                 button.Padding = new Thickness(4, 3);
                 if (action.Id == "gif")
                     button.Classes.Add("accent");
+                if (action.Id == "upload")
+                    _uploadButton = button;
                 grid.Children.Add(button);
             }
 
@@ -146,6 +160,8 @@ internal sealed class RecordingCardWindow : Window
                 ToolTip.SetTip(tile, action.Title);
                 Avalonia.Automation.AutomationProperties.SetName(tile, action.Title);
                 tile.Click += (_, _) => action.Run();
+                if (action.Id == "upload")
+                    _uploadButton = tile;
                 grid.Children.Add(tile);
             }
 
@@ -204,6 +220,75 @@ internal sealed class RecordingCardWindow : Window
         {
             MacLog.Warn("card", $"No preview for the recording: {ex.Message}");
         }
+    }
+
+    // ── Uploads to cloud destinations ──────────────────────────────────────────
+
+    public bool IsOpen => IsVisible;
+
+    private async Task ChooseAndUploadAsync()
+    {
+        var connections = _controller.Connections;
+        string? chosen = connections.Count == 1 ? connections[0].Id : null;
+        if (chosen is null && _uploadButton is not null)
+        {
+            _timer.Stop();
+            var scale = Screens.ScreenFromVisual(_uploadButton)?.Scaling ?? 1;
+            var corner = _uploadButton.PointToScreen(new Point(0, _uploadButton.Bounds.Height + 4));
+            chosen = await _controller.PopupMenuAsync(connections.Select(c => (c.Id, string.Format(L.T("Upload to {0}"), c.DisplayName))).ToList(), new Point(corner.X / scale, corner.Y / scale));
+        }
+
+        var connection = connections.FirstOrDefault(c => c.Id == chosen);
+        if (connection is null)
+        {
+            if (IsVisible && !_busy)
+                _timer.Start();
+            return;
+        }
+
+        await _controller.SendAsync(connection.Clone(), _path, new OddSnap.Services.Destinations.DestinationCaptureInfo(_width, _height), this);
+    }
+
+    public void ShowUploading(string target, double? fraction)
+    {
+        _busy = true;
+        _timer.Stop();
+        if (_uploadButton is not null)
+            _uploadButton.IsEnabled = false;
+        _status.Text = fraction is { } f && f > 0
+            ? string.Format(L.T("Uploading to {0}… {1}%"), target, (int)(f * 100))
+            : string.Format(L.T("Uploading to {0}…"), target);
+    }
+
+    public void ShowUploaded(string target, string? link, bool copied, string? note)
+    {
+        _busy = false;
+        _uploadClick = ChooseAndUploadAsync;
+        if (_uploadButton is not null)
+            _uploadButton.IsEnabled = true;
+        _status.Text = (link is not null && copied ? string.Format(L.T("Uploaded to {0}. Link copied."), target) : string.Format(L.T("Uploaded to {0}."), target))
+            + (note is null ? "" : " " + note);
+        _timer.Start();
+    }
+
+    public void ShowUploadFailed(string message, Action? retry)
+    {
+        _busy = false;
+        if (_uploadButton is not null)
+            _uploadButton.IsEnabled = true;
+        _status.Text = retry is null ? message : message + " " + L.T("Press Upload to try again.");
+        if (retry is not null)
+        {
+            _uploadClick = () =>
+            {
+                _uploadClick = ChooseAndUploadAsync;
+                retry();
+                return Task.CompletedTask;
+            };
+        }
+
+        _timer.Interval = Lifetime * 2;
+        _timer.Start();
     }
 
     private void Play()

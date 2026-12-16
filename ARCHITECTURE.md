@@ -61,6 +61,15 @@ OddSnap.Mac.sln (separate, so the Windows build is untouched)
 - Capture goes through macOS's `screencapture` behind `ICaptureEngine`; hotkeys use Carbon's
   `RegisterEventHotKey`; secrets live in the Keychain instead of DPAPI.
 
+### Cloud destinations (fork addition)
+
+- `src/OddSnap/Services/Destinations/` is platform neutral: one adapter per storage type, the
+  browser sign-in (PKCE with a loopback listener), the catalog of each type's fields, and the
+  uploader (naming, retries, chunked uploads, links). Both apps use it; secrets go through
+  `IDestinationSecretStore` (Keychain on the Mac, `WindowsCredentialVault` on Windows) and
+  `destinations.json` holds none. The Windows UI lives in new files and reaches the upstream ones
+  through a handful of one-line hooks. See `docs/cloud-destinations.md`.
+
 ### Threading rules
 
 - WPF UI on the main dispatcher; capture overlays/recording on dedicated STA

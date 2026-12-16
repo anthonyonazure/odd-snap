@@ -90,6 +90,8 @@ public partial class App
                         }
                     }
 
+                    // Cloud destinations set to receive every capture (screenshots and scrolling captures).
+                    SendToAutomaticDestinations(persisted.FilePath, "Screenshot");
                     ShowRecentCapturesAfterCapture();
                     ScheduleIdleMemoryTrim();
                 }, DispatcherPriority.Normal, "capture.result-complete-post"))

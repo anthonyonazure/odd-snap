@@ -1,0 +1,12 @@
+<Project>
+  <!--
+    Official releases carry an app secret that a sign-in service insists on for desktop apps while
+    saying an installed app can't keep it confidential (Google). The release workflows pass it from
+    their GitHub secrets as an environment variable; it never lives in the repository. A build
+    without it is otherwise identical, and only that sign-in says it isn't available in the build.
+    See src/OddSnap/Services/Destinations/OAuth/BuildSecrets.cs.
+  -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'OddSnap' Or '$(MSBuildProjectName)' == 'OddSnap.Mac'">
+    <AssemblyMetadata Include="ODDSNAP_GOOGLE_CLIENT_SECRET" Value="$(ODDSNAP_GOOGLE_CLIENT_SECRET)" Condition="'$(ODDSNAP_GOOGLE_CLIENT_SECRET)' != ''" />
+  </ItemGroup>
+</Project>

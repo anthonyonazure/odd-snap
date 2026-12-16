@@ -50,6 +50,8 @@
     <Compile Include="..\OddSnap\Services\UploadService.cs" Link="Shared\UploadService.cs" />
     <Compile Include="..\OddSnap\Services\UploadService.PublicHosts.cs" Link="Shared\UploadService.PublicHosts.cs" />
     <Compile Include="..\OddSnap\Services\UploadService.CloudTargets.cs" Link="Shared\UploadService.CloudTargets.cs" />
+    <!-- Cloud destinations: every adapter, the uploader and the browser sign-in are shared as-is. -->
+    <Compile Include="..\OddSnap\Services\Destinations\**\*.cs" Link="Shared\Destinations\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- The Windows app's interface translations, used unchanged. -->

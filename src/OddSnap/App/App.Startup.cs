@@ -121,6 +121,7 @@ public partial class App
 
         if (openSettingsAfterWizard || openSettingsOnStartup)
             ShowSettings();
+        RunCloudDestinationSwitches(e.Args);
     }
 
     private void BackgroundRuntimeJobService_NotificationRequested(BackgroundRuntimeJobNotification notification)

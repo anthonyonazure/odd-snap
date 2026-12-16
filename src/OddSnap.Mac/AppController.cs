@@ -84,6 +84,8 @@ internal sealed partial class AppController : IDisposable
             MacLog.Error("history", ex, "History could not be loaded; continuing without it.");
         }
 
+        LoadDestinations();
+
         try
         {
             _hotkeys = new CarbonHotkeys();
@@ -151,6 +153,28 @@ internal sealed partial class AppController : IDisposable
                 break;
             case LaunchAction.Quit:
                 Quit();
+                break;
+            case LaunchAction.UploadTo:
+                _ = RunUploadCommandAsync(command.Path, command.ToolName);
+                break;
+            case LaunchAction.DestinationImport:
+                RunImportCommand(command.Path);
+                break;
+            case LaunchAction.DestinationTest:
+                _ = RunTestCommandAsync(command.ToolName);
+                break;
+            case LaunchAction.DestinationSignIn:
+                _ = RunSignInCommandAsync(command.ToolName);
+                break;
+            case LaunchAction.DestinationDeleteFile when FindConnection(command.ToolName) is { } owner && command.Path is { Length: > 0 } remote:
+                _ = Task.Run(async () =>
+                {
+                    var deleted = await Destinations.DeleteAsync(owner, new OddSnap.Services.Destinations.DestinationStored(remote), CancellationToken.None);
+                    MacLog.Info("destinations", deleted.Success ? $"Deleted {remote} from {owner.Id}." : $"Couldn't delete {remote} from {owner.Id}: {deleted.Error}");
+                });
+                break;
+            case LaunchAction.DestinationRemove when FindConnection(command.ToolName) is { } connection:
+                RemoveConnection(connection);
                 break;
         }
     }
@@ -315,6 +339,7 @@ internal sealed partial class AppController : IDisposable
         ShowCard(output);
         if (_settings.ShouldAutoUpload(hasFile: true))
             _ = UploadAsync(output, _card);
+        SendAutomatically(output.FilePath, new OddSnap.Services.Destinations.DestinationCaptureInfo(output.Width, output.Height, frontmost), _card);
         return output;
     }
 
@@ -397,9 +422,7 @@ internal sealed partial class AppController : IDisposable
     private Window ShowCardWindow(CaptureOutput output)
     {
         _card?.Close();
-        var manualUpload = _settings.ImageUploadDestination != UploadDestination.None && !_settings.ShouldAutoUpload(hasFile: true)
-            ? UploadTargetName(_settings.ImageUploadDestination)
-            : null;
+        var manualUpload = CardUploadTitle();
         var hold = HoldCacheFile(output.FilePath);
         _card = new CaptureCardWindow(this, output, _settings.AfterCapture, manualUpload);
         _card.Closed += (_, _) =>
@@ -419,6 +442,23 @@ internal sealed partial class AppController : IDisposable
     }
 
     // ── Uploads ─────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// What the card's Upload button says, or null for no button: the single upload setting when
+    /// it isn't automatic, and any cloud destinations (the button then offers a choice).
+    /// </summary>
+    internal string? CardUploadTitle()
+    {
+        var legacy = _settings.ImageUploadDestination != UploadDestination.None && !_settings.ShouldAutoUpload(hasFile: true);
+        var count = Connections.Count + (legacy ? 1 : 0);
+        return count switch
+        {
+            0 => null,
+            1 when legacy => UploadTargetName(_settings.ImageUploadDestination),
+            1 => Connections[0].DisplayName,
+            _ => "",
+        };
+    }
 
     /// <summary>The destination's name as people know it.</summary>
     internal static string UploadTargetName(UploadDestination destination) =>

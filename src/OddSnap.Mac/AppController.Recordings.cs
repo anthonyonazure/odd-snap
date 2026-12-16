@@ -100,6 +100,7 @@ internal sealed partial class AppController
             _history.Add(gif, frame.Item1, frame.Item2, DateTime.Now);
         var note = converted.String("note");
         MacLog.Info("record", $"Saved {Path.GetFileName(gif)}. {note}");
+        SendAutomatically(gif, new OddSnap.Services.Destinations.DestinationCaptureInfo(frame.Item1, frame.Item2), null);
         ToastWindow.Show(L.T("GIF saved"), Path.GetFileName(gif) + (note is null ? "" : $" · {note}"),
             actionLabel: L.T("Show in Finder"), action: () => MacShell.RevealInFinder(gif),
             secondLabel: L.T("Open"), second: () => MacShell.Open(gif));

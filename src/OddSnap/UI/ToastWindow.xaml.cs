@@ -593,6 +593,7 @@ public partial class ToastWindow : Window
         ApplyOverlayButton(OfficeBtn, Helpers.ToastButtonKind.Office);
         ApplyOverlayButton(AiRedirectBtn, Helpers.ToastButtonKind.AiRedirect);
         ApplyOverlayButton(DeleteBtn, Helpers.ToastButtonKind.Delete);
+        RefreshCloudButton();
 
         // Every text-only toast gets an X — Scan/Error/Color/Standard alike.
         bool textCloseVisible = _previewBitmap is null &&
@@ -1569,6 +1570,7 @@ public partial class ToastWindow : Window
         AiRedirectBtn.BeginAnimation(OpacityProperty, Motion.To(targetOpacity, 150, Motion.SmoothOut));
         DeleteBtn.BeginAnimation(OpacityProperty, Motion.To(targetOpacity, 150, Motion.SmoothOut));
         PinBtn.BeginAnimation(OpacityProperty, Motion.To(targetOpacity == 0 ? pinnedOpacity : targetOpacity, 150, Motion.SmoothOut));
+        AnimateCloudButton(targetOpacity);
     }
 
     private void UpdateRootClip()
@@ -1822,7 +1824,8 @@ public partial class ToastWindow : Window
         IsChildOf(source, OfficeBtn) ||
         IsChildOf(source, AiRedirectBtn) ||
         IsChildOf(source, DeleteBtn) ||
-        IsChildOf(source, TextCloseBtn);
+        IsChildOf(source, TextCloseBtn) ||
+        IsCloudButtonSource(source);
 
     private string? GetDragFilePath()
     {

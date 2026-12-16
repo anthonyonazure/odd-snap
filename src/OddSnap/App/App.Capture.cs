@@ -142,6 +142,7 @@ public partial class App
 
                         var settings = _settingsService!.Settings;
                         bool isGif = string.Equals(Path.GetExtension(path), ".gif", StringComparison.OrdinalIgnoreCase);
+                        SendToAutomaticDestinations(path, isGif ? "GIF" : "Video");
                         bool willUpload = isGif
                             ? settings.AutoUploadGifs && settings.ImageUploadDestination != UploadDestination.None
                             : settings.AutoUploadVideos && settings.ImageUploadDestination != UploadDestination.None;
