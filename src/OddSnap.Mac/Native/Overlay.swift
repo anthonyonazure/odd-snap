@@ -57,6 +57,22 @@ struct OverlayScreen {
     }
 }
 
+/// ScreenCaptureKit windows in production; geometry-only fixtures on a pretend test screen.
+struct OverlayWindow {
+    let native: SCWindow?
+    let windowID: CGWindowID
+    let frame: CGRect
+    let title: String?
+    var owningApplication: SCRunningApplication? { native?.owningApplication }
+
+    init(_ window: SCWindow) {
+        native = window; windowID = window.windowID; frame = window.frame; title = window.title
+    }
+    init(id: CGWindowID, frame: CGRect) {
+        native = nil; windowID = id; self.frame = frame; title = "Sample \(id)"
+    }
+}
+
 /// A full-screen panel that can take keys without making OddSnap the active app, so Esc and
 /// Return never reach the app underneath.
 final class OverlayPanel: NSPanel {
@@ -73,7 +89,7 @@ final class OverlayController {
     /// --test-screen: a pretend display and no real mouse.
     let testScreen: Bool
     var displays: [(info: OverlayScreen, image: CGImage)] = []
-    var windows: [SCWindow] = []
+    var windows: [OverlayWindow] = []
     var content: SCShareableContent?
     var panels: [OverlayPanel] = []
     var views: [OverlayView] = []
@@ -84,7 +100,10 @@ final class OverlayController {
     var moveOffset: CGPoint?
     var gestureChanged = false
     var pointer: CGPoint = .zero
-    var hoveredWindow: SCWindow?
+    var hoveredWindow: OverlayWindow?
+    var pressedWindow: CGWindowID?
+    var windowArmed = true
+    var inputReadyAt: TimeInterval = 0
     var finished = false
     var previousMode: OverlayMode = .area
 
@@ -120,7 +139,7 @@ final class OverlayController {
             }
             self.content = content
             self.displays = frozen.map { (info: OverlayScreen($0.0), image: $0.1) }
-            self.windows = SCK.pickableWindows(content)
+            self.windows = SCK.pickableWindows(content).map(OverlayWindow.init)
             self.pointer = CGEvent(source: nil)?.location ?? .zero
             show()
             if let script = options.string("script") {
@@ -143,6 +162,11 @@ final class OverlayController {
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
               let image = ctx.makeImage() else { Output.fail("Could not make the test screen.") }
         displays = [(info: OverlayScreen(id: 1, frame: CGRect(x: 0, y: 0, width: parts[0], height: parts[1]), scale: scale), image: image)]
+        windowArmed = !options.flag("test-button-held")
+        if options.flag("test-windows") {
+            windows = [OverlayWindow(id: 1, frame: CGRect(x: 20, y: 20, width: 300, height: 300)),
+                       OverlayWindow(id: 2, frame: CGRect(x: 400, y: 20, width: 300, height: 300))]
+        }
         guard let script = options.string("script") else { Output.fail("--test-screen needs --script") }
         runScript(script)
     }
@@ -166,6 +190,8 @@ final class OverlayController {
             panels.append(panel)
             views.append(view)
         }
+        inputReadyAt = ProcessInfo.processInfo.systemUptime
+        windowArmed = NSEvent.pressedMouseButtons & 1 == 0
         // Key focus goes to the panel under the pointer.
         let under = displays.firstIndex { $0.info.frame.contains(pointer) } ?? 0
         if under < panels.count { panels[under].makeKey() }
@@ -192,7 +218,9 @@ final class OverlayController {
         pointer = point
         switch mode {
         case .window:
-            if let window = hoveredWindow { finishWindow(window) }
+            // Never use the previous mouse-move event's target.
+            updateHover()
+            pressedWindow = windowArmed ? hoveredWindow?.windowID : nil
         case .picker:
             finishColor(at: point)
         case .area, .select, .ruler:
@@ -225,6 +253,17 @@ final class OverlayController {
     /// `missed` is a release that never arrived as an event (see mouseMoved).
     func mouseUp(_ point: CGPoint, missed: Bool = false) {
         pointer = point
+        if mode == .window {
+            let pressed = pressedWindow
+            pressedWindow = nil
+            updateHover()
+            if !windowArmed { windowArmed = true; redraw(); return }
+            if let window = hoveredWindow, window.windowID == pressed {
+                finishWindow(window, by: "click")
+            }
+            redraw()
+            return
+        }
         let changed = gestureChanged
         let pressedInsideBox = moveOffset != nil
         dragStart = nil
@@ -263,6 +302,7 @@ final class OverlayController {
     }
 
     func mouseMoved(_ point: CGPoint) {
+        if !testScreen, NSEvent.pressedMouseButtons & 1 == 0 { windowArmed = true }
         // The pointer moves with no button down while a drag is still open: its mouse-up never
         // arrived (an app tapping input, or a focus change, can swallow one). Finish the drag where
         // it reached, as the release would have.
@@ -281,13 +321,14 @@ final class OverlayController {
         case 53: // Esc
             Output.cancelled("escape")
         case 36, 76: // Return, Enter
-            if mode == .window, let window = hoveredWindow { finishWindow(window) }
+            if mode == .window, windowArmed, let window = hoveredWindow { finishWindow(window, by: "return") }
             else if let sel = selection, sel.width >= 1, sel.height >= 1 {
                 if mode == .ruler { finishRuler(sel) } else { finishArea(sel, by: "return") }
             } else if mode == .select, options.flag("allow-screen"), let index = displayIndex(containing: pointer) {
                 finishScreen(displays[index].info)
             }
         case 49: // Space switches between area and window
+            pressedWindow = nil
             if mode == .area || mode == .select { previousMode = mode; mode = .window; selection = nil; updateHover() }
             else if mode == .window { mode = previousMode; hoveredWindow = nil }
             redraw()
@@ -325,7 +366,7 @@ final class OverlayController {
     // off the main thread: the overlay keeps drawing and Esc always works.
 
     /// The window under a point, front first.
-    func windowUnder(_ point: CGPoint) -> SCWindow? { windows.first { $0.frame.contains(point) } }
+    func windowUnder(_ point: CGPoint) -> OverlayWindow? { windows.first { $0.frame.contains(point) } }
 
     /// Starts finding the part that scrolls at a point, one question at a time; the answer comes
     /// back through applyScrollPick.
@@ -458,12 +499,12 @@ final class OverlayController {
                         "x": info.frame.minX, "y": info.frame.minY, "width": info.frame.width, "height": info.frame.height])
     }
 
-    func finishWindow(_ window: SCWindow) {
+    func finishWindow(_ window: OverlayWindow, by: String = "script") {
         guard !finished else { return }
         finished = true
         hidePanels()
         var report: [String: Any] = [
-            "kind": "window", "windowId": Int(window.windowID),
+            "kind": "window", "windowId": Int(window.windowID), "by": by,
             "x": window.frame.minX, "y": window.frame.minY, "width": window.frame.width, "height": window.frame.height,
             "title": window.title ?? "", "app": window.owningApplication?.applicationName ?? "",
         ]
@@ -472,7 +513,8 @@ final class OverlayController {
         let shadow = options.flag("shadow")
         Task {
             do {
-                let (image, scale) = try await SCK.window(window, shadow: shadow)
+                guard let native = window.native else { Output.fail("Test windows cannot capture a real screen.") }
+                let (image, scale) = try await SCK.window(native, shadow: shadow)
                 guard writePNG(image, to: out, scale: scale) else { Output.fail("Could not write \(out).") }
                 report["path"] = out
                 report["pixelWidth"] = image.width
@@ -654,6 +696,7 @@ final class OverlayView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         MainActor.assumeIsolated {
+            if controller?.mode == .window, event.timestamp < (controller?.inputReadyAt ?? 0) { return }
             window?.makeKey()
             let p = global(event)
             if controller?.mode == .ruler { controller?.rulerStart = p; controller?.rulerEnd = p }
@@ -671,7 +714,13 @@ final class OverlayView: NSView {
 
     override func mouseUp(with event: NSEvent) { MainActor.assumeIsolated { controller?.mouseUp(global(event)) } }
     override func mouseMoved(with event: NSEvent) { MainActor.assumeIsolated { controller?.mouseMoved(global(event)) } }
-    override func keyDown(with event: NSEvent) { MainActor.assumeIsolated { controller?.keyDown(event.keyCode) } }
+    override func keyDown(with event: NSEvent) {
+        MainActor.assumeIsolated {
+            // Escape always works; held Return from the launcher must not select a target.
+            if event.keyCode != 53, event.isARepeat || event.timestamp < (controller?.inputReadyAt ?? 0) { return }
+            controller?.keyDown(event.keyCode)
+        }
+    }
     override func rightMouseDown(with event: NSEvent) { Output.cancelled("right click") }
 
     override func draw(_ dirtyRect: NSRect) {
