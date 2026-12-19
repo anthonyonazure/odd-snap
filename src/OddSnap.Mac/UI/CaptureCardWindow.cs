@@ -37,21 +37,25 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
     private readonly MacMenuStyle _style;
     private CaptureOutput _output;
     private readonly DispatcherTimer _timer;
+    private readonly CardDismissal _dismissal;
+    private IDisposable? _pointerHold;
     private readonly TextBlock _status;
     private readonly Control _uploadButton;
     private readonly Control _linkButton;
     private readonly Border _content;
     private readonly Func<Task>? _openMore;
-    private bool _busy;
     private string? _link;
     private Func<Task> _uploadClick;
     private string _uploadTitle = "";
 
     public CaptureCardWindow(AppController controller, CaptureOutput output, AfterCaptureAction afterCapture, string? uploadTarget)
     {
+        _timer = new DispatcherTimer { Interval = Lifetime };
+        _dismissal = new CardDismissal(_timer.Stop, _timer.Start);
         _controller = controller;
         _output = output;
         _style = controller.Settings.MenuStyle;
+        _status = Ui.Caption(StatusText(output, afterCapture));
 
         Title = "OddSnap capture";
         Width = CardWidth;
@@ -80,6 +84,7 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
             if (!e.GetCurrentPoint(preview).Properties.IsLeftButtonPressed)
                 return;
             pressedAt = e.GetPosition(preview);
+            e.Pointer.Capture(preview);
             // Looked up on the press, so the drag can start as soon as the pointer moves.
             dragFile = File.Exists(_output.FilePath) ? StorageProvider.TryGetFileFromPathAsync(_output.FilePath) : null;
         };
@@ -91,17 +96,23 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
             if (Math.Abs(now.X - start.X) < DragThreshold && Math.Abs(now.Y - start.Y) < DragThreshold)
                 return;
             pressedAt = null;
-            await DragOutAsync(e, dragFile);
+            try { await DragOutAsync(e, dragFile); }
+            catch (Exception ex)
+            {
+                MacLog.Error("card", ex, "Could not drag the capture.");
+                _status.Text = "The capture could not be dragged. Try again.";
+            }
+            finally { ReleasePointerHold(); }
         };
         preview.PointerReleased += (_, e) =>
         {
             if (pressedAt is null || e.InitialPressMouseButton != MouseButton.Left)
                 return;
             pressedAt = null;
+            e.Pointer.Capture(null);
             Edit();
         };
 
-        _status = Ui.Caption(StatusText(output, afterCapture));
 
         var close = new Button { Content = "✕", Padding = new Thickness(6, 2), Background = Brushes.Transparent };
         Avalonia.Automation.AutomationProperties.SetName(close, "Close");
@@ -201,16 +212,22 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
 
                     _openMore = async () =>
                     {
-                        _timer?.Stop();
-                        var scale = Screens.ScreenFromVisual(more)?.Scaling ?? 1;
-                        var corner = more.PointToScreen(new Point(0, more.Bounds.Height + 4));
-                        var chosen = await _controller.PopupMenuAsync(moreItems, new Point(corner.X / scale, corner.Y / scale));
-                        if (chosen is not null)
-                            tools.FirstOrDefault(t => t.Id == chosen)?.Run();
-                        else if (!_controller.NativeMenusAvailable)
-                            flyout.ShowAt(more);
-                        else if (IsVisible && !_busy)
-                            _timer?.Start();
+                        using var interaction = _dismissal.Hold();
+                        try
+                        {
+                            var scale = Screens.ScreenFromVisual(more)?.Scaling ?? 1;
+                            var corner = more.PointToScreen(new Point(0, more.Bounds.Height + 4));
+                            var chosen = await _controller.PopupMenuAsync(moreItems, new Point(corner.X / scale, corner.Y / scale));
+                            if (chosen is not null)
+                                tools.FirstOrDefault(t => t.Id == chosen)?.Run();
+                            else if (!_controller.NativeMenusAvailable)
+                                ShowFlyout(flyout, more);
+                        }
+                        catch (Exception ex)
+                        {
+                            MacLog.Error("card", ex, "Could not open the capture menu.");
+                            _status.Text = "The menu could not be opened. Try again.";
+                        }
                     };
                     more.Click += (_, _) => _ = _openMore();
                     var second = new UniformGrid { Columns = 2 };
@@ -252,20 +269,33 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
         Content = border;
         _content = border;
 
-        _timer = new DispatcherTimer { Interval = Lifetime };
-        _timer.Tick += (_, _) => Close();
-        PointerEntered += (_, _) => _timer.Stop();
-        PointerExited += (_, _) =>
+        _timer.Tick += (_, _) => { if (_dismissal.CanDismiss) Close(); };
+        PointerEntered += (_, _) => _dismissal.Hover(true);
+        PointerExited += (_, _) => _dismissal.Hover(false);
+        AddHandler(PointerPressedEvent, (_, _) =>
         {
-            if (!_busy)
-                _timer.Start();
-        };
-        KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape)
-                Close();
-        };
-        Closed += (_, _) => _timer.Stop();
+            _pointerHold?.Dispose();
+            _pointerHold = _dismissal.Hold();
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(PointerReleasedEvent, (_, _) => ReleasePointerHold(), Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+        PointerCaptureLost += (_, _) => ReleasePointerHold();
+        KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+        Closed += (_, _) => { _dismissal.Close(); ReleasePointerHold(); };
+    }
+
+    private void ReleasePointerHold()
+    {
+        _pointerHold?.Dispose();
+        _pointerHold = null;
+    }
+
+    private void ShowFlyout(MenuFlyout flyout, Control target)
+    {
+        var hold = _dismissal.Hold();
+        void Closed(object? sender, EventArgs args) { flyout.Closed -= Closed; hold.Dispose(); }
+        flyout.Closed += Closed;
+        try { flyout.ShowAt(target); }
+        catch { flyout.Closed -= Closed; hold.Dispose(); throw; }
     }
 
     /// <summary>
@@ -274,6 +304,7 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
     /// </summary>
     private async Task DragOutAsync(PointerEventArgs trigger, Task<IStorageFile?>? lookup)
     {
+        using var interaction = _dismissal.Hold();
         var file = lookup is null ? null : await lookup;
         if (file is null)
         {
@@ -285,8 +316,6 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
         item.SetFile(file);
         var transfer = new DataTransfer();
         transfer.Add(item);
-        _busy = true;
-        _timer.Stop();
         try
         {
             var effect = await DragDrop.DoDragDropAsync(trigger, transfer, DragDropEffects.Copy);
@@ -296,9 +325,7 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
         }
         finally
         {
-            _busy = false;
-            if (IsVisible && !IsPointerOver)
-                _timer.Start();
+            ReleasePointerHold();
         }
     }
 
@@ -340,7 +367,11 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
         var title = info.Id == "ask-ai"
             ? string.Format(L.T("Ask {0}"), OddSnap.Services.UploadService.GetAiChatProviderName(_controller.Settings.ImageUploadSettings.AiChatProvider))
             : L.T(info.Title);
-        return new CardAction(info.Id, title, L.T(info.ShortTitle), run);
+        return new CardAction(info.Id, title, L.T(info.ShortTitle), () =>
+        {
+            MacLog.Info("card", $"Action {info.Id}.");
+            run();
+        });
     }
 
     /// <summary>For an action id this card doesn't know: does nothing.</summary>
@@ -374,7 +405,7 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
             Position = under;
             MacLog.Info("card", $"Under the capture at {Position}, style {_style}.");
             Show();
-            _timer.Start();
+            _dismissal.Show(IsPointerOver);
             return;
         }
 
@@ -386,7 +417,7 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
         }
 
         Show();
-        _timer.Start();
+        _dismissal.Show(IsPointerOver);
     }
 
     /// <summary>The top-left pixel for a card of the given size in points, 16 points in from the corner.</summary>
@@ -404,6 +435,7 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
 
     private async Task ChooseAndUploadAsync()
     {
+        using var interaction = _dismissal.Hold();
         var choices = _controller.UploadChoices();
         if (choices.Count == 0)
             return;
@@ -414,7 +446,6 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
         }
         else
         {
-            _timer.Stop();
             var scale = Screens.ScreenFromVisual(_uploadButton)?.Scaling ?? 1;
             var corner = _uploadButton.PointToScreen(new Point(0, _uploadButton.Bounds.Height + 4));
             var items = choices.Select(c => (c.Id, string.Format(L.T("Upload to {0}"), c.Title))).ToList();
@@ -429,19 +460,17 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
                     flyout.Items.Add(item);
                 }
 
-                flyout.ShowAt(_uploadButton);
+                ShowFlyout(flyout, _uploadButton);
                 return;
             }
 
             if (chosen is null)
             {
-                if (IsVisible && !_busy)
-                    _timer.Start();
                 return;
             }
         }
 
-        await _controller.UploadChoiceAsync(chosen, _output, this, this);
+        _ = _controller.UploadChoiceAsync(chosen, _output, this, this);
     }
 
     /// <summary>Renames the Upload button (it says "Retry upload" after a failure), whatever the card style.</summary>
@@ -457,8 +486,6 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
 
     public void ShowUploading(string target, double? fraction)
     {
-        _busy = true;
-        _timer.Stop();
         _uploadButton.IsEnabled = false;
         _status.Text = fraction is { } f && f > 0
             ? string.Format(L.T("Uploading to {0}… {1}%"), target, (int)(f * 100))
@@ -467,7 +494,6 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
 
     public void ShowUploaded(string target, string? link, bool copied, string? note)
     {
-        _busy = false;
         _uploadClick = ChooseAndUploadAsync;
         _uploadButton.IsEnabled = true;
         _status.Text = (link is null
@@ -482,13 +508,11 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
 
         // Another destination may still be wanted, so Upload stays when there is more than one.
         _uploadButton.IsVisible = _controller.UploadChoices().Count > 1;
-        _timer.Interval = Lifetime * 2;
-        _timer.Start();
+        _dismissal.Refresh();
     }
 
     public void ShowUploadFailed(string message, Action? retry)
     {
-        _busy = false;
         _status.Text = message;
         _uploadButton.IsEnabled = true;
         _uploadButton.IsVisible = true;
@@ -504,36 +528,30 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
             };
         }
 
-        _timer.Interval = Lifetime * 3;
-        _timer.Start();
+        _dismissal.Refresh();
     }
 
     public void ShowUploading(string target)
     {
-        _busy = true;
-        _timer.Stop();
         _uploadButton.IsEnabled = false;
         _status.Text = $"Uploading to {target}…";
     }
 
     public void ShowUploaded(string url, bool copied)
     {
-        _busy = false;
         _link = url;
         var host = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : "link";
         _status.Text = copied ? $"Uploaded. Link copied · {host}" : $"Uploaded to {host}.";
         _uploadButton.IsVisible = false;
         _linkButton.IsVisible = true;
-        _timer.Start();
+        _dismissal.Refresh();
     }
 
     public void ShowUploadFailed(string message)
     {
-        _busy = false;
         _status.Text = message;
         _uploadButton.IsEnabled = true;
-        _timer.Interval = Lifetime * 2;
-        _timer.Start();
+        _dismissal.Refresh();
     }
 
     internal static string StatusText(CaptureOutput output, AfterCaptureAction afterCapture)
@@ -546,9 +564,9 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
         if (output.SavedToFolder)
             parts.Add($"saved as {Path.GetFileName(output.FilePath)}");
         if (parts.Count == 0)
-            return "Captured";
+            return output.Warning ?? "Captured";
         var text = string.Join(", ", parts);
-        return char.ToUpperInvariant(text[0]) + text[1..] + ".";
+        return char.ToUpperInvariant(text[0]) + text[1..] + "." + (output.Warning is null ? "" : " " + output.Warning);
     }
 
     // ── Building blocks ────────────────────────────────────────────────────────────
@@ -646,7 +664,7 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
     {
         var ok = _controller.CopyToClipboard(_output.Png);
         _status.Text = ok ? "Copied to the clipboard." : "The clipboard refused the image.";
-        _output = _output with { Copied = ok || _output.Copied };
+        _output = _output with { Copied = ok };
     }
 
     private void Edit()
@@ -657,27 +675,26 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
 
     private async Task SaveAsAsync()
     {
-        _timer.Stop();
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "Save Screenshot",
-            SuggestedFileName = Path.GetFileNameWithoutExtension(_output.FilePath) + ".png",
-            DefaultExtension = "png",
-            FileTypeChoices =
-            [
-                new FilePickerFileType("PNG image") { Patterns = ["*.png"] },
-                new FilePickerFileType("JPEG image") { Patterns = ["*.jpg", "*.jpeg"] },
-            ],
-        });
-        var path = file?.TryGetLocalPath();
-        if (path is null)
-        {
-            _timer.Start();
-            return;
-        }
-
+        using var interaction = _dismissal.Hold();
         try
         {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Save Screenshot",
+                SuggestedFileName = Path.GetFileNameWithoutExtension(_output.FilePath) + ".png",
+                DefaultExtension = "png",
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("PNG image") { Patterns = ["*.png"] },
+                    new FilePickerFileType("JPEG image") { Patterns = ["*.jpg", "*.jpeg"] },
+                ],
+            });
+            var path = file?.TryGetLocalPath();
+            if (path is null)
+            {
+                return;
+            }
+
             var format = path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
                 ? MacImageFormat.Jpeg
                 : MacImageFormat.Png;
@@ -689,7 +706,5 @@ internal sealed class CaptureCardWindow : Window, IUploadProgressView
             MacLog.Error("save-as", ex, "Save As failed.");
             _status.Text = "That file couldn't be saved.";
         }
-
-        _timer.Start();
     }
 }

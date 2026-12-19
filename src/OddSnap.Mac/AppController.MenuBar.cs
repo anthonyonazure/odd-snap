@@ -100,6 +100,7 @@ internal sealed partial class AppController
         switch (message.String("event"))
         {
             case "action" when message.String("id") is { } id:
+                MacLog.Info("menubar", $"Action {id}.");
                 RunMenuAction(id);
                 break;
             case "share":

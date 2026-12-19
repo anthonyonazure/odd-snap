@@ -27,6 +27,7 @@ internal sealed partial class AppController : IDisposable
     private readonly MacSettingsStore _store;
     private readonly MacHistory _history;
     private readonly CapturePipeline _pipeline;
+    private readonly ClipboardLinkGuard _clipboardLinks = new(new MacPasteboard());
     private readonly ICaptureEngine _engine;
     private readonly INativeHelper _native = new NativeHelper();
     private readonly IScreenRecordingPermission _permission = new ScreenRecordingPermission();
@@ -118,8 +119,7 @@ internal sealed partial class AppController : IDisposable
         switch (command.Action)
         {
             case LaunchAction.Capture:
-                _pendingScript = command.Script;
-                _ = CaptureAsync(command.CaptureKind, command.DelaySeconds);
+                _ = CaptureAsync(command.CaptureKind, command.DelaySeconds, command.Script);
                 break;
             case LaunchAction.Tool:
                 _pendingScript = command.Script;
@@ -304,14 +304,15 @@ internal sealed partial class AppController : IDisposable
 
     // ── Capture ─────────────────────────────────────────────────────────────────
 
-    public Task CaptureAsync(CaptureKind kind, int? delaySeconds = null) =>
+    public Task CaptureAsync(CaptureKind kind, int? delaySeconds = null, string? script = null) =>
         RunExclusiveAsync($"{kind} capture", waitForKeys: kind != CaptureKind.FullScreen, delaySeconds, async () =>
         {
+            MacLog.Info("capture", $"{kind} selection: {(script is null ? "interactive" : "explicit repeat/script")}.");
             var frontmost = MacShell.FrontmostAppName();
             var temporary = _paths.NewTemporaryCapturePath();
             var request = new CaptureRequest(kind, temporary, PlaySound: !_settings.MuteSounds, _settings.IncludeWindowShadow, _settings.ConfirmSelectionWithEnter)
             {
-                Script = TakeScript(),
+                Script = script,
             };
             var result = await _engine.CaptureAsync(request);
             switch (result.Outcome)
@@ -333,12 +334,13 @@ internal sealed partial class AppController : IDisposable
     /// <summary>Saves, copies and records a finished image, then shows the card (and uploads if set to).</summary>
     private async Task<CaptureOutput> FinishCaptureAsync(string temporaryPng, string? frontmost, CaptureSource? source = null, CaptureArea? area = null)
     {
+        _clipboardLinks.NewCapture();
         var capturedAt = DateTime.Now;
         var output = await Task.Run(() => _pipeline.Process(temporaryPng, capturedAt, frontmost));
         output = output with { Source = source, Area = area };
         ShowCard(output);
         if (_settings.ShouldAutoUpload(hasFile: true))
-            _ = UploadAsync(output, _card);
+            _ = UploadAsync(output, _card, copyLink: false);
         SendAutomatically(output.FilePath, new OddSnap.Services.Destinations.DestinationCaptureInfo(output.Width, output.Height, frontmost), _card);
         return output;
     }
@@ -352,6 +354,7 @@ internal sealed partial class AppController : IDisposable
         if (_busy)
             return;
         _busy = true;
+        _clipboardLinks.NewCapture();
         try
         {
             if (!EnsureScreenRecording())
@@ -468,8 +471,9 @@ internal sealed partial class AppController : IDisposable
     /// Uploads a capture with the shared Windows upload service, then copies the link and records
     /// it in history, the way the Windows app does.
     /// </summary>
-    public async Task UploadAsync(CaptureOutput output, CaptureCardWindow? card)
+    public async Task UploadAsync(CaptureOutput output, CaptureCardWindow? card, bool copyLink = true)
     {
+        var clipboardTicket = _clipboardLinks.Begin(copyLink && _settings.AfterCapture != AfterCaptureAction.PreviewOnly);
         using var hold = HoldCacheFile(output.FilePath);
         var destination = _settings.ImageUploadDestination;
         if (destination == UploadDestination.None)
@@ -507,7 +511,7 @@ internal sealed partial class AppController : IDisposable
         {
             var provider = string.IsNullOrWhiteSpace(result.ProviderName) ? target : result.ProviderName;
             _history.SetUpload(output.FilePath, result.Url, provider, null);
-            var copied = new MacPasteboard().WriteText(result.Url);
+            var copied = _clipboardLinks.TryCopy(clipboardTicket, result.Url, _settings.AfterCapture != AfterCaptureAction.PreviewOnly);
             if (CardOpen())
                 card!.ShowUploaded(result.Url, copied);
             MacLog.Info("upload", $"Uploaded to {provider}.");
