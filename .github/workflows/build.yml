@@ -44,6 +44,8 @@ jobs:
           # The runner has a real logon session, so the Credential Manager round trip for cloud
           # destination secrets runs here (it writes and removes test-only credentials).
           ODDSNAP_IT_CREDENTIAL_MANAGER: "1"
+          # This is a disposable runner, never a workstation or the Cloud PC.
+          ODDSNAP_IT_CLIPBOARD: "1"
 
   # OddSnap for macOS (src/OddSnap.Mac) lives in its own solution so the Windows jobs above are
   # untouched. It builds, tests and packages unsigned (ad hoc) app bundles for both Mac chips.

@@ -63,6 +63,7 @@ public partial class App
         public required Bitmap Output { get; init; }
         public string? FilePath { get; init; }
         public Services.HistoryEntry? HistoryEntry { get; init; }
+        public Exception? PersistenceError { get; set; }
     }
 
     private void LaunchGifRecording(RecordingFormat? formatOverride = null)
