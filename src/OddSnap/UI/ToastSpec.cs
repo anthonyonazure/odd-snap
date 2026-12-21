@@ -39,6 +39,18 @@ internal sealed record ToastSpec
         FilePath = filePath
     };
 
+    public static ToastSpec Uploaded(string url, string filePath, bool hasHistoryEntry) =>
+        Standard("Uploaded", hasHistoryEntry
+            ? "Upload link available in History. Click to open."
+            : "Upload complete. Click to open.", filePath) with
+        {
+            ClickActionUrl = url,
+            ClickActionLabel = "Open upload",
+            // With history disabled this notice is the only way back to the upload.
+            AutoPin = !hasHistoryEntry,
+            SuppressSound = true
+        };
+
     public static ToastSpec Error(string title, string body = "", string? filePath = null) => new()
     {
         Title = TrimToastText(title, MaxToastTitleChars, appendNotice: false),

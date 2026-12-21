@@ -125,7 +125,7 @@ public partial class App
 
                 // This flow is automatic. A late upload must never replace the image or
                 // something the user copied while the request was running.
-                ToastWindow.Show(ToastSpec.Standard("Uploaded", "Upload link available in History.", filePath) with { SuppressSound = true });
+                ToastWindow.Show(ToastSpec.Uploaded(result.Url, filePath, hasHistoryEntry: entry is not null));
 
             }
             else
