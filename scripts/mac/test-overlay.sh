@@ -24,6 +24,9 @@ fi
 PASSED=0
 FAILED=0
 
+# The same controller also selects between synthetic windows, without ScreenCaptureKit.
+python3 "$ROOT/scripts/mac/test-window-selection.py" "$HELPER" || exit 1
+
 field() { plutil -extract "$2" raw -o - - <<<"$1" 2>/dev/null; }
 
 # run NAME EXPECT ARGS...

@@ -142,8 +142,9 @@ internal sealed partial class AppController
     /// the card has gone), copies the link as the connection asks, and records it in History.
     /// A failure offers Retry; the file on this Mac is never touched.
     /// </summary>
-    public async Task<DestinationResult> SendAsync(DestinationConnection connection, string path, DestinationCaptureInfo? info, IUploadProgressView? view)
+    public async Task<DestinationResult> SendAsync(DestinationConnection connection, string path, DestinationCaptureInfo? info, IUploadProgressView? view, bool copyLink = true)
     {
+        var clipboardTicket = _clipboardLinks.Begin(copyLink && _settings.AfterCapture != AfterCaptureAction.PreviewOnly);
         using var hold = HoldCacheFile(path);
         var target = connection.DisplayName;
         MacLog.Info("destinations", $"Sending {Path.GetFileName(path)} to {DestinationUploader.Describe(connection)}.");
@@ -165,7 +166,7 @@ internal sealed partial class AppController
         var result = await Task.Run(() => Destinations.UploadAsync(connection, path, info, progress, CancellationToken.None));
         if (result.Success)
         {
-            var copied = result.Link is not null && new MacPasteboard().WriteText(result.Link);
+            var copied = _clipboardLinks.TryCopy(clipboardTicket, result.Link, _settings.AfterCapture != AfterCaptureAction.PreviewOnly);
             _history.SetUpload(path, result.Link, target, null);
             MacLog.Info("destinations", $"Uploaded to {connection.Kind} {connection.Id} as {result.RemotePath}; link {(result.Link is null ? "none" : LinkHost(result.Link))}.");
             if (view is { IsOpen: true })
@@ -187,7 +188,7 @@ internal sealed partial class AppController
         {
             _history.SetUpload(path, null, target, result.Error);
             MacLog.Warn("destinations", $"Upload to {connection.Kind} {connection.Id} failed: {result.Error}");
-            Action retry = () => _ = SendAsync(connection, path, info, view is { IsOpen: true } ? view : null);
+            Action retry = () => _ = SendAsync(connection, path, info, view is { IsOpen: true } ? view : null, copyLink);
             var message = $"{L.T("Upload failed")}: {result.Error} {L.T("The capture is still saved on this Mac.")}";
             if (view is { IsOpen: true })
                 view.ShowUploadFailed(message, File.Exists(path) ? retry : null);
@@ -211,7 +212,7 @@ internal sealed partial class AppController
         // Held for the whole run, so a cache-only capture outlives its card while it uploads.
         using var hold = HoldCacheFile(path);
         foreach (var connection in connections)
-            await SendAsync(connection, path, info, view);
+            await SendAsync(connection, path, info, view, copyLink: false);
     }
 
     internal bool HasAutomaticDestinations => _destinations.Connections.Any(c => c.Automatic);

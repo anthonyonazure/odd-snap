@@ -21,7 +21,7 @@ internal sealed class NativeCaptureEngine : ICaptureEngine
     {
         var result = await _helper.RunAsync(BuildArguments(request), cancellationToken: cancellationToken).ConfigureAwait(false);
         if (result.String("by") is { } by)
-            MacLog.Info("capture", $"Area chosen by {by}.");
+            MacLog.Info("capture", $"{request.Kind} chosen by {by}.");
         var outcome = Interpret(result, request.OutputPath);
         if (outcome.Outcome == CaptureOutcome.Captured && request.PlaySound)
             PlayShutter();

@@ -63,8 +63,7 @@ internal sealed partial class AppController
             case CaptureSource.FullScreen:
                 return CaptureAsync(CaptureKind.FullScreen);
             case CaptureSource.Window when output.Area is { } window:
-                _pendingScript = window.WindowScript;
-                return CaptureAsync(CaptureKind.Window);
+                return CaptureAsync(CaptureKind.Window, script: window.WindowScript);
             case CaptureSource.Scrolling when output.Area is { } scrolled:
                 _pendingScript = scrolled.RectScript;
                 return ScrollingCaptureAsync();
@@ -72,8 +71,8 @@ internal sealed partial class AppController
                 return ScrollingCaptureAsync();
             default:
                 // An area (or a file opened later, with no place): the same area when known, else a fresh selection.
-                _pendingScript = output.Area?.RectScript;
-                return CaptureAsync(output.Source == CaptureSource.Window ? CaptureKind.Window : CaptureKind.Area);
+                return CaptureAsync(output.Source == CaptureSource.Window ? CaptureKind.Window : CaptureKind.Area,
+                    script: output.Area?.RectScript);
         }
     }
 

@@ -16,6 +16,8 @@ internal sealed record CaptureOutput(
     bool Copied,
     HistoryEntry? HistoryEntry)
 {
+    public string? Warning { get; init; }
+
     /// <summary>Where it was on screen, when known; the card can sit under it, and Capture Again reuses it.</summary>
     public CaptureArea? Area { get; init; }
 
@@ -59,45 +61,78 @@ internal sealed class CapturePipeline
         if (!ImageFiles.TryReadPngSize(png, out var width, out var height))
             throw new InvalidDataException("The screenshot is not a readable PNG.");
 
+        var warnings = new List<string>();
+        // Copy is independent of disk persistence: a full disk must not lose the image.
+        var copied = false;
+        if (settings.AfterCapture != AfterCaptureAction.PreviewOnly)
+        {
+            try { copied = _clipboard.WritePng(png); }
+            catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+            {
+                MacLog.Error("clipboard", ex, "Could not copy the capture.");
+            }
+            if (!copied)
+                warnings.Add("The image could not be copied. Use Copy to try again.");
+        }
+
         var extension = ImageFiles.Extension(settings.CaptureImageFormat);
         string? keptPath = null;
         var savedToFolder = false;
-
         if (settings.SaveToFile)
         {
-            var name = FileNameTemplate.Format(settings.FileNameTemplate, width, height, frontmostAppName);
-            name = MakeFinderSafe(name) + extension;
-            keptPath = CaptureSavePath.BuildAvailablePath(settings.SaveDirectory, name, settings.SaveInMonthlyFolders, capturedAt);
-            ImageFiles.Write(png, keptPath, settings.CaptureImageFormat, settings.JpegQuality);
-            savedToFolder = true;
+            try
+            {
+                var name = MakeFinderSafe(FileNameTemplate.Format(settings.FileNameTemplate, width, height, frontmostAppName)) + extension;
+                var target = CaptureSavePath.BuildAvailablePath(settings.SaveDirectory, name, settings.SaveInMonthlyFolders, capturedAt);
+                ImageFiles.Write(png, target, settings.CaptureImageFormat, settings.JpegQuality);
+                keptPath = target;
+                savedToFolder = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                warnings.Add("Could not save to the capture folder. The capture is still available here.");
+                MacLog.Error("capture", ex, "Could not save to the capture folder.");
+            }
         }
-        else if (settings.SaveHistory)
+
+        if (keptPath is null && settings.SaveHistory)
         {
-            var name = $"oddsnap_{capturedAt:yyyyMMdd_HHmmss_fff}{extension}";
-            keptPath = CaptureSavePath.GetAvailablePath(
-                Path.Combine(CaptureSavePath.GetMonthDirectory(_paths.HistoryDirectory, capturedAt), name));
-            ImageFiles.Write(png, keptPath, settings.CaptureImageFormat, settings.JpegQuality);
+            try
+            {
+                var name = $"oddsnap_{capturedAt:yyyyMMdd_HHmmss_fff}{extension}";
+                var target = CaptureSavePath.GetAvailablePath(
+                    Path.Combine(CaptureSavePath.GetMonthDirectory(_paths.HistoryDirectory, capturedAt), name));
+                ImageFiles.Write(png, target, settings.CaptureImageFormat, settings.JpegQuality);
+                keptPath = target;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                warnings.Add("Could not keep a history copy. The capture is still available here.");
+                MacLog.Error("history", ex, "Could not keep a history copy.");
+            }
         }
 
         HistoryEntry? entry = null;
         if (keptPath is not null && settings.SaveHistory && _history is not null)
-            entry = _history.Add(keptPath, width, height, capturedAt);
-
-        var copied = settings.AfterCapture != AfterCaptureAction.PreviewOnly && _clipboard.WritePng(png);
+        {
+            try { entry = _history.Add(keptPath, width, height, capturedAt); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                warnings.Add("Could not update History. The image file is still available.");
+                MacLog.Error("history", ex, "Could not record the capture.");
+            }
+        }
 
         if (keptPath is null)
-        {
-            // Neither saving nor history is on: keep the capture in the cache folder so the card
-            // and editor can still use it this session.
             keptPath = temporaryPng;
-        }
         else
-        {
             TryDelete(temporaryPng);
-        }
 
         MacLog.Info("capture", $"Captured {width}x{height}; saved={savedToFolder}; copied={copied}; history={entry is not null}.");
-        return new CaptureOutput(keptPath, png, width, height, capturedAt, savedToFolder, copied, entry);
+        return new CaptureOutput(keptPath, png, width, height, capturedAt, savedToFolder, copied, entry)
+        {
+            Warning = warnings.Count == 0 ? null : string.Join(" ", warnings),
+        };
     }
 
     /// <summary>
@@ -114,7 +149,7 @@ internal sealed class CapturePipeline
         if (target == original.FilePath)
             _history?.Update(original.FilePath, width, height);
         var copied = copy && _clipboard.WritePng(editedPng);
-        return original with { FilePath = target, Png = editedPng, Width = width, Height = height, Copied = copied || original.Copied };
+        return original with { FilePath = target, Png = editedPng, Width = width, Height = height, Copied = copied };
     }
 
     /// <summary>
@@ -141,7 +176,7 @@ internal sealed class CapturePipeline
         {
             File.Delete(path);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
     }
