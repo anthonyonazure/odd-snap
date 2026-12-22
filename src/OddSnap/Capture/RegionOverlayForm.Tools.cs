@@ -42,6 +42,34 @@ public sealed partial class RegionOverlayForm
         return new Bitmap(GetCommittedAnnotationsBitmap());
     }
 
+    public Bitmap RenderCaptureRegion(Rectangle selection)
+    {
+        if (_capturedWindow is null)
+        {
+            using var annotated = RenderAnnotatedBitmap();
+            return ScreenCapture.CropRegion(annotated, selection);
+        }
+
+        var result = (Bitmap)_capturedWindow.Clone();
+        if (_undoStack.Count == 0) return result;
+        // Blur and other sampling tools must read only this window, never the frozen
+        // desktop's covering windows. Preserve annotation coordinates and rendering.
+        var frozen = _screenshot;
+        using var canvas = new Bitmap(frozen.Width, frozen.Height, PixelFormat.Format32bppArgb);
+        try
+        {
+            using (var background = Graphics.FromImage(canvas))
+                background.DrawImageUnscaled(_capturedWindow, selection.Location);
+            _screenshot = canvas;
+            using var graphics = Graphics.FromImage(result);
+            graphics.TranslateTransform(-selection.X, -selection.Y);
+            RenderAnnotationsTo(graphics);
+            return result;
+        }
+        catch { result.Dispose(); throw; }
+        finally { _screenshot = frozen; }
+    }
+
     /// <summary>
     /// Shared annotation rendering: iterates the typed undo stack and draws each annotation.
     /// Used by both on-screen paint and final bitmap rendering.

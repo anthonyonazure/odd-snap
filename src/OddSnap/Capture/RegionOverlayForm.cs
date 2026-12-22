@@ -366,6 +366,11 @@ public sealed partial class RegionOverlayForm : Form
     // Blank cursor for color picker (we draw our own crosshair)
 
     // Events
+    private Bitmap? _capturedWindow;
+    private bool _windowCapturePending;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool IncludeWindowCursor { get; set; }
+    public event Action<string>? WindowCaptureFailed;
     public event Action<Rectangle>? RegionSelected;
     public event Action<Rectangle>? OcrRegionSelected;
     public event Action<Bitmap>? FreeformSelected;

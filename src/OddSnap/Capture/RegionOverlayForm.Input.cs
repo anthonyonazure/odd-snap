@@ -8,6 +8,7 @@ public sealed partial class RegionOverlayForm
 {
     protected override void OnMouseDown(MouseEventArgs e)
     {
+        if (_windowCapturePending) return;
         Focus();
         if (DateTime.UtcNow < _suppressOverlayClickUntilUtc)
             return;
