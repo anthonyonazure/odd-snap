@@ -86,6 +86,7 @@ public sealed class WindowCaptureEditPrivacyTests
                     Mouse(overlay, "OnMouseDown", start);
                     Mouse(overlay, "OnMouseMove", end);
                     Mouse(overlay, "OnMouseUp", end);
+                    Assert.Equal(edit == CaptureMode.CutOut ? 1 : 0, CutCount(overlay));
                     if (history == "multiple cuts")
                     {
                         Drag(overlay, new Point(200, 160), new Point(200, 180));
@@ -113,10 +114,16 @@ public sealed class WindowCaptureEditPrivacyTests
                         Assert.Equal(history == "redo" ? 1 : 0, Annotations(overlay).Count);
                     }
                     using var preview = overlay.RenderAnnotatedBitmap();
-                    if (history == "multiple cuts") Assert.Equal(220, preview.Height);
+                    if (history == "multiple cuts")
+                    {
+                        // Region Cut Out keeps the canvas size and fills freed rows black.
+                        Assert.Equal(3, CutCount(overlay));
+                        Assert.Equal(Color.Lime.ToArgb(), preview.GetPixel(200, 219).ToArgb());
+                        Assert.Equal(Color.Black.ToArgb(), preview.GetPixel(200, 220).ToArgb());
+                    }
                     if (history == "undo cut")
                     {
-                        Assert.Equal(300, preview.Height);
+                        Assert.Equal(0, CutCount(overlay));
                         Assert.Single(Annotations(overlay));
                     }
                     Invoke(overlay, "SwitchModeFromHotkey", finish);
@@ -161,6 +168,9 @@ public sealed class WindowCaptureEditPrivacyTests
 
     private static List<Annotation> Annotations(RegionOverlayForm overlay) => (List<Annotation>)typeof(RegionOverlayForm)
         .GetField("_undoStack", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(overlay)!;
+
+    private static int CutCount(RegionOverlayForm overlay) => ((System.Collections.ICollection)typeof(RegionOverlayForm)
+        .GetField("_cutOutHistory", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(overlay)!).Count;
 
     private static void Drag(RegionOverlayForm overlay, Point start, Point end)
     {

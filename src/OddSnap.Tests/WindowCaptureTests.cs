@@ -102,6 +102,16 @@ public sealed class WindowCaptureTests
     }
 
     [Fact]
+    public void BlackNoticeSurvivesTheNormalSaveToastWithoutAnExtraSound()
+    {
+        var notice = OddSnap.UI.ToastSpec.WindowCaptureNotice(WindowCapture.BlackFrameNotice);
+        Assert.Equal(WindowCapture.BlackFrameNotice, notice.Body);
+        Assert.True(notice.AutoPin);
+        Assert.True(notice.SuppressSound);
+        Assert.False(OddSnap.Helpers.ToastPinPolicy.CanReplaceCurrent(notice.AutoPin));
+    }
+
+    [Fact]
     public void FullyTransparentFrameIsRejected()
     {
         using var bitmap = new Bitmap(4, 4);
