@@ -41,6 +41,27 @@ public sealed class ClipboardIntegrationTests
                     Assert.Equal(color.ToArgb(), pngImage.GetPixel(0, 0).ToArgb());
                 }
 
+                // OCR, QR/barcode and color tools all use this text sink.
+                foreach (var text in new[] { "benign OCR sample", "https://example.test/qr", "A1B2C3" })
+                {
+                    ClipboardService.CopyTextToClipboard(text);
+                    Assert.Equal(text, Clipboard.GetText());
+                }
+
+                // Recording completion copies a file reference, not an image frame.
+                var recording = Path.Combine(Path.GetTempPath(), "OddSnapClipboard_" + Guid.NewGuid().ToString("N") + ".gif");
+                try
+                {
+                    File.WriteAllText(recording, "isolated file-drop sample, not an encoded recording");
+                    ClipboardService.CopyFilesToClipboard(recording);
+                    Assert.Equal(new[] { recording }, Clipboard.GetFileDropList().Cast<string>());
+                    Assert.True(File.Exists(recording));
+                }
+                finally
+                {
+                    File.Delete(recording);
+                }
+
                 var token = ClipboardService.CaptureLinkToken();
                 ClipboardService.CopyTextToClipboard("newer user copy");
                 Assert.False(ClipboardService.TryCopyLink("https://example.test/stale", token));
