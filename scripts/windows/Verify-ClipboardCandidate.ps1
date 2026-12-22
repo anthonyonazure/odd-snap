@@ -3,7 +3,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$ExpectedExeSha256,
-    [string]$ExpectedProductVersion = '0.9.2-clipboard.3'
+    [string]$ExpectedProductVersion = '0.9.2-clipboard.4'
 )
 $ErrorActionPreference = 'Stop'
 if ($env:COMPUTERNAME -ine 'vortexwgsqhj') {

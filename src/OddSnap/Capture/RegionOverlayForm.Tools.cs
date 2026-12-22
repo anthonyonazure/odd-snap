@@ -44,30 +44,14 @@ public sealed partial class RegionOverlayForm
 
     public Bitmap RenderCaptureRegion(Rectangle selection)
     {
-        if (_capturedWindow is null)
+        // Defense in depth: even an already acquired live image must not replace edits
+        // visible in the preview, including annotations baked by Cut Out.
+        if (_capturedWindow is null || HasFrozenEdits)
         {
             using var annotated = RenderAnnotatedBitmap();
             return ScreenCapture.CropRegion(annotated, selection);
         }
-
-        var result = (Bitmap)_capturedWindow.Clone();
-        if (_undoStack.Count == 0) return result;
-        // Blur and other sampling tools must read only this window, never the frozen
-        // desktop's covering windows. Preserve annotation coordinates and rendering.
-        var frozen = _screenshot;
-        using var canvas = new Bitmap(frozen.Width, frozen.Height, PixelFormat.Format32bppArgb);
-        try
-        {
-            using (var background = Graphics.FromImage(canvas))
-                background.DrawImageUnscaled(_capturedWindow, selection.Location);
-            _screenshot = canvas;
-            using var graphics = Graphics.FromImage(result);
-            graphics.TranslateTransform(-selection.X, -selection.Y);
-            RenderAnnotationsTo(graphics);
-            return result;
-        }
-        catch { result.Dispose(); throw; }
-        finally { _screenshot = frozen; }
+        return (Bitmap)_capturedWindow.Clone();
     }
 
     /// <summary>

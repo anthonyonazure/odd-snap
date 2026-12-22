@@ -45,7 +45,10 @@ public sealed class WindowCaptureEditPrivacyTests
                     var screenshot = new Bitmap(400, 300);
                     using (var graphics = Graphics.FromImage(screenshot)) DrawFixture(graphics, false);
                     using var overlay = new RegionOverlayForm(screenshot, bounds, edit);
+                    Assert.True(User32.SetWindowPos(target.Handle, User32.HWND_TOPMOST, 0, 0, 0, 0,
+                        User32.SWP_NOMOVE | User32.SWP_NOSIZE | User32.SWP_NOACTIVATE));
                     WindowDetector.SnapshotWindows(bounds);
+                    Assert.Equal(target.Handle, WindowDetector.GetSnapshotTarget(new Point(200, 200), bounds)?.Handle);
                     var output = new TaskCompletionSource<Bitmap>(TaskCreationOptions.RunContinuationsAsynchronously);
                     overlay.RegionSelected += rect => output.TrySetResult(overlay.RenderCaptureRegion(rect));
                     overlay.WindowCaptureFailed += error => output.TrySetException(new Exception(error));
@@ -88,6 +91,7 @@ public sealed class WindowCaptureEditPrivacyTests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.True(thread.Join(TimeSpan.FromSeconds(5)), "Fixture window must close before the next test.");
     }
 
     private static void DrawFixture(Graphics graphics, bool changed)

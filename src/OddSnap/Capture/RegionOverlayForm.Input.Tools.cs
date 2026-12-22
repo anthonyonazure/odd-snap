@@ -704,7 +704,7 @@ public sealed partial class RegionOverlayForm
                 }
                 else if (!_hasDragged)
                 {
-                    if (_windowDetectionMode != WindowDetectionMode.Off)
+                    if (EffectiveWindowDetectionMode != WindowDetectionMode.Off)
                     {
                         var detectedAtRelease = ResolveClickAutoDetectRect(e.Location);
                         _autoDetectRect = detectedAtRelease;
@@ -720,7 +720,7 @@ public sealed partial class RegionOverlayForm
                     var clickRect = (_autoDetectRect.Width > 0 && _autoDetectRect.Height > 0)
                         ? _autoDetectRect
                         : new Rectangle(0, 0, _screenshot.Width, _screenshot.Height);
-                    if (_windowDetectionMode != WindowDetectionMode.Off && EditorBounds.IsEmpty)
+                    if (EffectiveWindowDetectionMode != WindowDetectionMode.Off && EditorBounds.IsEmpty)
                     {
                         var target = WindowDetector.GetSnapshotTarget(e.Location, _virtualBounds);
                         if (target is { } window)
@@ -784,11 +784,11 @@ public sealed partial class RegionOverlayForm
     private Rectangle ResolveClickAutoDetectRect(Point location)
     {
         bool snapshotAvailable = WindowDetector.TryGetSnapshotDetectionRectAtPoint(
-            location, _virtualBounds, _windowDetectionMode, out var detected);
+            location, _virtualBounds, EffectiveWindowDetectionMode, out var detected);
         if (snapshotAvailable)
             return detected;
 
-        return WindowDetector.GetFastDetectionRectAtPoint(location, _virtualBounds, _windowDetectionMode);
+        return WindowDetector.GetFastDetectionRectAtPoint(location, _virtualBounds, EffectiveWindowDetectionMode);
     }
 
     protected override void OnMouseLeave(EventArgs e)

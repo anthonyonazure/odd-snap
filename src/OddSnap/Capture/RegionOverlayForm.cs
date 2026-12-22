@@ -15,6 +15,11 @@ public sealed partial class RegionOverlayForm : Form
     private readonly int _bmpW, _bmpH;
     private readonly Rectangle _virtualBounds;
     private readonly WindowDetectionMode _windowDetectionMode;
+    // Once the preview has edits, its pixels are authoritative. Cut Out bakes annotations
+    // and clears undo, so annotation count alone cannot establish a pristine screenshot.
+    private bool HasFrozenEdits => _undoStack.Count != 0 || _cutOutHistory.Count != 0;
+    private WindowDetectionMode EffectiveWindowDetectionMode =>
+        EditorBounds.IsEmpty && !HasFrozenEdits ? _windowDetectionMode : WindowDetectionMode.Off;
     private readonly CenterSelectionAspectRatio _centerSelectionAspectRatio;
 
     private CaptureMode _mode = CaptureMode.Rectangle;

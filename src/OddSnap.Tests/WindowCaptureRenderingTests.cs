@@ -12,7 +12,7 @@ public sealed class WindowCaptureRenderingTests
     [Theory]
     [InlineData(100)]
     [InlineData(-80)]
-    public async Task WindowAnnotationsUseWindowPixelsAndAreaCaptureKeepsFrozenPixels(int left)
+    public async Task EditedPreviewCannotBeReplacedEvenByAnAlreadyAcquiredWindow(int left)
     {
         // Generated bitmaps only. The form is never shown and no screen/clipboard is read.
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -37,9 +37,9 @@ public sealed class WindowCaptureRenderingTests
                 annotations.Add(new BlurRect(new Rectangle(left + 180, 180, 60, 60)));
                 using var result = overlay.RenderCaptureRegion(selection);
                 Assert.Equal(new Size(400, 300), result.Size);
-                Assert.Equal(Color.Yellow.ToArgb(), result.GetPixel(130, 30).ToArgb());
-                Assert.Equal(Color.Lime.ToArgb(), result.GetPixel(200, 100).ToArgb());
-                Assert.Equal(Color.Lime.ToArgb(), result.GetPixel(20, 200).ToArgb());
+                Assert.Equal(Color.Yellow.ToArgb(), result.GetPixel(left + 130 - Math.Max(0, left), 30).ToArgb());
+                Assert.Equal(Color.Red.ToArgb(), result.GetPixel(left + 200 - Math.Max(0, left), 100).ToArgb());
+                Assert.Equal(Color.Red.ToArgb(), result.GetPixel(20, 200).ToArgb());
                 done.TrySetResult();
             }
             catch (Exception ex) { done.TrySetException(ex); }

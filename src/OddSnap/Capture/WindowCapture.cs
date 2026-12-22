@@ -70,7 +70,7 @@ internal static class WindowCapture
                 try
                 {
                     if (!HasVisibleContent(bitmap))
-                        throw new InvalidOperationException("Windows returned an empty or uniform window image. " + FailureMessage);
+                        throw new InvalidOperationException("Windows returned a fully transparent window image. " + FailureMessage);
                     return bitmap;
                 }
                 catch { bitmap.Dispose(); throw; }
@@ -151,8 +151,9 @@ internal static class WindowCapture
         return new Rectangle(Point.Empty, frame);
     }
 
-    // Conservative rejection of uniform or transparent frames. A legitimate solid-color
-    // window is also refused; no heuristic can establish that protected content was captured.
+    // RGB uniformity cannot distinguish an empty document from a capture failure.
+    // Trust successful WGC acquisition plus protection checks, including for opaque black;
+    // reject only a frame with no visible pixels. Never infer protection from its colors.
     internal static bool HasVisibleContent(Bitmap bitmap)
     {
         var data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
@@ -160,17 +161,13 @@ internal static class WindowCapture
         {
             unsafe
             {
-                uint? firstVisible = null;
                 for (int y = 0; y < bitmap.Height; y++)
                 {
                     byte* row = (byte*)data.Scan0 + y * data.Stride;
                     for (int x = 0; x < bitmap.Width; x++)
                     {
                         byte* p = row + x * 4;
-                        if (p[3] == 0) continue;
-                        uint rgb = (uint)(p[0] | (p[1] << 8) | (p[2] << 16));
-                        if (firstVisible is { } first && rgb != first) return true;
-                        firstVisible = rgb;
+                        if (p[3] > 0) return true;
                     }
                 }
             }

@@ -38,7 +38,7 @@ public sealed partial class RegionOverlayForm
         Invalidate();
 
         WindowDetector.ClearSnapshot();
-        if (_windowDetectionMode != WindowDetectionMode.Off)
+        if (EffectiveWindowDetectionMode != WindowDetectionMode.Off)
         {
             _ = Task.Run(async () =>
             {
