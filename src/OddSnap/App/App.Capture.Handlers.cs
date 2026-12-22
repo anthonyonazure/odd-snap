@@ -513,26 +513,33 @@ public partial class App
                 {
                     SoundService.PlayTextSound();
 
-                    if (_settingsService!.Settings.SaveHistory)
-                        EnsureHistoryService().SaveOcrEntry(text);
-
-                    if (_settingsService.Settings.OcrAutoCopyToClipboard)
-                    {
-                        var copied = TryCopyCaptureTextToClipboard(text);
-                        ToastWindow.Show(copied
-                            ? ToastSpec.Standard("OCR copied", ToastSpec.CompactTextPreview(text)) with { SuppressSound = true }
-                            : ToastSpec.Standard("OCR ready", "Clipboard copy failed."));
-                        if (!copied)
+                    CaptureTextResultFlow.Complete(
+                        () =>
                         {
-                            var window = new OcrResultWindow(text, _settingsService);
-                            window.Show();
-                        }
-                    }
-                    else
-                    {
-                        var window = new OcrResultWindow(text, _settingsService);
-                        window.Show();
-                    }
+                            if (_settingsService!.Settings.SaveHistory)
+                                EnsureHistoryService().SaveOcrEntry(text);
+                        },
+                        () =>
+                        {
+                            if (_settingsService!.Settings.OcrAutoCopyToClipboard)
+                            {
+                                var copied = TryCopyCaptureTextToClipboard(text);
+                                ToastWindow.Show(copied
+                                    ? ToastSpec.Standard("OCR copied", ToastSpec.CompactTextPreview(text)) with { SuppressSound = true }
+                                    : ToastSpec.Standard("OCR ready", "Clipboard copy failed."));
+                                if (!copied)
+                                {
+                                    var window = new OcrResultWindow(text, _settingsService);
+                                    window.Show();
+                                }
+                            }
+                            else
+                            {
+                                var window = new OcrResultWindow(text, _settingsService);
+                                window.Show();
+                            }
+                        },
+                        ex => AppDiagnostics.LogWarning("capture.ocr-history", "Could not save OCR history; the recognized text is still available.", ex));
                 }
                 else
                 {
