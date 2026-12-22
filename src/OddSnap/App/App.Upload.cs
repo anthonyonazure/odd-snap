@@ -123,18 +123,10 @@ public partial class App
                     EnsureHistoryService().SaveEntry(entry);
                 }
 
-                var host = Uri.TryCreate(result.Url, UriKind.Absolute, out var uploadUri)
-                    ? uploadUri.Host
-                    : "link";
-                try
-                {
-                    ClipboardService.CopyTextToClipboard(result.Url);
-                    ToastWindow.Show(ToastSpec.Standard("Uploaded", string.Format(LocalizationService.Translate("Link copied · {0}"), host), filePath) with { SuppressSound = true });
-                }
-                catch (Exception ex)
-                {
-                    ToastWindow.ShowError("Copy failed", BuildUploadCopyFailureToastBody(ex.Message), filePath);
-                }
+                // This flow is automatic. A late upload must never replace the image or
+                // something the user copied while the request was running.
+                ToastWindow.Show(ToastSpec.Uploaded(result.Url, filePath, hasHistoryEntry: entry is not null));
+
             }
             else
             {

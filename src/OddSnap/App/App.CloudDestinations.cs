@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows.Threading;
+using OddSnap.Models;
 using OddSnap.Services;
 using OddSnap.Services.Destinations;
 using OddSnap.UI;
@@ -80,8 +81,9 @@ public partial class App
     /// link, or the reason and a Retry button), copies the link as the connection asks and records
     /// it in History. The saved capture is only ever read.
     /// </summary>
-    public static async Task<DestinationResult> SendToCloudAsync(DestinationConnection connection, string path, DestinationCaptureInfo? info = null)
+    public static async Task<DestinationResult> SendToCloudAsync(DestinationConnection connection, string path, DestinationCaptureInfo? info = null, bool copyLink = true)
     {
+        var clipboardToken = ClipboardService.CaptureLinkToken();
         var status = CloudUploadStatusWindow.Begin(connection.DisplayName, path);
         var progress = new Progress<double>(fraction => status.ShowProgress(fraction));
         var result = await Task.Run(() => CloudUploader.UploadAsync(connection, path, info, progress, CancellationToken.None));
@@ -89,12 +91,12 @@ public partial class App
         if (result.Success)
         {
             var copied = false;
-            if (result.Link is not null)
+            if (result.Link is not null && copyLink
+                && app?._settingsService?.Settings.AfterCapture != AfterCaptureAction.PreviewOnly)
             {
                 try
                 {
-                    ClipboardService.CopyTextToClipboard(result.Link);
-                    copied = true;
+                    copied = ClipboardService.TryCopyLink(result.Link, clipboardToken);
                 }
                 catch (Exception ex)
                 {
@@ -109,7 +111,7 @@ public partial class App
         else
         {
             app?.SaveUploadFailure(path, null, connection.DisplayName, result.Error ?? "Upload failed");
-            status.ShowFailure(result.Error ?? "Upload failed.", File.Exists(path) ? () => _ = SendToCloudAsync(connection, path, info) : null);
+            status.ShowFailure(result.Error ?? "Upload failed.", File.Exists(path) ? () => _ = SendToCloudAsync(connection, path, info, copyLink) : null);
         }
 
         return result;
@@ -130,7 +132,7 @@ public partial class App
     private static async Task SendAllAsync(List<DestinationConnection> connections, string path)
     {
         foreach (var connection in connections)
-            await SendToCloudAsync(connection, path);
+            await SendToCloudAsync(connection, path, copyLink: false);
     }
 
     private static DestinationConnection? FindCloudConnection(string? nameOrId) =>

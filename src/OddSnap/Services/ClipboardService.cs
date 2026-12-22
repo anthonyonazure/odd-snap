@@ -1,11 +1,42 @@
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Collections.Specialized;
 
 namespace OddSnap.Services;
 
 public static class ClipboardService
 {
+    private static long _captureGeneration;
+
+    [DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
+
+    internal static void BeginCapture() => Interlocked.Increment(ref _captureGeneration);
+
+    internal static ClipboardLinkToken CaptureLinkToken() =>
+        new(GetClipboardSequenceNumber(), Interlocked.Read(ref _captureGeneration));
+
+    internal static bool TryCopyLink(string text, ClipboardLinkToken token)
+    {
+        if (!token.Matches(GetClipboardSequenceNumber(), Interlocked.Read(ref _captureGeneration)))
+            return false;
+
+        var data = new System.Windows.Forms.DataObject();
+        data.SetData(System.Windows.Forms.DataFormats.UnicodeText, false, text);
+        // Do not retry a delayed link write across another application's clipboard change.
+        // The native sequence check is best effort, not an atomic compare-and-swap.
+        try
+        {
+            System.Windows.Forms.Clipboard.SetDataObject(data, true, 0, 0);
+            return true;
+        }
+        catch (ExternalException)
+        {
+            return false;
+        }
+    }
+
     private const long MaxPngClipboardPixels = 12_000_000;
 
     public sealed class ImageClipboardPayload

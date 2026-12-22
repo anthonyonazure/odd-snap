@@ -14,6 +14,7 @@ public partial class App
 {
     private void HandleCaptureResult(Bitmap result, bool useAiRedirect = false)
     {
+        ClipboardService.BeginCapture();
         var settings = _settingsService!.Settings;
         var ext = CaptureOutputService.GetExtension(settings.CaptureImageFormat);
         if (!TryResolveCaptureOutputPath(
@@ -21,7 +22,7 @@ public partial class App
                 settings.CaptureImageFormat,
                 "Capture error",
                 "OddSnap could not prepare the capture save path. Choose another save folder in Settings and try again.",
-                out var requestedPath))
+                out var requestedPath, out var savePathError))
         {
             result.Dispose();
             return;
@@ -51,6 +52,7 @@ public partial class App
                 }
 
                 var persisted = task.Result;
+                persisted.PersistenceError ??= savePathError;
                 var action = NormalizeAfterCaptureAction(settings.AfterCapture);
                 var copyRequested = ShouldCopyAfterCapture(action);
                 var clipboardPayload = PrepareCaptureClipboardPayload(persisted.Output, persisted.FilePath, copyRequested, out var clipboardPrepareError);
@@ -59,9 +61,10 @@ public partial class App
                     if (copyRequested)
                         TryCopyCaptureOutputToClipboard(persisted.Output, persisted.FilePath, clipboardPayload, clipboardPrepareError);
                     ResetCapturing();
+                    ShowCapturePersistenceWarning(persisted);
 
-                    bool willAiRedirect = useAiRedirect && persisted.FilePath != null;
-                    bool willUpload = !willAiRedirect && UploadService.ShouldUploadScreenshot(
+                    bool willAiRedirect = useAiRedirect && persisted.FilePath != null && persisted.PersistenceError is null;
+                    bool willUpload = persisted.PersistenceError is null && !willAiRedirect && UploadService.ShouldUploadScreenshot(
                         settings,
                         hasFilePath: persisted.FilePath != null,
                         useAiRedirect: useAiRedirect);
@@ -79,9 +82,9 @@ public partial class App
                     }
                     else
                     {
-                        if (ShouldPreviewAfterCapture(action))
+                        if (ShouldPreviewAfterCapture(action) || persisted.PersistenceError is not null)
                         {
-                            ToastWindow.ShowImagePreview(persisted.Output, persisted.FilePath, settings.AutoPinPreviews);
+                            ToastWindow.ShowImagePreview(persisted.Output, persisted.FilePath, settings.AutoPinPreviews || persisted.PersistenceError is not null);
                         }
                         else
                         {
@@ -104,13 +107,14 @@ public partial class App
 
     private void HandleStickerResult(Bitmap result, string providerName)
     {
+        ClipboardService.BeginCapture();
         var settings = _settingsService!.Settings;
         if (!TryResolveCaptureOutputPath(
                 () => $"{Helpers.FileNameTemplate.Format(settings.FileNameTemplate, result.Width, result.Height, _captureForegroundProcessName)}_sticker.png",
                 CaptureImageFormat.Png,
                 "Sticker error",
                 "OddSnap could not prepare the sticker save path. Choose another save folder in Settings and try again.",
-                out var requestedPath))
+                out var requestedPath, out var savePathError))
         {
             result.Dispose();
             return;
@@ -140,6 +144,7 @@ public partial class App
                 }
 
                 var persisted = task.Result;
+                persisted.PersistenceError ??= savePathError;
                 var action = NormalizeAfterCaptureAction(settings.AfterCapture);
                 var copyRequested = ShouldCopyAfterCapture(action);
                 var clipboardPayload = PrepareCaptureClipboardPayload(persisted.Output, persisted.FilePath, copyRequested, out var clipboardPrepareError);
@@ -147,10 +152,11 @@ public partial class App
                 {
                     var copySucceeded = copyRequested && TryCopyCaptureOutputToClipboard(persisted.Output, persisted.FilePath, clipboardPayload, clipboardPrepareError);
                     ResetCapturing();
+                    ShowCapturePersistenceWarning(persisted);
 
-                    if (ShouldPreviewAfterCapture(action))
+                    if (ShouldPreviewAfterCapture(action) || persisted.PersistenceError is not null)
                     {
-                        ToastWindow.ShowImagePreview(persisted.Output, persisted.FilePath, settings.AutoPinPreviews);
+                        ToastWindow.ShowImagePreview(persisted.Output, persisted.FilePath, settings.AutoPinPreviews || persisted.PersistenceError is not null);
                     }
                     else
                     {
@@ -176,13 +182,14 @@ public partial class App
 
     private void HandleUpscaleResult(Bitmap result, string providerName)
     {
+        ClipboardService.BeginCapture();
         var settings = _settingsService!.Settings;
         if (!TryResolveCaptureOutputPath(
                 () => $"{Helpers.FileNameTemplate.Format(settings.FileNameTemplate, result.Width, result.Height, _captureForegroundProcessName)}_upscale.png",
                 CaptureImageFormat.Png,
                 "Upscale error",
                 "OddSnap could not prepare the upscale save path. Choose another save folder in Settings and try again.",
-                out var requestedPath))
+                out var requestedPath, out var savePathError))
         {
             result.Dispose();
             return;
@@ -212,6 +219,7 @@ public partial class App
                 }
 
                 var persisted = task.Result;
+                persisted.PersistenceError ??= savePathError;
                 var action = NormalizeAfterCaptureAction(settings.AfterCapture);
                 var copyRequested = ShouldCopyAfterCapture(action);
                 var clipboardPayload = PrepareCaptureClipboardPayload(persisted.Output, persisted.FilePath, copyRequested, out var clipboardPrepareError);
@@ -219,10 +227,11 @@ public partial class App
                 {
                     var copySucceeded = copyRequested && TryCopyCaptureOutputToClipboard(persisted.Output, persisted.FilePath, clipboardPayload, clipboardPrepareError);
                     ResetCapturing();
+                    ShowCapturePersistenceWarning(persisted);
 
-                    if (ShouldPreviewAfterCapture(action))
+                    if (ShouldPreviewAfterCapture(action) || persisted.PersistenceError is not null)
                     {
-                        ToastWindow.ShowImagePreview(persisted.Output, persisted.FilePath, settings.AutoPinPreviews);
+                        ToastWindow.ShowImagePreview(persisted.Output, persisted.FilePath, settings.AutoPinPreviews || persisted.PersistenceError is not null);
                     }
                     else
                     {
@@ -251,9 +260,10 @@ public partial class App
         CaptureImageFormat format,
         string errorTitle,
         string errorRecovery,
-        out string? requestedPath)
+        out string? requestedPath, out Exception? savePathError)
     {
         requestedPath = null;
+        savePathError = null;
         var settings = _settingsService!.Settings;
         if (!settings.SaveToFile)
             return true;
@@ -290,18 +300,20 @@ public partial class App
         }
         catch (Exception ex)
         {
-            if (!TryPostToAppDispatcher(() =>
-            {
-                ResetCapturing();
-                ShowCaptureProcessingFailed(errorTitle, errorRecovery, ex.Message);
-                ScheduleIdleMemoryTrim();
-            }, DispatcherPriority.Normal, "capture.resolve-save-path-failed-post"))
-            {
-                AppDiagnostics.LogError("capture.resolve-save-path", ex);
-                ResetCapturingWithoutUiRestore();
-            }
-            return false;
+            savePathError = ex;
+            AppDiagnostics.LogWarning("capture.resolve-save-path", "Continuing with the captured image after save path failure.", ex);
+            TryPostToAppDispatcher(() =>
+                ShowCaptureProcessingFailed(errorTitle, errorRecovery, ex.Message),
+                DispatcherPriority.Normal, "capture.resolve-save-path-failed-post");
+            return true;
         }
+    }
+
+    private static void ShowCapturePersistenceWarning(PersistedCaptureResult persisted)
+    {
+        if (persisted.PersistenceError is not null)
+            ToastWindow.ShowError("Capture save failed",
+                "The capture is still available in the preview. Choose another save folder or save it from the preview.");
     }
 
     private Task<PersistedCaptureResult> PersistCaptureAsync(
@@ -332,43 +344,55 @@ public partial class App
                     ownedSource = null;
                 }
 
-                string? filePath = requestedPath;
+                string? filePath = null;
+                Exception? persistenceError = null;
                 Services.HistoryEntry? historyEntry = null;
-                var historyService = saveHistory ? EnsureHistoryService() : null;
 
-                if (requestedPath != null)
+                // Persistence must not own the lifetime of the captured pixels. A disconnected
+                // folder or history store should still allow copying and the recovery preview.
+                try
                 {
-                    var directory = Path.GetDirectoryName(requestedPath);
-                    if (string.IsNullOrWhiteSpace(directory))
-                        throw new InvalidOperationException("Save path must include a directory.");
+                    if (requestedPath != null)
+                    {
+                        var directory = Path.GetDirectoryName(requestedPath);
+                        if (string.IsNullOrWhiteSpace(directory))
+                            throw new InvalidOperationException("Save path must include a directory.");
 
-                    Directory.CreateDirectory(directory);
-                    if (isSticker)
-                        CaptureOutputService.SaveBitmap(output, requestedPath, CaptureImageFormat.Png, jpegQuality);
-                    else
-                        CaptureOutputService.SaveBitmap(output, requestedPath, captureFormat, jpegQuality);
-
-                    filePath = requestedPath;
+                        Directory.CreateDirectory(directory);
+                        CaptureOutputService.SaveBitmap(output, requestedPath,
+                            isSticker ? CaptureImageFormat.Png : captureFormat, jpegQuality);
+                        filePath = requestedPath;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    persistenceError = ex;
+                    AppDiagnostics.LogWarning("capture.persist.file", "Capture retained in memory after save failed.", ex);
                 }
 
-                if (historyService != null)
+                try
                 {
-                    if (filePath != null && !isSticker)
+                    if (saveHistory)
                     {
-                        historyEntry = historyService.TrackExistingCapture(
-                            filePath,
-                            output.Width,
-                            output.Height,
-                            isSticker ? HistoryKind.Sticker : HistoryKind.Image,
-                            providerName);
+                        var historyService = EnsureHistoryService();
+                        if (filePath != null && !isSticker)
+                        {
+                            historyEntry = historyService.TrackExistingCapture(
+                                filePath, output.Width, output.Height, HistoryKind.Image, providerName);
+                        }
+                        else
+                        {
+                            historyEntry = isSticker
+                                ? historyService.SaveStickerEntry(output, providerName)
+                                : historyService.SaveCapture(output);
+                            filePath = historyEntry.FilePath;
+                        }
                     }
-                    else
-                    {
-                        historyEntry = isSticker
-                            ? historyService.SaveStickerEntry(output, providerName)
-                            : historyService.SaveCapture(output);
-                        filePath = historyEntry.FilePath;
-                    }
+                }
+                catch (Exception ex)
+                {
+                    persistenceError = persistenceError is null ? ex : new AggregateException(persistenceError, ex);
+                    AppDiagnostics.LogWarning("capture.persist.history", "Capture retained after history failed.", ex);
                 }
 
                 if (historyEntry is not null)
@@ -387,7 +411,8 @@ public partial class App
                 {
                     Output = output,
                     FilePath = filePath,
-                    HistoryEntry = historyEntry
+                    HistoryEntry = historyEntry,
+                    PersistenceError = persistenceError
                 };
                 output = null;
                 return result;
@@ -488,26 +513,33 @@ public partial class App
                 {
                     SoundService.PlayTextSound();
 
-                    if (_settingsService!.Settings.SaveHistory)
-                        EnsureHistoryService().SaveOcrEntry(text);
-
-                    if (_settingsService.Settings.OcrAutoCopyToClipboard)
-                    {
-                        var copied = TryCopyCaptureTextToClipboard(text);
-                        ToastWindow.Show(copied
-                            ? ToastSpec.Standard("OCR copied", ToastSpec.CompactTextPreview(text)) with { SuppressSound = true }
-                            : ToastSpec.Standard("OCR ready", "Clipboard copy failed."));
-                        if (!copied)
+                    CaptureTextResultFlow.Complete(
+                        () =>
                         {
-                            var window = new OcrResultWindow(text, _settingsService);
-                            window.Show();
-                        }
-                    }
-                    else
-                    {
-                        var window = new OcrResultWindow(text, _settingsService);
-                        window.Show();
-                    }
+                            if (_settingsService!.Settings.SaveHistory)
+                                EnsureHistoryService().SaveOcrEntry(text);
+                        },
+                        () =>
+                        {
+                            if (_settingsService!.Settings.OcrAutoCopyToClipboard)
+                            {
+                                var copied = TryCopyCaptureTextToClipboard(text);
+                                ToastWindow.Show(copied
+                                    ? ToastSpec.Standard("OCR copied", ToastSpec.CompactTextPreview(text)) with { SuppressSound = true }
+                                    : ToastSpec.Standard("OCR ready", "Clipboard copy failed."));
+                                if (!copied)
+                                {
+                                    var window = new OcrResultWindow(text, _settingsService);
+                                    window.Show();
+                                }
+                            }
+                            else
+                            {
+                                var window = new OcrResultWindow(text, _settingsService);
+                                window.Show();
+                            }
+                        },
+                        ex => AppDiagnostics.LogWarning("capture.ocr-history", "Could not save OCR history; the recognized text is still available.", ex));
                 }
                 else
                 {
