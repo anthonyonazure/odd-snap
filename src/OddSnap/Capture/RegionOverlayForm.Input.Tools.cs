@@ -729,9 +729,12 @@ public sealed partial class RegionOverlayForm
                             Invalidate();
                             try
                             {
-                                var captured = await Task.Run(() => WindowCapture.Capture(window, IncludeWindowCursor));
+                                string? notice = null;
+                                var captured = await Task.Run(() => WindowCapture.Capture(window, IncludeWindowCursor,
+                                    notice: message => notice = message));
                                 if (IsDisposed || Disposing) { captured.Dispose(); return; }
                                 _capturedWindow = captured;
+                                if (notice is not null) WindowCaptureNotice?.Invoke(notice);
                                 clickRect = new Rectangle(window.Bounds.X - _virtualBounds.X,
                                     window.Bounds.Y - _virtualBounds.Y, captured.Width, captured.Height);
                             }

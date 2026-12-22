@@ -11,12 +11,23 @@ namespace OddSnap.Tests;
 [Collection("Isolated window capture")]
 public sealed class WindowCaptureEditPrivacyTests
 {
+    public static IEnumerable<object[]> EditCases()
+    {
+        foreach (var finish in new[] { CaptureMode.Rectangle, CaptureMode.Ocr, CaptureMode.Scan, CaptureMode.Sticker, CaptureMode.Upscale })
+        {
+            yield return [CaptureMode.CutOut, false, finish, "none"];
+            yield return [CaptureMode.CutOut, true, finish, "none"];
+            yield return [CaptureMode.Eraser, false, finish, "none"];
+            yield return [CaptureMode.Blur, false, finish, "none"];
+            foreach (var history in new[] { "undo", "redo", "delete", "multiple cuts", "undo cut" })
+                yield return [CaptureMode.CutOut, true, finish, history];
+        }
+    }
+
     [Theory]
-    [InlineData(CaptureMode.CutOut, false)]
-    [InlineData(CaptureMode.CutOut, true)]
-    [InlineData(CaptureMode.Eraser, false)]
-    [InlineData(CaptureMode.Blur, false)]
-    public async Task EditSwitchToRectangleAndClickCannotRestoreLiveContent(CaptureMode edit, bool bakeRedaction)
+    [MemberData(nameof(EditCases))]
+    public async Task EditSwitchAndClickCannotRestoreLiveContent(CaptureMode edit, bool bakeRedaction,
+        CaptureMode finish, string history)
     {
         Assert.SkipUnless(Environment.GetEnvironmentVariable("ODDSNAP_IT_WINDOW_CAPTURE") == "1"
             && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true"
@@ -40,17 +51,26 @@ public sealed class WindowCaptureEditPrivacyTests
                 try
                 {
                     target.Update();
-                    await Task.Delay(100);
+                    target.Activate();
+                    await Task.Delay(250);
                     var bounds = Dwm.GetExtendedFrameBounds(target.Handle);
                     var screenshot = new Bitmap(400, 300);
                     using (var graphics = Graphics.FromImage(screenshot)) DrawFixture(graphics, false);
                     using var overlay = new RegionOverlayForm(screenshot, bounds, edit);
                     Assert.True(User32.SetWindowPos(target.Handle, User32.HWND_TOPMOST, 0, 0, 0, 0,
                         User32.SWP_NOMOVE | User32.SWP_NOSIZE | User32.SWP_NOACTIVATE));
+                    target.Activate();
+                    await Task.Delay(100);
                     WindowDetector.SnapshotWindows(bounds);
-                    Assert.Equal(target.Handle, WindowDetector.GetSnapshotTarget(new Point(200, 200), bounds)?.Handle);
+                    var selected = WindowDetector.GetSnapshotTarget(new Point(200, 200), bounds);
+                    Assert.True(selected?.Handle == target.Handle,
+                        $"Expected {target.Handle} at {bounds}, selected {selected}; foreground {User32.GetForegroundWindow()}.");
                     var output = new TaskCompletionSource<Bitmap>(TaskCreationOptions.RunContinuationsAsynchronously);
                     overlay.RegionSelected += rect => output.TrySetResult(overlay.RenderCaptureRegion(rect));
+                    overlay.OcrRegionSelected += rect => output.TrySetResult(overlay.RenderCaptureRegion(rect));
+                    overlay.ScanRegionSelected += rect => output.TrySetResult(overlay.RenderCaptureRegion(rect));
+                    overlay.StickerRegionSelected += rect => output.TrySetResult(overlay.RenderCaptureRegion(rect));
+                    overlay.UpscaleRegionSelected += rect => output.TrySetResult(overlay.RenderCaptureRegion(rect));
                     overlay.WindowCaptureFailed += error => output.TrySetException(new Exception(error));
                     if (bakeRedaction)
                     {
@@ -66,8 +86,40 @@ public sealed class WindowCaptureEditPrivacyTests
                     Mouse(overlay, "OnMouseDown", start);
                     Mouse(overlay, "OnMouseMove", end);
                     Mouse(overlay, "OnMouseUp", end);
+                    if (history == "multiple cuts")
+                    {
+                        Drag(overlay, new Point(200, 160), new Point(200, 180));
+                        Drag(overlay, new Point(200, 190), new Point(200, 200));
+                    }
+                    else if (history == "undo cut")
+                        Key(overlay, Keys.Control | Keys.Z); // Restores the pre-cut redaction.
+                    else if (history is "undo" or "redo" or "delete")
+                    {
+                        Invoke(overlay, "SwitchModeFromHotkey", CaptureMode.Eraser);
+                        Drag(overlay, new Point(20, 20), new Point(60, 60));
+                        Assert.Single(Annotations(overlay));
+                        if (history == "delete")
+                        {
+                            Invoke(overlay, "SwitchModeFromHotkey", CaptureMode.Select);
+                            Mouse(overlay, "OnMouseDown", new Point(40, 40));
+                            Mouse(overlay, "OnMouseUp", new Point(40, 40));
+                            Key(overlay, Keys.Delete);
+                        }
+                        else
+                        {
+                            Key(overlay, Keys.Control | Keys.Z);
+                            if (history == "redo") Key(overlay, Keys.Control | Keys.Y);
+                        }
+                        Assert.Equal(history == "redo" ? 1 : 0, Annotations(overlay).Count);
+                    }
                     using var preview = overlay.RenderAnnotatedBitmap();
-                    Invoke(overlay, "SwitchModeFromHotkey", CaptureMode.Rectangle);
+                    if (history == "multiple cuts") Assert.Equal(220, preview.Height);
+                    if (history == "undo cut")
+                    {
+                        Assert.Equal(300, preview.Height);
+                        Assert.Single(Annotations(overlay));
+                    }
+                    Invoke(overlay, "SwitchModeFromHotkey", finish);
                     // The underlying app changes while the frozen edited preview stays still.
                     changed = true;
                     target.Invalidate();
@@ -104,6 +156,18 @@ public sealed class WindowCaptureEditPrivacyTests
 
     private static void Mouse(RegionOverlayForm overlay, string method, Point point) =>
         Invoke(overlay, method, new MouseEventArgs(MouseButtons.Left, 1, point.X, point.Y, 0));
+
+    private static void Key(RegionOverlayForm overlay, Keys keys) => Invoke(overlay, "OnKeyDown", new KeyEventArgs(keys));
+
+    private static List<Annotation> Annotations(RegionOverlayForm overlay) => (List<Annotation>)typeof(RegionOverlayForm)
+        .GetField("_undoStack", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(overlay)!;
+
+    private static void Drag(RegionOverlayForm overlay, Point start, Point end)
+    {
+        Mouse(overlay, "OnMouseDown", start);
+        Mouse(overlay, "OnMouseMove", end);
+        Mouse(overlay, "OnMouseUp", end);
+    }
 
     private static void Invoke(RegionOverlayForm overlay, string method, params object[] args) =>
         typeof(RegionOverlayForm).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(overlay, args);

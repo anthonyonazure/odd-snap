@@ -14,6 +14,56 @@ public sealed class WindowCaptureCollection;
 public sealed class WindowCaptureIntegrationTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NativeSolidColorWindowIsCaptured(bool black)
+    {
+        Assert.SkipUnless(Environment.GetEnvironmentVariable("ODDSNAP_IT_WINDOW_CAPTURE") == "1"
+            && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true"
+            && Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted",
+            "Window creation and capture are restricted to opted-in disposable GitHub-hosted runners.");
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            using var target = new Form
+            {
+                Text = "OddSnap solid color fixture",
+                StartPosition = FormStartPosition.Manual,
+                Bounds = new Rectangle(100, 100, 400, 300),
+                TopMost = true,
+                FormBorderStyle = FormBorderStyle.None,
+                BackColor = black ? Color.Black : Color.White
+            };
+            target.Shown += async (_, _) =>
+            {
+                try
+                {
+                    target.Update();
+                    await Task.Delay(250);
+                    var identity = WindowCaptureTarget.FromWindow(target.Handle);
+                    var notices = new List<string>();
+                    using var image = await Task.Run(() => WindowCapture.Capture(identity, notice: notices.Add));
+                    Assert.Equal(identity.Bounds.Size, image.Size);
+                    for (int y = 0; y < image.Height; y++)
+                        for (int x = 0; x < image.Width; x++)
+                            Assert.Equal(target.BackColor.ToArgb(), image.GetPixel(x, y).ToArgb());
+                    if (black) Assert.Equal(WindowCapture.BlackFrameNotice, Assert.Single(notices));
+                    else Assert.Empty(notices);
+                    finished.TrySetResult();
+                }
+                catch (Exception ex) { finished.TrySetException(ex); }
+                finally { target.Close(); }
+            };
+            Application.Run(target);
+        })
+        { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
+    }
+
+    [Theory]
     [InlineData(false, false, 100)]
     [InlineData(true, false, 100)]
     [InlineData(false, true, 100)]
@@ -124,6 +174,6 @@ public sealed class WindowCaptureIntegrationTests
         if (capture is null) return ScreenCapture.CaptureRegion(bounds);
         var targetType = assembly.GetType("OddSnap.Capture.WindowCaptureTarget")!;
         var target = targetType.GetMethod("FromWindow", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [handle]);
-        return (Bitmap)capture.GetMethod("Capture", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [target, false, softwareOnly])!;
+        return (Bitmap)capture.GetMethod("Capture", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [target, false, softwareOnly, null])!;
     }
 }

@@ -37,8 +37,10 @@ internal readonly record struct WindowCaptureTarget(nint Handle, uint ProcessId,
 internal static class WindowCapture
 {
     internal const string FailureMessage = "This window could not be captured independently. It may be protected, unavailable, or unsupported in this session. Try again, or drag an area to capture exactly what is visible.";
+    internal const string BlackFrameNotice = "This window came out completely black. It may be blocking screenshots. Drag an area to capture what you see instead.";
 
-    internal static Bitmap Capture(WindowCaptureTarget target, bool includeCursor = false, bool softwareOnly = false)
+    internal static Bitmap Capture(WindowCaptureTarget target, bool includeCursor = false, bool softwareOnly = false,
+        Action<string>? notice = null)
     {
         Validate(target);
         if (!GraphicsCaptureSession.IsSupported())
@@ -48,7 +50,7 @@ internal static class WindowCapture
             var bitmap = CaptureCore(target, software ? DriverType.Warp : DriverType.Hardware);
             try { Validate(target); return bitmap; }
             catch { bitmap.Dispose(); throw; }
-        }, softwareOnly);
+        }, softwareOnly, notice);
         try
         {
             // Validate window pixels before adding a cursor: a cursor alone must not
@@ -59,23 +61,36 @@ internal static class WindowCapture
         catch { result.Dispose(); throw; }
     }
 
-    internal static Bitmap CaptureUsingBackends(Func<bool, Bitmap> capture, bool softwareOnly = false)
+    internal static Bitmap CaptureUsingBackends(Func<bool, Bitmap> capture, bool softwareOnly = false,
+        Action<string>? notice = null)
     {
         Exception? last = null;
         foreach (bool software in softwareOnly ? new[] { true } : new[] { false, true })
         {
+            Bitmap bitmap;
             try
             {
-                var bitmap = capture(software);
+                bitmap = capture(software);
                 try
                 {
                     if (!HasVisibleContent(bitmap))
                         throw new InvalidOperationException("Windows returned a fully transparent window image. " + FailureMessage);
-                    return bitmap;
                 }
                 catch { bitmap.Dispose(); throw; }
             }
-            catch (Exception ex) { last = ex; }
+            catch (Exception ex) { last = ex; continue; }
+            try
+            {
+                if (IsCompletelyBlack(bitmap))
+                {
+                    // Black can be valid content or an unavailable compositor surface.
+                    // Retry once without hardware before returning it with a notice.
+                    if (!software) { bitmap.Dispose(); continue; }
+                    notice?.Invoke(BlackFrameNotice);
+                }
+                return bitmap;
+            }
+            catch { bitmap.Dispose(); throw; }
         }
         throw new InvalidOperationException(FailureMessage, last);
     }
@@ -172,6 +187,31 @@ internal static class WindowCapture
                 }
             }
             return false;
+        }
+        finally { bitmap.UnlockBits(data); }
+    }
+
+    internal static bool IsCompletelyBlack(Bitmap bitmap)
+    {
+        var data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            bool visible = false;
+            unsafe
+            {
+                for (int y = 0; y < bitmap.Height; y++)
+                {
+                    byte* row = (byte*)data.Scan0 + y * data.Stride;
+                    for (int x = 0; x < bitmap.Width; x++)
+                    {
+                        byte* p = row + x * 4;
+                        if (p[3] == 0) continue;
+                        visible = true;
+                        if (p[0] != 0 || p[1] != 0 || p[2] != 0) return false;
+                    }
+                }
+            }
+            return visible;
         }
         finally { bitmap.UnlockBits(data); }
     }

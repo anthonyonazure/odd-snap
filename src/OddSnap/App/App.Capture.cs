@@ -375,9 +375,11 @@ public partial class App
 
             var target = WindowCaptureTarget.FromWindow(hwnd);
             bool includeCursor = _settingsService!.Settings.ShowCursor;
-            bmp = await Task.Run(() => WindowCapture.Capture(target, includeCursor));
+            string? notice = null;
+            bmp = await Task.Run(() => WindowCapture.Capture(target, includeCursor, notice: message => notice = message));
             HandleCaptureResult(bmp);
             bmp = null;
+            if (notice is not null) ToastWindow.Show("Window capture notice", notice);
         }
         catch (Exception ex)
         {
@@ -516,6 +518,9 @@ public partial class App
             overlay.WindowCaptureFailed += message => TryPostToAppDispatcher(
                 () => ToastWindow.ShowError("Window capture unavailable", message),
                 DispatcherPriority.Normal, "capture.window-failed");
+            overlay.WindowCaptureNotice += message => TryPostToAppDispatcher(
+                () => ToastWindow.Show("Window capture notice", message),
+                DispatcherPriority.Normal, "capture.window-notice");
             overlay.RegionSelected += sel =>
             {
                 overlay.Hide();

@@ -376,6 +376,7 @@ public sealed partial class RegionOverlayForm : Form
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool IncludeWindowCursor { get; set; }
     public event Action<string>? WindowCaptureFailed;
+    public event Action<string>? WindowCaptureNotice;
     public event Action<Rectangle>? RegionSelected;
     public event Action<Rectangle>? OcrRegionSelected;
     public event Action<Bitmap>? FreeformSelected;
