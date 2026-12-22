@@ -51,7 +51,7 @@ public sealed class WindowCaptureIntegrationTests
                 try
                 {
                     front.Location = back.PointToScreen(new Point(150, 60));
-                    front.Show();
+                    front.Show(back);
                     front.Activate();
                     await Task.Delay(250);
                     var foreground = User32.GetForegroundWindow();
@@ -73,6 +73,10 @@ public sealed class WindowCaptureIntegrationTests
                     var overlap = back.PointToScreen(new Point(200, 120)) - new Size(virtualBounds.Location);
                     var exposed = back.PointToScreen(new Point(100, 30)) - new Size(virtualBounds.Location);
                     Assert.Equal(front.Handle, WindowDetector.GetSnapshotTarget(overlap, virtualBounds)?.Handle);
+                    var frontBounds = Dwm.GetExtendedFrameBounds(front.Handle);
+                    frontBounds.Offset(-virtualBounds.X, -virtualBounds.Y);
+                    Assert.Equal(frontBounds, WindowDetector.GetFastDetectionRectAtPoint(
+                        overlap, virtualBounds, OddSnap.Models.WindowDetectionMode.WindowOnly));
                     Assert.Equal(back.Handle, WindowDetector.GetSnapshotTarget(exposed, virtualBounds)?.Handle);
                     var target = WindowCaptureTarget.FromWindow(handle);
                     Assert.True(User32.SetWindowDisplayAffinity(handle, 0x11));

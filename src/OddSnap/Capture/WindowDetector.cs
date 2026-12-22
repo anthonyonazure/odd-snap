@@ -286,10 +286,8 @@ public static class WindowDetector
 
     private static IntPtr NormalizeTopLevelWindowForHitTest(IntPtr hwnd)
     {
-        IntPtr rootOwner = User32.GetAncestor(hwnd, User32.GA_ROOTOWNER);
-        if (rootOwner != IntPtr.Zero)
-            return rootOwner;
-
+        // Owned dialogs are independent top-level windows; never resolve them to
+        // an owner underneath the pointer while the snapshot is being prepared.
         IntPtr root = User32.GetAncestor(hwnd, User32.GA_ROOT);
         return root != IntPtr.Zero ? root : hwnd;
     }
