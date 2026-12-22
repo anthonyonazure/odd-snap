@@ -98,6 +98,15 @@ public sealed partial class RegionOverlayForm
             if (drawRect.Width > 0 && drawRect.Height > 0)
             {
                 SelectionFrameRenderer.DrawRectangle(g, drawRect);
+                if (drawRect.Width >= 260 && drawRect.Height >= 40)
+                {
+                    var hintBounds = new Rectangle(drawRect.X + 6, drawRect.Y + 6,
+                        Math.Min(380, drawRect.Width - 12), 26);
+                    g.FillRectangle(Brushes.Black, hintBounds);
+                    TextRenderer.DrawText(g, _windowCapturePending ? "Capturing window…" :
+                        "Click: live window · Drag: frozen area", Font, hintBounds, Color.White,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                }
             }
             _lastAutoDetectRect = _autoDetectRect;
         }

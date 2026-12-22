@@ -71,6 +71,19 @@ public sealed class CaptureRouteWiringTests
             method => method.DeclaringType == typeof(CaptureTextResultFlow) && method.Name == "Complete");
     }
 
+    [Theory]
+    [InlineData(typeof(App), "CaptureActiveWindowNow")]
+    [InlineData(typeof(OddSnap.Capture.RegionOverlayForm), "OnMouseUp")]
+    public void WindowRoutesUseIndependentAcquisition(Type type, string name)
+    {
+        var method = type.GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var references = ReferencedMethodsIncludingCallbacks(method, new HashSet<MethodBase>()).ToArray();
+        Assert.Contains(references, reference => reference.DeclaringType == typeof(OddSnap.Capture.WindowCapture)
+            && reference.Name == "Capture");
+        Assert.DoesNotContain(references, reference => reference.DeclaringType == typeof(OddSnap.Capture.ScreenCapture)
+            && reference.Name == "CaptureRegion");
+    }
+
     private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes)
         .GetFields(BindingFlags.Public | BindingFlags.Static)
         .Where(field => field.FieldType == typeof(OpCode))

@@ -31,6 +31,7 @@ public sealed partial class RegionOverlayForm
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
+        if (_windowCapturePending) return;
         if (HandleColorPickerDrag(e.Location) || HandleTextStyleSliderDrag(e.Location))
             return;
 
@@ -725,6 +726,7 @@ public sealed partial class RegionOverlayForm
                         if (target is { } window)
                         {
                             _windowCapturePending = true;
+                            Invalidate();
                             try
                             {
                                 var captured = await Task.Run(() => WindowCapture.Capture(window, IncludeWindowCursor));

@@ -14,9 +14,13 @@ public sealed class WindowCaptureCollection;
 public sealed class WindowCaptureIntegrationTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CoveredWindowContainsItsOwnPixelsWithoutChangingForeground(bool softwareOnly)
+    [InlineData(false, false, 100)]
+    [InlineData(true, false, 100)]
+    [InlineData(false, true, 100)]
+    [InlineData(true, true, 100)]
+    [InlineData(false, false, -80)]
+    [InlineData(true, false, -80)]
+    public async Task CoveredWindowContainsItsOwnPixelsWithoutChangingForeground(bool softwareOnly, bool decorated, int left)
     {
         Assert.SkipUnless(Environment.GetEnvironmentVariable("ODDSNAP_IT_WINDOW_CAPTURE") == "1"
             && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true"
@@ -29,8 +33,8 @@ public sealed class WindowCaptureIntegrationTests
             {
                 Text = "OddSnap generated capture fixture",
                 StartPosition = FormStartPosition.Manual,
-                Bounds = new Rectangle(100, 100, 400, 300),
-                FormBorderStyle = FormBorderStyle.None,
+                Bounds = new Rectangle(left, 100, 400, 300),
+                FormBorderStyle = decorated ? FormBorderStyle.Sizable : FormBorderStyle.None,
                 BackColor = Color.Lime
             };
             using var front = new Form
@@ -46,6 +50,7 @@ public sealed class WindowCaptureIntegrationTests
             {
                 try
                 {
+                    front.Location = back.PointToScreen(new Point(150, 60));
                     front.Show();
                     front.Activate();
                     await Task.Delay(250);
@@ -57,14 +62,30 @@ public sealed class WindowCaptureIntegrationTests
                     // reflection invokes the new backend, so the same pixel assertion proves both.
                     using var image = await Task.Run(() => CaptureWindowOrBaseline(handle, bounds, softwareOnly));
                     Assert.Equal(bounds.Size, image.Size);
-                    Assert.Equal(Color.Lime.ToArgb(), image.GetPixel(200, 120).ToArgb());
-                    Assert.Equal(Color.Blue.ToArgb(), image.GetPixel(40, 40).ToArgb());
+                    var green = back.PointToScreen(new Point(200, 120)) - new Size(bounds.Location);
+                    var blue = back.PointToScreen(new Point(40, 40)) - new Size(bounds.Location);
+                    Assert.Equal(Color.Lime.ToArgb(), image.GetPixel(green.X, green.Y).ToArgb());
+                    Assert.Equal(Color.Blue.ToArgb(), image.GetPixel(blue.X, blue.Y).ToArgb());
                     Assert.Equal(foreground, User32.GetForegroundWindow());
                     Assert.True(User32.IsWindowVisible(front.Handle));
+                    var virtualBounds = ScreenCapture.GetVirtualScreenBounds();
+                    WindowDetector.SnapshotWindows(virtualBounds);
+                    var overlap = back.PointToScreen(new Point(200, 120)) - new Size(virtualBounds.Location);
+                    var exposed = back.PointToScreen(new Point(100, 30)) - new Size(virtualBounds.Location);
+                    Assert.Equal(front.Handle, WindowDetector.GetSnapshotTarget(overlap, virtualBounds)?.Handle);
+                    Assert.Equal(back.Handle, WindowDetector.GetSnapshotTarget(exposed, virtualBounds)?.Handle);
+                    var target = WindowCaptureTarget.FromWindow(handle);
+                    Assert.True(User32.SetWindowDisplayAffinity(handle, 0x11));
+                    WindowDetector.SnapshotWindows(virtualBounds);
+                    Assert.Null(WindowDetector.GetSnapshotTarget(exposed, virtualBounds));
+                    Assert.Throws<InvalidOperationException>(() => WindowCapture.Capture(target));
+                    Assert.True(User32.SetWindowDisplayAffinity(handle, 0));
+                    back.Close();
+                    Assert.Throws<InvalidOperationException>(() => WindowCapture.Capture(target));
                     finished.TrySetResult();
                 }
                 catch (Exception ex) { finished.TrySetException(ex); }
-                finally { front.Close(); back.Close(); }
+                finally { WindowDetector.ClearSnapshot(); front.Close(); back.Close(); }
             };
             Application.Run(back);
         })

@@ -271,6 +271,9 @@ public static class WindowDetector
             screenRect.Width,
             screenRect.Height);
 
+        if (User32.GetWindowDisplayAffinity(hwnd, out uint affinity) && affinity != 0)
+            return WindowHitResult.Blocked;
+
         if (!IsSnappableWindowCandidate(style, exStyle, className, title))
             return IsPassThroughWindowCandidate(exStyle, className)
                 ? WindowHitResult.PassThrough

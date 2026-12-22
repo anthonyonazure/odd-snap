@@ -259,6 +259,7 @@ public sealed partial class RegionOverlayForm
 
     private void SwitchModeFromHotkey(CaptureMode mode)
     {
+        if (_windowCapturePending) return;
         SetMode(mode);
         Focus();
         Invalidate();
