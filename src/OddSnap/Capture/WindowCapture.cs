@@ -86,7 +86,7 @@ internal static class WindowCapture
             (long)target.Bounds.Width * target.Bounds.Height > 64_000_000)
             throw new InvalidOperationException("The selected window closed, moved, resized, or became unavailable. Try selecting it again.");
         // Failure to query another process is not permission to bypass protection. WGC still
-        // enforces capture policy; black/transparent results are rejected below.
+        // enforces capture policy; fully transparent results are rejected below.
         if (User32.GetWindowDisplayAffinity(target.Handle, out uint affinity) && affinity != 0)
             throw new InvalidOperationException("This window is protected from capture.");
     }
