@@ -25,10 +25,22 @@ public sealed class WindowCaptureIntegrationTests
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            using var back = new Form { Text = "OddSnap generated capture fixture", StartPosition = FormStartPosition.Manual,
-                Bounds = new Rectangle(100, 100, 400, 300), FormBorderStyle = FormBorderStyle.None, BackColor = Color.Lime };
-            using var front = new Form { Text = "OddSnap generated occluder", StartPosition = FormStartPosition.Manual,
-                Bounds = new Rectangle(250, 160, 200, 180), FormBorderStyle = FormBorderStyle.None, BackColor = Color.Red };
+            using var back = new Form
+            {
+                Text = "OddSnap generated capture fixture",
+                StartPosition = FormStartPosition.Manual,
+                Bounds = new Rectangle(100, 100, 400, 300),
+                FormBorderStyle = FormBorderStyle.None,
+                BackColor = Color.Lime
+            };
+            using var front = new Form
+            {
+                Text = "OddSnap generated occluder",
+                StartPosition = FormStartPosition.Manual,
+                Bounds = new Rectangle(250, 160, 200, 180),
+                FormBorderStyle = FormBorderStyle.None,
+                BackColor = Color.Red
+            };
             back.Paint += (_, e) => e.Graphics.FillRectangle(Brushes.Blue, 20, 20, 60, 60);
             back.Shown += async (_, _) =>
             {
@@ -55,10 +67,11 @@ public sealed class WindowCaptureIntegrationTests
                 finally { front.Close(); back.Close(); }
             };
             Application.Run(back);
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        await finished.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
     }
 
     private static Bitmap CaptureWindowOrBaseline(nint handle, Rectangle bounds, bool softwareOnly)
