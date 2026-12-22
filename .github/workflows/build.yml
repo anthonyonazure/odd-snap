@@ -188,6 +188,9 @@ jobs:
           Add-Content -Path $env:GITHUB_OUTPUT -Value "sign_params=/fd SHA256 /f `"$pfxPath`" /p `"$env:WINDOWS_SIGN_PFX_PASSWORD`" /tr `"https://timestamp.digicert.com`" /td SHA256" -Encoding utf8
 
       - name: Publish
+        env:
+          ODDSNAP_UPDATE_REPOSITORY: ${{ github.repository }}
+          ODDSNAP_GOOGLE_CLIENT_SECRET: ${{ secrets.ODDSNAP_GOOGLE_CLIENT_SECRET }}
         run: >
           dotnet publish src/OddSnap/OddSnap.csproj
           -c Release
@@ -213,12 +216,12 @@ jobs:
 
           $packArgs = @(
             'pack',
-            '--packId', 'JasperDevs.OddSnap',
+            '--packId', '${{ github.repository == 'anthonyonazure/odd-snap' && 'AnthonyOnAzure.OddSnap' || 'JasperDevs.OddSnap' }}',
             '--packVersion', '${{ steps.version.outputs.version }}',
             '--packDir', 'publish',
             '--mainExe', 'OddSnap.exe',
             '--packTitle', 'OddSnap',
-            '--packAuthors', 'jasperdevs',
+            '--packAuthors', '${{ github.repository_owner }}',
             '--icon', 'src/OddSnap/Assets/oddsnap.ico',
             '--channel', '${{ matrix.rid }}',
             '--runtime', '${{ matrix.rid }}',
