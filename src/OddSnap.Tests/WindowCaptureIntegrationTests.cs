@@ -33,7 +33,8 @@ public sealed class WindowCaptureIntegrationTests
             {
                 Text = "OddSnap generated capture fixture",
                 StartPosition = FormStartPosition.Manual,
-                Bounds = new Rectangle(left, 100, 400, 300),
+                Bounds = new Rectangle(100, 100, 400, 300),
+                TopMost = true,
                 FormBorderStyle = decorated ? FormBorderStyle.Sizable : FormBorderStyle.None,
                 BackColor = Color.Lime
             };
@@ -42,6 +43,7 @@ public sealed class WindowCaptureIntegrationTests
                 Text = "OddSnap generated occluder",
                 StartPosition = FormStartPosition.Manual,
                 Bounds = new Rectangle(250, 160, 200, 180),
+                TopMost = true,
                 FormBorderStyle = FormBorderStyle.None,
                 BackColor = Color.Red
             };
@@ -50,6 +52,11 @@ public sealed class WindowCaptureIntegrationTests
             {
                 try
                 {
+                    // Paint the fixture before moving it partly off screen. WGC can recover
+                    // rendered backing pixels, not pixels a GDI app never painted at all.
+                    back.Update();
+                    await Task.Delay(100);
+                    back.Left = left;
                     front.Location = back.PointToScreen(new Point(150, 60));
                     front.Show(back);
                     front.Activate();
@@ -77,7 +84,9 @@ public sealed class WindowCaptureIntegrationTests
                     frontBounds.Offset(-virtualBounds.X, -virtualBounds.Y);
                     Assert.Equal(frontBounds, WindowDetector.GetFastDetectionRectAtPoint(
                         overlap, virtualBounds, OddSnap.Models.WindowDetectionMode.WindowOnly));
-                    Assert.Equal(back.Handle, WindowDetector.GetSnapshotTarget(exposed, virtualBounds)?.Handle);
+                    var exposedTarget = WindowDetector.GetSnapshotTarget(exposed, virtualBounds)?.Handle ?? 0;
+                    Assert.True(back.Handle == exposedTarget,
+                        $"Expected fixture {Describe(back.Handle)}, detected {Describe(exposedTarget)} at {exposed}.");
                     var target = WindowCaptureTarget.FromWindow(handle);
                     Assert.True(User32.SetWindowDisplayAffinity(handle, 0x11));
                     WindowDetector.SnapshotWindows(virtualBounds);
@@ -97,6 +106,15 @@ public sealed class WindowCaptureIntegrationTests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+    }
+
+    private static string Describe(nint handle)
+    {
+        var title = new char[256];
+        var name = new char[256];
+        int titleLength = User32.GetWindowTextW(handle, title, title.Length);
+        int nameLength = User32.GetClassNameW(handle, name, name.Length);
+        return $"{handle} ({new string(title, 0, titleLength)}, {new string(name, 0, nameLength)}, {Dwm.GetExtendedFrameBounds(handle)})";
     }
 
     private static Bitmap CaptureWindowOrBaseline(nint handle, Rectangle bounds, bool softwareOnly)

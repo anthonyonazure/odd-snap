@@ -43,12 +43,20 @@ internal static class WindowCapture
         Validate(target);
         if (!GraphicsCaptureSession.IsSupported())
             throw new InvalidOperationException(FailureMessage);
-        return CaptureUsingBackends(software =>
+        var result = CaptureUsingBackends(software =>
         {
-            var bitmap = CaptureCore(target, includeCursor, software ? DriverType.Warp : DriverType.Hardware);
+            var bitmap = CaptureCore(target, software ? DriverType.Warp : DriverType.Hardware);
             try { Validate(target); return bitmap; }
             catch { bitmap.Dispose(); throw; }
         }, softwareOnly);
+        try
+        {
+            // Validate window pixels before adding a cursor: a cursor alone must not
+            // make an otherwise empty/protected frame look like successful acquisition.
+            if (includeCursor) ScreenCapture.DrawCursor(result, target.Bounds);
+            return result;
+        }
+        catch { result.Dispose(); throw; }
     }
 
     internal static Bitmap CaptureUsingBackends(Func<bool, Bitmap> capture, bool softwareOnly = false)
@@ -83,7 +91,7 @@ internal static class WindowCapture
             throw new InvalidOperationException("This window is protected from capture.");
     }
 
-    private static Bitmap CaptureCore(WindowCaptureTarget target, bool includeCursor, DriverType driver)
+    private static Bitmap CaptureCore(WindowCaptureTarget target, DriverType driver)
     {
         D3D11CreateDevice(null, driver, DeviceCreationFlags.BgraSupport,
             new[] { FeatureLevel.Level_11_0, FeatureLevel.Level_10_1, FeatureLevel.Level_10_0 },
@@ -105,7 +113,7 @@ internal static class WindowCapture
                 using var pool = Direct3D11CaptureFramePool.CreateFreeThreaded(winrtDevice,
                     DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, size);
                 using var session = pool.CreateCaptureSession(item);
-                session.IsCursorCaptureEnabled = includeCursor;
+                session.IsCursorCaptureEnabled = false;
                 // Retain the system's capture indicator. Borderless requires additional consent
                 // and a newer OS; neither is needed for a one-shot capture on Windows 10 2004+.
                 session.StartCapture();
