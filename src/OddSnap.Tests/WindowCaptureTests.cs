@@ -51,17 +51,29 @@ public sealed class WindowCaptureTests
         Assert.Contains("drag an area", error.Message);
     }
 
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(255, 255, 255)]
+    [InlineData(255, 0, 0)]
+    public void SuccessfulOpaqueSolidColorFrameIsReturned(int red, int green, int blue)
+    {
+        int attempts = 0;
+        using var result = WindowCapture.CaptureUsingBackends(_ =>
+        {
+            attempts++;
+            var bitmap = new Bitmap(4, 4);
+            using (var graphics = Graphics.FromImage(bitmap)) graphics.Clear(Color.FromArgb(red, green, blue));
+            return bitmap;
+        });
+        Assert.Equal(1, attempts);
+        Assert.Equal(Color.FromArgb(red, green, blue).ToArgb(), result.GetPixel(0, 0).ToArgb());
+    }
+
     [Fact]
-    public void BlackTransparentAndUniformWhiteFramesAreRejected()
+    public void FullyTransparentFrameIsRejected()
     {
         using var bitmap = new Bitmap(4, 4);
         Assert.False(WindowCapture.HasVisibleContent(bitmap));
-        using var graphics = Graphics.FromImage(bitmap);
-        foreach (var color in new[] { Color.Black, Color.White, Color.Red })
-        {
-            graphics.Clear(color);
-            Assert.False(WindowCapture.HasVisibleContent(bitmap));
-        }
     }
 
     [Fact]
