@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Media.Effects;
+using OddSnap.Helpers;
 using OddSnap.Models;
 using OddSnap.Native;
 using OddSnap.UI;
@@ -49,12 +51,14 @@ public sealed partial class ToolbarRenderingTests
                     Directory.CreateDirectory(output);
                     foreach (var layout in Enum.GetValues<FloatingToolbarLayout>())
                     {
+                        System.Windows.Forms.Cursor.Position = new System.Drawing.Point(0, 0);
+                        await Task.Delay(100);
                         settings.FloatingToolbar.Layout = layout;
                         foreach (var colour in new[] { ToolbarColour.Default, ToolbarColour.Blue, ToolbarColour.Light, ToolbarColour.Custom, ToolbarColour.Windows })
                         {
                             settings.FloatingToolbar.Colour = colour;
                             settings.FloatingToolbar.CustomColour = "#EECC88";
-                            foreach (double opacity in new[] { 1.0, 0.65, 0.35 })
+                            foreach (double opacity in new[] { 1.0, 0.675, 0.35 })
                             {
                                 settings.FloatingToolbar.BackgroundOpacity = opacity;
                                 toolbar.Relayout();
@@ -69,8 +73,27 @@ public sealed partial class ToolbarRenderingTests
                                 });
                                 var surface = (System.Windows.Shapes.Shape)canvas.Children[0];
                                 if (colour != ToolbarColour.Default || opacity != 1)
+                                {
                                     Assert.Equal((byte)Math.Round(opacity * 255), ((SolidColorBrush)surface.Fill).Color.A);
-                                SaveRender(root, Path.Combine(output, $"{layout}-{colour}-{opacity:0.00}.png"));
+                                    Assert.All(canvas.Children.OfType<FloatingToolbarButton>(), button =>
+                                        Assert.Equal(0, ((SolidColorBrush)button.Background).Color.A));
+                                    Assert.Equal(0, ((SolidColorBrush)canvas.Resources["ToolbarTitleBackground"]).Color.A);
+                                }
+                                if (opacity < 1)
+                                {
+                                    var halo = Assert.IsType<DropShadowEffect>(canvas.Resources["ToolbarContentHalo"]);
+                                    Assert.Equal(1, halo.ShadowDepth);
+                                    Assert.Equal(0, halo.BlurRadius);
+                                    Assert.Equal(1, halo.Opacity);
+                                    Assert.Equal(ToolbarAppearance.Foreground(ToolbarAppearance.Background(settings.FloatingToolbar)) == Colors.White
+                                        ? Colors.Black : Colors.White, halo.Color);
+                                    AssertContentHalo(canvas);
+                                    var geometry = (FloatingToolbarLayoutResult)typeof(FloatingToolbarWindow)
+                                        .GetField("_layout", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(toolbar)!;
+                                    AssertUniformBackground(root, geometry, opacity);
+                                }
+                                foreach (string backdrop in new[] { "light", "dark", "busy" })
+                                    SaveRender(root, Path.Combine(output, $"{layout}-{colour}-transparency-{(1 - opacity) * 100:0.#}-{backdrop}.png"), backdrop);
                             }
                         }
                         toolbar.Left = 20;
@@ -107,14 +130,15 @@ public sealed partial class ToolbarRenderingTests
                     await Task.Run(changed);
                     await Task.Delay(100);
                     var updatedCanvas = (Canvas)((Canvas)toolbar.Content).Children[0];
-                    var updatedBrush = (SolidColorBrush)updatedCanvas.Resources["ToolbarButtonBackground"];
-                    Assert.Equal(Color.FromRgb(0x12, 0xAB, 0x34), updatedBrush.Color);
+                    var updatedBrush = (SolidColorBrush)updatedCanvas.Resources["SolidBackgroundFillColorBaseBrush"];
+                    Assert.Equal(Color.FromArgb(89, 0x12, 0xAB, 0x34), updatedBrush.Color);
                     ToolbarAppearance.Apply(updatedCanvas, settings.FloatingToolbar, highContrast: true);
                     toolbar.UpdateLayout();
                     await Task.Delay(100);
                     Assert.Equal(System.Windows.SystemColors.WindowColor, ((SolidColorBrush)updatedCanvas.Resources["SolidBackgroundFillColorBaseBrush"]).Color);
                     Assert.Equal(System.Windows.SystemColors.WindowTextColor, ((SolidColorBrush)updatedCanvas.Resources["TextFillColorPrimaryBrush"]).Color);
                     Assert.Equal(255, ((SolidColorBrush)((System.Windows.Shapes.Shape)updatedCanvas.Children[0]).Fill).Color.A);
+                    Assert.Null(updatedCanvas.Resources["ToolbarContentHalo"]);
                     SaveRender((FrameworkElement)toolbar.Content, Path.Combine(output, "high-contrast-palette.png"));
                     toolbar.Close();
                     toolbar = null;
@@ -129,11 +153,36 @@ public sealed partial class ToolbarRenderingTests
         { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        await finished.Task.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(90), TestContext.Current.CancellationToken);
         Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
     }
 
-    private static void SaveRender(FrameworkElement root, string path)
+    private static void AssertContentHalo(DependencyObject root)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is ContentPresenter presenter)
+                Assert.IsType<DropShadowEffect>(presenter.Effect);
+            AssertContentHalo(child);
+        }
+    }
+
+    private static void AssertUniformBackground(FrameworkElement root, FloatingToolbarLayoutResult geometry, double opacity)
+    {
+        var image = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        image.Render(root);
+        byte expected = (byte)Math.Round(opacity * 255);
+        foreach (var box in geometry.Buttons)
+        {
+            // Clear space inside each action button, away from its icon/text halo.
+            var pixel = new byte[4];
+            image.CopyPixels(new Int32Rect((int)box.X + 5, (int)box.Y + 3, 1, 1), pixel, 4, 0);
+            Assert.Equal(expected, pixel[3]);
+        }
+    }
+
+    private static void SaveRender(FrameworkElement root, string path, string backdrop = "busy")
     {
         int width = (int)Math.Ceiling(root.ActualWidth);
         int height = (int)Math.Ceiling(root.ActualHeight);
@@ -142,9 +191,14 @@ public sealed partial class ToolbarRenderingTests
         var composite = new DrawingVisual();
         using (var context = composite.RenderOpen())
         {
-            for (int y = 0; y < height; y += 12)
-                for (int x = 0; x < width; x += 12)
-                    context.DrawRectangle(((x + y) / 12 % 2 == 0) ? Brushes.White : Brushes.Gray, null, new Rect(x, y, 12, 12));
+            context.DrawRectangle(backdrop == "dark" ? Brushes.Black : Brushes.White, null, new Rect(0, 0, width, height));
+            if (backdrop == "busy")
+            {
+                var colours = new[] { Brushes.White, Brushes.Black, Brushes.Gold, Brushes.DeepSkyBlue, Brushes.Magenta, Brushes.LimeGreen };
+                for (int y = 0; y < height; y += 8)
+                    for (int x = 0; x < width; x += 8)
+                        context.DrawRectangle(colours[(x / 8 + y / 8 * 5) % colours.Length], null, new Rect(x, y, 8, 8));
+            }
             context.DrawImage(toolbar, new Rect(0, 0, width, height));
         }
         var image = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);

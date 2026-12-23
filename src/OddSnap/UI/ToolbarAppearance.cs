@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using Microsoft.Win32;
 using OddSnap.Models;
 using Windows.UI.ViewManagement;
@@ -13,6 +14,20 @@ namespace OddSnap.UI;
 /// <summary>Palette scoped to the floating toolbar, never the annotation overlay.</summary>
 internal static class ToolbarAppearance
 {
+    internal static readonly string[] HaloKeys = ["ToolbarContentHalo", "ToolbarHaloLeft", "ToolbarHaloUp", "ToolbarHaloDown"];
+
+    internal static FrameworkElement WrapHalo(FrameworkElement content)
+    {
+        content.SetResourceReference(UIElement.EffectProperty, HaloKeys[0]);
+        foreach (string key in HaloKeys.Skip(1))
+        {
+            var wrapper = new System.Windows.Controls.Border { Child = content };
+            wrapper.SetResourceReference(UIElement.EffectProperty, key);
+            content = wrapper;
+        }
+        return content;
+    }
+
     private static readonly UISettings WindowsSettings = new();
     public static event Action? Changed;
 
@@ -51,7 +66,13 @@ internal static class ToolbarAppearance
         return 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
     }
 
-    internal static Color Foreground(Color background) => Luminance(background) > 0.179 ? Colors.Black : Colors.White;
+    internal static Color Foreground(Color background)
+    {
+        double luminance = Luminance(background);
+        double whiteContrast = 1.05 / (luminance + 0.05);
+        double blackContrast = (luminance + 0.05) / 0.05;
+        return whiteContrast >= 4.5 || whiteContrast >= blackContrast ? Colors.White : Colors.Black;
+    }
 
     // Shift away from the foreground, retaining at least the base palette's 4.5:1 contrast.
     internal static Color StateBackground(Color background, double amount)
@@ -69,11 +90,17 @@ internal static class ToolbarAppearance
         scope.Resources.Clear();
         scope.Resources["ToolbarButtonBackground"] = Brushes.Transparent;
         scope.Resources["ToolbarTitleBackground"] = Brushes.Transparent;
+        scope.Resources["ToolbarRestingTileBrush"] = Brushes.Transparent;
+        foreach (string key in HaloKeys) scope.Resources[key] = null;
         scope.Resources["ToolbarInteractionBorder"] = Brushes.Transparent;
         scope.Resources["ToolbarHoverThickness"] = new Thickness(0);
         scope.Resources["ToolbarPressedThickness"] = new Thickness(0);
         if (!highContrast && settings.Colour == ToolbarColour.Default && settings.BackgroundOpacity == 1)
-            return; // Preserve the existing theme until the user opts in.
+        {
+            // Preserve the existing theme until the user opts in.
+            scope.Resources["ToolbarRestingTileBrush"] = scope.TryFindResource("SubtleFillColorSecondaryBrush") ?? Brushes.Transparent;
+            return;
+        }
 
         var background = highContrast ? SystemColors.WindowColor : Background(settings);
         var foreground = highContrast ? SystemColors.WindowTextColor : Foreground(background);
@@ -81,8 +108,26 @@ internal static class ToolbarAppearance
         var surface = background;
         surface.A = highContrast ? (byte)255 : (byte)Math.Round(settings.BackgroundOpacity * 255);
         scope.Resources["SolidBackgroundFillColorBaseBrush"] = Brush(surface);
-        foreach (var key in new[] { "ToolbarButtonBackground", "ToolbarTitleBackground" })
-            scope.Resources[key] = Brush(background);
+        if (!highContrast && settings.BackgroundOpacity < 1)
+        {
+            // Four zero-blur, one-pixel shadows dilate the glyph alpha in both axes.
+            // This makes a thin contrasting outline, not a rectangle behind the content.
+            double[] directions = [0, 180, 90, 270];
+            for (int i = 0; i < HaloKeys.Length; i++)
+            {
+                var halo = new DropShadowEffect
+                {
+                    Color = foreground == Colors.White ? Colors.Black : Colors.White,
+                    Direction = directions[i],
+                    ShadowDepth = 1,
+                    BlurRadius = 0,
+                    Opacity = 1,
+                    RenderingBias = RenderingBias.Quality
+                };
+                halo.Freeze();
+                scope.Resources[HaloKeys[i]] = halo;
+            }
+        }
         foreach (var key in new[] { "TextFillColorPrimaryBrush", "TextFillColorSecondaryBrush", "TextFillColorTertiaryBrush",
                      "AccentFillColorDefaultBrush", "AccentTextFillColorPrimaryBrush", "SystemFillColorCriticalBrush", "SurfaceStrokeColorFlyoutBrush" })
             scope.Resources[key] = Brush(foreground);

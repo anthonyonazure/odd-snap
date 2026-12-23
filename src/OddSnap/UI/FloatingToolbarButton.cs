@@ -64,10 +64,19 @@ internal sealed class FloatingToolbarButton : Button
         border.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
 
         var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetResourceReference(EffectProperty, "ToolbarContentHalo");
         presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, new TemplateBindingExtension(HorizontalContentAlignmentProperty));
         presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, new TemplateBindingExtension(VerticalContentAlignmentProperty));
         presenter.SetValue(FrameworkElement.MarginProperty, new TemplateBindingExtension(PaddingProperty));
-        border.AppendChild(presenter);
+        var content = presenter;
+        foreach (string key in ToolbarAppearance.HaloKeys.Skip(1))
+        {
+            var wrapper = new FrameworkElementFactory(typeof(Border));
+            wrapper.SetResourceReference(EffectProperty, key);
+            wrapper.AppendChild(content);
+            content = wrapper;
+        }
+        border.AppendChild(content);
 
         var template = new ControlTemplate(typeof(FloatingToolbarButton)) { VisualTree = border };
 

@@ -324,7 +324,7 @@ internal sealed class FloatingToolbarWindow : Window
 
         if (layout.Layout == FloatingToolbarLayout.Dial)
         {
-            button.SetResourceReference(BackgroundProperty, "SubtleFillColorSecondaryBrush");
+            button.SetResourceReference(BackgroundProperty, "ToolbarRestingTileBrush");
             button.Content = Settings.Pinned
                 ? CreateIcon("pin", box.Width * 0.42, "AccentFillColorDefaultBrush")
                 : CreateLogo(box.Width * 0.46);
@@ -375,7 +375,7 @@ internal sealed class FloatingToolbarWindow : Window
         }
 
         title.MouseLeftButtonDown += (_, e) => BeginMoveOrClick(e, openMenuOnClick: true);
-        Place(title, layout.Handle);
+        Place(ToolbarAppearance.WrapHalo(title), layout.Handle);
 
         if (layout.PinButton is { } pinBox)
         {
@@ -388,7 +388,7 @@ internal sealed class FloatingToolbarWindow : Window
                 ToolTip = CreateToolTip(Settings.Pinned ? T("Unpin") : T("Pin")),
             };
             if (Settings.Pinned)
-                pin.SetResourceReference(BackgroundProperty, "SubtleFillColorSecondaryBrush");
+                pin.SetResourceReference(BackgroundProperty, "ToolbarRestingTileBrush");
             AutomationProperties.SetName(pin, T("Pin"));
             pin.Click += (_, _) => SetPinned(!Settings.Pinned);
             Place(pin, pinBox);
@@ -465,7 +465,7 @@ internal sealed class FloatingToolbarWindow : Window
         };
         if (layout.Layout is FloatingToolbarLayout.Panel or FloatingToolbarLayout.Dial)
         {
-            button.SetResourceReference(BackgroundProperty, "SubtleFillColorSecondaryBrush");
+            button.SetResourceReference(BackgroundProperty, "ToolbarRestingTileBrush");
             button.SetResourceReference(FloatingToolbarButton.HoverBackgroundProperty, "ControlFillColorSecondaryBrush");
         }
 

@@ -740,8 +740,18 @@
                             <TextBlock Text="Background transparency" Style="{StaticResource SettingTitle}"/>
                             <Slider x:Name="ToolbarTransparencySlider" Minimum="0" Maximum="65" TickFrequency="5" IsSnapToTickEnabled="True" Margin="0,8,0,8" AutomationProperties.Name="Background transparency" ValueChanged="ToolbarTransparency_Changed"/>
                             <TextBlock x:Name="ToolbarTransparencyLabel" Style="{StaticResource SettingDescription}"/>
-                            <TextBlock Text="Live preview. Buttons stay solid for readability. Windows high contrast overrides these colours and transparency." Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,8,0,8"/>
-                            <Border Background="#888888" Padding="16" CornerRadius="8">
+                            <TextBlock Text="Live preview. The whole background fades evenly; icons and labels stay opaque with a contrasting halo. Windows high contrast overrides these colours and transparency." Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,8,0,8"/>
+                            <Border Padding="16" CornerRadius="8">
+                                <Border.Background>
+                                    <DrawingBrush TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">
+                                        <DrawingBrush.Drawing>
+                                            <DrawingGroup>
+                                                <GeometryDrawing Brush="#DDDDDD" Geometry="M0,0 H16 V16 H0 Z"/>
+                                                <GeometryDrawing Brush="#888888" Geometry="M0,0 H8 V8 H0 Z M8,8 H16 V16 H8 Z"/>
+                                            </DrawingGroup>
+                                        </DrawingBrush.Drawing>
+                                    </DrawingBrush>
+                                </Border.Background>
                                 <StackPanel x:Name="ToolbarPreviewHost"/>
                             </Border>
                         </StackPanel>

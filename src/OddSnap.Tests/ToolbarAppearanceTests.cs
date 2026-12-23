@@ -12,12 +12,21 @@ namespace OddSnap.Tests;
 public sealed class ToolbarAppearanceTests
 {
     [Fact]
-    public void CandidateVersionUpgradesClipboardSix()
+    public void CandidateVersionUpgradesPreviousCandidates()
     {
         var version = typeof(AppSettings).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
             .Cast<System.Reflection.AssemblyInformationalVersionAttribute>().Single().InformationalVersion;
         Assert.True(NuGet.Versioning.NuGetVersion.Parse(version) > NuGet.Versioning.NuGetVersion.Parse("0.9.2-clipboard.6"));
+        Assert.True(NuGet.Versioning.NuGetVersion.Parse(version) > NuGet.Versioning.NuGetVersion.Parse("0.9.2-toolbar.1"));
     }
+
+    [Theory]
+    [InlineData(0, 120, 212, true)]
+    [InlineData(0, 0, 0, true)]
+    [InlineData(255, 255, 255, false)]
+    [InlineData(238, 204, 136, false)]
+    public void PreferWhiteWhenItMeetsTextContrast(byte r, byte g, byte b, bool white)
+        => Assert.Equal(white ? Colors.White : Colors.Black, ToolbarAppearance.Foreground(Color.FromRgb(r, g, b)));
 
     [Fact]
     public void OlderSettingsKeepExistingAppearanceAndWindowSelection()

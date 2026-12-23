@@ -5,14 +5,17 @@ Settings → Capture toolbar now includes **Toolbar colour**, **Choose custom co
 Custom and Match Windows. Match Windows reads the Windows accent through UISettings and
 listens for colour changes. Both the toolbar and settings preview dispatch notifications
 to their owning UI thread and unsubscribe on closure. Transparency ranges from 0% to 65%:
-the outer surface stays at least 35% opaque and hit-testable. Buttons and the title retain
-solid backing, so labels and icons remain opaque and readable over arbitrary desktop content.
+the entire background, including behind resting buttons and the title, stays at least 35%
+opaque and hit-testable. Resting controls have no separate solid tile. Icons and labels stay
+fully opaque with a thin contrasting outline whenever the background is see-through. The
+outline follows glyph alpha using one-pixel shadows in both axes; it never fills a tile.
 The same scoped palette serves horizontal, vertical, dial and panel layouts. The default
 colour at zero transparency preserves the existing theme. High contrast uses opaque Windows
 system colours instead of the custom palette. No window-level Opacity is applied.
 
-Black or white foreground is chosen by relative luminance for at least 4.5:1 contrast;
-hover and pressed colours move away from that foreground. Interaction outlines distinguish
+White foreground is preferred whenever it reaches 4.5:1 against the chosen colour (including
+Windows blue #0078D4); otherwise the higher-contrast black/white choice is used. Hover and
+pressed controls may show a tile, with colours moving away from that foreground. Interaction outlines distinguish
 hover, pressed and disabled controls, including in high contrast. Floating buttons deliberately
 remain non-focusable so clicking them does not steal the capture target. Settings controls retain
 the normal keyboard focus visuals. Capture exclusion, topmost, drag and resize code is retained.
@@ -37,9 +40,10 @@ Rendering uses its own Windows runner so synthetic mouse input cannot affect the
 tests' foreground-window eligibility in a subsequent test process.
 The toolbar fixture opens actual WPF windows on the disposable runner, verifies nonactivation,
 capture exclusion and topmost state, and renders their laid-out visual trees with RenderTargetBitmap.
-The PNGs are composited on a checkerboard to reveal transparency; these are WPF renders, not
+The PNGs are composited on white, black and a busy coloured pattern; these are WPF renders, not
 desktop screen grabs. They cover all four layouts, default/blue/light/custom/Windows colours,
-and 0%, 35%, 65% transparency. Mouse input on the runner exercises hover and pressed states;
+and 0%, 32.5% (half the maximum), 65% transparency. Pixel assertions check the same background
+alpha inside every action button, and visual-tree checks verify content outlines. Mouse input on the runner exercises hover and pressed states;
 disabled-state renders are also saved for every layout. A background-thread notification exercises the real subscribers.
 High-contrast resource selection is checked by supplying the high-contrast flag to the palette;
 this does not toggle the runner's actual Windows accessibility setting.
