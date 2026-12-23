@@ -219,6 +219,7 @@ public sealed class AppSettings
     public WindowDetectionMode WindowDetection { get; set; } = WindowDetectionMode.WindowOnly;
     public CaptureDockSide CaptureDockSide { get; set; } = CaptureDockSide.Top;
     public ScrollingCaptureMode ScrollingCaptureMode { get; set; } = ScrollingCaptureMode.Automatic;
+    public bool CaptureUnfocusedWindows { get; set; } = true;
     public int CaptureDelaySeconds { get; set; }
     public bool SaveHistory { get; set; } = true;
     public bool MuteSounds { get; set; }

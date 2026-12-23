@@ -1,0 +1,126 @@
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using OddSnap.Models;
+using OddSnap.Native;
+using OddSnap.UI;
+using Xunit;
+using Color = System.Windows.Media.Color;
+using Brushes = System.Windows.Media.Brushes;
+
+namespace OddSnap.Tests;
+
+[Collection("Isolated window capture")]
+public sealed class ToolbarRenderingTests
+{
+    [Fact]
+    public async Task RenderAllLayoutsAndRefreshFromBackgroundThread()
+    {
+        Assert.SkipUnless(Environment.GetEnvironmentVariable("ODDSNAP_IT_WINDOW_CAPTURE") == "1"
+            && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true"
+            && Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted",
+            "Toolbar rendering runs only on the disposable Windows CI runner.");
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            using var host = new System.Windows.Forms.Form { Text = "Toolbar test host" };
+            host.Shown += async (_, _) =>
+            {
+                FloatingToolbarWindow? toolbar = null;
+                try
+                {
+                    System.Windows.Application.ResourceAssembly = typeof(App).Assembly;
+                    var settings = new AppSettings();
+                    toolbar = new FloatingToolbarWindow(settings);
+                    toolbar.Resources.MergedDictionaries.Add(new Wpf.Ui.Markup.ThemesDictionary { Theme = Wpf.Ui.Appearance.ApplicationTheme.Dark });
+                    host.Activate();
+                    var foreground = User32.GetForegroundWindow();
+                    toolbar.ShowToolbar();
+                    await Task.Delay(150);
+                    Assert.Equal(foreground, User32.GetForegroundWindow());
+                    Assert.True(toolbar.IsExcludedFromCapture);
+                    Assert.True(toolbar.Topmost);
+                    Assert.Equal(1, toolbar.Opacity); // Never fade the window and its labels.
+                    string output = Path.Combine(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE")!, "artifacts", "toolbar-screenshots");
+                    Directory.CreateDirectory(output);
+                    foreach (var layout in Enum.GetValues<FloatingToolbarLayout>())
+                    {
+                        settings.FloatingToolbar.Layout = layout;
+                        foreach (var colour in new[] { ToolbarColour.Default, ToolbarColour.Blue, ToolbarColour.Light, ToolbarColour.Custom, ToolbarColour.Windows })
+                        {
+                            settings.FloatingToolbar.Colour = colour;
+                            settings.FloatingToolbar.CustomColour = "#EECC88";
+                            foreach (double opacity in new[] { 1.0, 0.65, 0.35 })
+                            {
+                                settings.FloatingToolbar.BackgroundOpacity = opacity;
+                                toolbar.Relayout();
+                                toolbar.UpdateLayout();
+                                var root = (FrameworkElement)toolbar.Content;
+                                var canvas = (Canvas)((Canvas)root).Children[0];
+                                Assert.All(canvas.Children.OfType<FloatingToolbarButton>(), button =>
+                                {
+                                    Assert.False(button.Focusable);
+                                    Assert.False(button.IsTabStop);
+                                    Assert.Equal(1, button.Opacity);
+                                });
+                                var surface = (System.Windows.Shapes.Shape)canvas.Children[0];
+                                if (colour != ToolbarColour.Default || opacity != 1)
+                                    Assert.Equal((byte)Math.Round(opacity * 255), ((SolidColorBrush)surface.Fill).Color.A);
+                                SaveRender(root, Path.Combine(output, $"{layout}-{colour}-{opacity:0.00}.png"));
+                            }
+                        }
+                    }
+                    // Invoke the same event subscribers as UISettings, on a worker thread.
+                    settings.FloatingToolbar.Colour = ToolbarColour.Custom;
+                    settings.FloatingToolbar.CustomColour = "#12AB34";
+                    var changed = (Action)typeof(ToolbarAppearance).GetField("Changed", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+                    await Task.Run(changed);
+                    await Task.Delay(100);
+                    var updatedCanvas = (Canvas)((Canvas)toolbar.Content).Children[0];
+                    var updatedBrush = (SolidColorBrush)updatedCanvas.Resources["ToolbarButtonBackground"];
+                    Assert.Equal(Color.FromRgb(0x12, 0xAB, 0x34), updatedBrush.Color);
+                    ToolbarAppearance.Apply(updatedCanvas, settings.FloatingToolbar, highContrast: true);
+                    Assert.Equal(System.Windows.SystemColors.WindowColor, ((SolidColorBrush)updatedCanvas.Resources["SolidBackgroundFillColorBaseBrush"]).Color);
+                    Assert.Equal(System.Windows.SystemColors.WindowTextColor, ((SolidColorBrush)updatedCanvas.Resources["TextFillColorPrimaryBrush"]).Color);
+                    SaveRender((FrameworkElement)toolbar.Content, Path.Combine(output, "high-contrast-palette.png"));
+                    toolbar.Close();
+                    toolbar = null;
+                    await Task.Run(changed); // A queued notification after closure must be harmless.
+                    finished.TrySetResult();
+                }
+                catch (Exception ex) { finished.TrySetException(ex); }
+                finally { toolbar?.Close(); host.Close(); }
+            };
+            System.Windows.Forms.Application.Run(host);
+        })
+        { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+        Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
+    }
+
+    private static void SaveRender(FrameworkElement root, string path)
+    {
+        int width = (int)Math.Ceiling(root.ActualWidth);
+        int height = (int)Math.Ceiling(root.ActualHeight);
+        var toolbar = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        toolbar.Render(root); // Actual laid-out WPF tree, not a mock or a drawing of the toolbar.
+        var composite = new DrawingVisual();
+        using (var context = composite.RenderOpen())
+        {
+            for (int y = 0; y < height; y += 12)
+                for (int x = 0; x < width; x += 12)
+                    context.DrawRectangle(((x + y) / 12 % 2 == 0) ? Brushes.White : Brushes.Gray, null, new Rect(x, y, 12, 12));
+            context.DrawImage(toolbar, new Rect(0, 0, width, height));
+        }
+        var image = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        image.Render(composite);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        using var file = File.Create(path);
+        encoder.Save(file);
+    }
+}

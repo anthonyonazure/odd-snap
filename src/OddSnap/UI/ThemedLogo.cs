@@ -11,6 +11,7 @@ public static class ThemedLogo
     private const string WordmarkPath = "pack://application:,,,/Assets/oddsnap_wordmark.png";
 
     public static ImageSource Square(int size) => Render(SquarePath, size, size, Theme.TextPrimary);
+    internal static ImageSource Square(int size, MediaColor colour) => Render(SquarePath, size, size, colour);
 
     public static ImageSource Wordmark(int width, int height) => Render(WordmarkPath, width, height, Theme.TextPrimary);
 

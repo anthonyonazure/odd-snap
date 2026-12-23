@@ -88,9 +88,11 @@ internal sealed class FloatingToolbarWindow : Window
             ShowMenu();
         };
         Theme.Changed += OnThemeChanged;
+        ToolbarAppearance.Changed += OnThemeChanged;
         Closed += (_, _) =>
         {
             Theme.Changed -= OnThemeChanged;
+            ToolbarAppearance.Changed -= OnThemeChanged;
             _source?.RemoveHook(WndProc);
         };
     }
@@ -145,6 +147,7 @@ internal sealed class FloatingToolbarWindow : Window
     /// <summary>Rebuilds the buttons from settings (layout, buttons, size, pin, language, theme).</summary>
     public void Relayout()
     {
+        ToolbarAppearance.Apply(_canvas, Settings);
         var actions = FloatingToolbarActions.Resolve(Settings.ButtonIds);
         var (maxWidth, maxHeight) = GetWorkAreaInDips();
         var layout = FloatingToolbarGeometry.Compute(
@@ -284,7 +287,11 @@ internal sealed class FloatingToolbarWindow : Window
         return IntPtr.Zero;
     }
 
-    private void OnThemeChanged() => Dispatcher.BeginInvoke(Relayout);
+    private void OnThemeChanged()
+    {
+        if (!Dispatcher.HasShutdownStarted)
+            Dispatcher.BeginInvoke(() => { if (IsVisible) Relayout(); });
+    }
 
     // ─── Building the visuals ──────────────────────────────────────────
 
@@ -362,6 +369,7 @@ internal sealed class FloatingToolbarWindow : Window
                 TextTrimming = TextTrimming.CharacterEllipsis,
             };
             text.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+            text.SetResourceReference(TextBlock.BackgroundProperty, "ToolbarTitleBackground");
             title.Children.Add(text);
         }
 
@@ -532,12 +540,16 @@ internal sealed class FloatingToolbarWindow : Window
         };
     }
 
-    private static FrameworkElement CreateLogo(double size)
+    private FrameworkElement CreateLogo(double size)
     {
         int pixels = Math.Max(16, (int)Math.Ceiling(size * 2));
         return new System.Windows.Controls.Image
         {
-            Source = ThemedLogo.Square(pixels),
+            Source = SystemParameters.HighContrast
+                ? ThemedLogo.Square(pixels, System.Windows.SystemColors.WindowTextColor)
+                : Settings.Colour == ToolbarColour.Default && Settings.BackgroundOpacity == 1
+                    ? ThemedLogo.Square(pixels)
+                    : ThemedLogo.Square(pixels, ToolbarAppearance.Foreground(ToolbarAppearance.Background(Settings))),
             Width = size,
             Height = size,
             IsHitTestVisible = false,

@@ -32,7 +32,7 @@ internal sealed class FloatingToolbarButton : Button
         BorderThickness = new Thickness(0);
         HorizontalContentAlignment = System.Windows.HorizontalAlignment.Center;
         VerticalContentAlignment = VerticalAlignment.Center;
-        Background = System.Windows.Media.Brushes.Transparent;
+        SetResourceReference(BackgroundProperty, "ToolbarButtonBackground");
         SetResourceReference(HoverBackgroundProperty, "SubtleFillColorSecondaryBrush");
         SetResourceReference(PressedBackgroundProperty, "SubtleFillColorTertiaryBrush");
     }
@@ -60,6 +60,7 @@ internal sealed class FloatingToolbarButton : Button
         var border = new FrameworkElementFactory(typeof(Border), "Bd");
         border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(BackgroundProperty));
         border.SetValue(Border.CornerRadiusProperty, new TemplateBindingExtension(CornerRadiusProperty));
+        border.SetResourceReference(Border.BorderBrushProperty, "ToolbarInteractionBorder");
         border.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
 
         var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
@@ -71,6 +72,7 @@ internal sealed class FloatingToolbarButton : Button
         var template = new ControlTemplate(typeof(FloatingToolbarButton)) { VisualTree = border };
 
         var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(Border.BorderThicknessProperty, new DynamicResourceExtension("ToolbarHoverThickness"), "Bd"));
         hover.Setters.Add(new Setter(
             Border.BackgroundProperty,
             new System.Windows.Data.Binding(nameof(HoverBackground)) { RelativeSource = RelativeSource.TemplatedParent },
@@ -78,11 +80,17 @@ internal sealed class FloatingToolbarButton : Button
         template.Triggers.Add(hover);
 
         var pressed = new Trigger { Property = IsPressedProperty, Value = true };
+        pressed.Setters.Add(new Setter(Border.BorderThicknessProperty, new DynamicResourceExtension("ToolbarPressedThickness"), "Bd"));
         pressed.Setters.Add(new Setter(
             Border.BackgroundProperty,
             new System.Windows.Data.Binding(nameof(PressedBackground)) { RelativeSource = RelativeSource.TemplatedParent },
             "Bd"));
         template.Triggers.Add(pressed);
+
+        var disabled = new Trigger { Property = IsEnabledProperty, Value = false };
+        disabled.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(1), "Bd"));
+        disabled.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("ToolbarDisabledBrush"), "Bd"));
+        template.Triggers.Add(disabled);
 
         template.Seal();
         return template;

@@ -147,7 +147,7 @@ public static class WindowDetector
     }
 
     /// <summary>Builds a short-lived z-order snapshot for non-blocking overlay hover detection.</summary>
-    public static void SnapshotWindows(Rectangle virtualBounds)
+    public static void SnapshotWindows(Rectangle virtualBounds, IntPtr? allowedWindow = null)
     {
         var windows = new List<SnapshotWindow>();
         var seen = new HashSet<IntPtr>();
@@ -158,6 +158,8 @@ public static class WindowDetector
                 return true;
 
             var hit = TryGetWindowRect(hwnd, null, virtualBounds, out var rect);
+            if (hit == WindowHitResult.Snappable && allowedWindow.HasValue && hwnd != allowedWindow.Value)
+                hit = WindowHitResult.Blocked;
             if (hit != WindowHitResult.PassThrough && rect.Width > 0 && rect.Height > 0)
                 windows.Add(new SnapshotWindow(rect, hit, WindowCaptureTarget.FromWindow(hwnd)));
 

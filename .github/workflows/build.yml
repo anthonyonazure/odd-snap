@@ -38,8 +38,21 @@ jobs:
       - name: Build solution (Debug)
         run: dotnet build OddSnap.sln -c Debug --no-restore -warnaserror
 
-      - name: Run tests
-        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --logger "console;verbosity=normal"
+      - name: Run changed toolbar and focus tests
+        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName~ToolbarAppearanceTests|FullyQualifiedName~ToolbarRenderingTests|FullyQualifiedName~FocusedWindowSelectionTests" --logger "console;verbosity=normal"
+        env:
+          ODDSNAP_IT_WINDOW_CAPTURE: "1"
+
+      - name: Upload rendered toolbar screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolbar-screenshots
+          path: artifacts/toolbar-screenshots/
+          if-no-files-found: error
+
+      - name: Run remaining tests (full suite, without repeating the changed tests)
+        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName!~ToolbarAppearanceTests&FullyQualifiedName!~ToolbarRenderingTests&FullyQualifiedName!~FocusedWindowSelectionTests" --logger "console;verbosity=normal"
         env:
           # The runner has a real logon session, so the Credential Manager round trip for cloud
           # destination secrets runs here (it writes and removes test-only credentials).
