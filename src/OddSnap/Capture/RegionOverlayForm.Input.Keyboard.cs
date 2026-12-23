@@ -14,6 +14,7 @@ public sealed partial class RegionOverlayForm
             Cancel();
             return true;
         }
+        if (_windowCapturePending) return true;
         if (_flyoutOpen && TryHandleAnnotationToolHotkey(keyData & Keys.KeyCode))
         {
             CloseMoreToolsDropdown();
@@ -26,6 +27,7 @@ public sealed partial class RegionOverlayForm
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        if (_windowCapturePending && e.KeyCode != Keys.Escape) return;
         if (e.KeyCode == Keys.Escape)
         {
             e.SuppressKeyPress = true;

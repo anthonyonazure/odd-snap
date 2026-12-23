@@ -46,6 +46,7 @@ jobs:
           ODDSNAP_IT_CREDENTIAL_MANAGER: "1"
           # This is a disposable runner, never a workstation or the Cloud PC.
           ODDSNAP_IT_CLIPBOARD: "1"
+          ODDSNAP_IT_WINDOW_CAPTURE: "1"
 
   # OddSnap for macOS (src/OddSnap.Mac) lives in its own solution so the Windows jobs above are
   # untouched. It builds, tests and packages unsigned (ad hoc) app bundles for both Mac chips.

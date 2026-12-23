@@ -12,7 +12,7 @@ public static class WindowDetector
 {
     private sealed record WindowSnapshot(Rectangle VirtualBounds, SnapshotWindow[] Windows);
 
-    private readonly record struct SnapshotWindow(Rectangle Rect, WindowHitResult Hit);
+    private readonly record struct SnapshotWindow(Rectangle Rect, WindowHitResult Hit, WindowCaptureTarget Target);
 
     private enum WindowHitResult
     {
@@ -129,6 +129,23 @@ public static class WindowDetector
         return true;
     }
 
+    // The same frozen z-order and HWND identity drive hover and click. Never search through
+    // an ineligible foreground window for a capturable window behind it.
+    internal static WindowCaptureTarget? GetSnapshotTarget(Point point, Rectangle bounds)
+    {
+        lock (SnapshotLock)
+        {
+            if (_snapshot is null || _snapshot.VirtualBounds != bounds)
+                return null;
+            foreach (var window in _snapshot.Windows)
+            {
+                if (window.Rect.Contains(point))
+                    return window.Hit == WindowHitResult.Snappable ? window.Target : null;
+            }
+            return null;
+        }
+    }
+
     /// <summary>Builds a short-lived z-order snapshot for non-blocking overlay hover detection.</summary>
     public static void SnapshotWindows(Rectangle virtualBounds)
     {
@@ -142,7 +159,7 @@ public static class WindowDetector
 
             var hit = TryGetWindowRect(hwnd, null, virtualBounds, out var rect);
             if (hit != WindowHitResult.PassThrough && rect.Width > 0 && rect.Height > 0)
-                windows.Add(new SnapshotWindow(rect, hit));
+                windows.Add(new SnapshotWindow(rect, hit, WindowCaptureTarget.FromWindow(hwnd)));
 
             return true;
         }, IntPtr.Zero);
@@ -254,6 +271,9 @@ public static class WindowDetector
             screenRect.Width,
             screenRect.Height);
 
+        if (User32.GetWindowDisplayAffinity(hwnd, out uint affinity) && affinity != 0)
+            return WindowHitResult.Blocked;
+
         if (!IsSnappableWindowCandidate(style, exStyle, className, title))
             return IsPassThroughWindowCandidate(exStyle, className)
                 ? WindowHitResult.PassThrough
@@ -266,10 +286,8 @@ public static class WindowDetector
 
     private static IntPtr NormalizeTopLevelWindowForHitTest(IntPtr hwnd)
     {
-        IntPtr rootOwner = User32.GetAncestor(hwnd, User32.GA_ROOTOWNER);
-        if (rootOwner != IntPtr.Zero)
-            return rootOwner;
-
+        // Owned dialogs are independent top-level windows; never resolve them to
+        // an owner underneath the pointer while the snapshot is being prepared.
         IntPtr root = User32.GetAncestor(hwnd, User32.GA_ROOT);
         return root != IntPtr.Zero ? root : hwnd;
     }
@@ -319,10 +337,9 @@ public static class WindowDetector
 
     internal static bool IsPassThroughWindowCandidate(int exStyle, string className)
     {
-        if ((exStyle & User32.WS_EX_TRANSPARENT) != 0)
-            return true;
-
-        return IgnoredWindowClasses.Any(ignored => string.Equals(ignored, className, StringComparison.OrdinalIgnoreCase));
+        // Even hit-test-transparent windows can paint over another window.
+        // Menus, tooltips and shell surfaces occupy pixels: block selection underneath.
+        return false;
     }
 
     internal static Rectangle ChoosePreferredBounds(Rectangle dwmRect, Rectangle rawRect)
@@ -347,11 +364,7 @@ public static class WindowDetector
 
     private static Rectangle GetSnappableBounds(IntPtr hwnd)
     {
-        var dwmRect = Dwm.GetExtendedFrameBounds(hwnd);
-        if (!User32.GetWindowRect(hwnd, out var rawRect))
-            return dwmRect;
-
-        return ChoosePreferredBounds(dwmRect, rawRect.ToRectangle());
+        return Dwm.GetExtendedFrameBounds(hwnd);
     }
 
     private static string GetWindowTitle(IntPtr hwnd)

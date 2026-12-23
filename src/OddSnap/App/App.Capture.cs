@@ -359,37 +359,27 @@ public partial class App
         }
     }
 
-    private void CaptureActiveWindowNow()
+    private async void CaptureActiveWindowNow()
     {
         Bitmap? bmp = null;
         try
         {
             var bounds = ScreenCapture.GetVirtualScreenBounds();
             var hwnd = Native.User32.GetForegroundWindow();
-            if (!WindowDetector.TryGetCapturableWindowBounds(hwnd, bounds, out var windowRect, out var failureMessage))
+            if (!WindowDetector.TryGetCapturableWindowBounds(hwnd, bounds, out _, out var failureMessage))
             {
                 ResetCapturing();
                 ToastWindow.ShowError("Capture error", failureMessage);
                 return;
             }
 
-            var captureRegion = new Rectangle(
-                windowRect.Left + bounds.X,
-                windowRect.Top + bounds.Y,
-                windowRect.Width,
-                windowRect.Height);
-            captureRegion.Intersect(bounds);
-
-            if (captureRegion.Width <= 1 || captureRegion.Height <= 1)
-            {
-                ResetCapturing();
-                ToastWindow.ShowError("Capture error", "Active window is out of bounds. Use region capture or move the window onscreen.");
-                return;
-            }
-
-            bmp = ScreenCapture.CaptureRegion(captureRegion, _settingsService!.Settings.ShowCursor);
+            var target = WindowCaptureTarget.FromWindow(hwnd);
+            bool includeCursor = _settingsService!.Settings.ShowCursor;
+            string? notice = null;
+            bmp = await Task.Run(() => WindowCapture.Capture(target, includeCursor, notice: message => notice = message));
             HandleCaptureResult(bmp);
             bmp = null;
+            if (notice is not null) ToastWindow.Show(ToastSpec.WindowCaptureNotice(notice));
         }
         catch (Exception ex)
         {
@@ -494,6 +484,7 @@ public partial class App
                 isEditor ? WindowDetectionMode.Off : _settingsService!.Settings.WindowDetection,
                 _settingsService!.Settings.CenterSelectionAspectRatio)
             {
+                IncludeWindowCursor = _settingsService!.Settings.ShowCursor,
                 ShowCrosshairGuides = _settingsService!.Settings.ShowCrosshairGuides,
                 DetectWindows = !isEditor && _settingsService.Settings.DetectWindows,
                 EditorBounds = editorRect,
@@ -524,6 +515,12 @@ public partial class App
                 }
             };
 
+            overlay.WindowCaptureFailed += message => TryPostToAppDispatcher(
+                () => ToastWindow.ShowError("Window capture unavailable", message),
+                DispatcherPriority.Normal, "capture.window-failed");
+            overlay.WindowCaptureNotice += message => TryPostToAppDispatcher(
+                () => ToastWindow.Show(ToastSpec.WindowCaptureNotice(message)),
+                DispatcherPriority.Normal, "capture.window-notice");
             overlay.RegionSelected += sel =>
             {
                 overlay.Hide();
@@ -533,8 +530,7 @@ public partial class App
                     var inside = Rectangle.Intersect(sel, editorRect);
                     sel = inside.Width > 1 && inside.Height > 1 ? inside : editorRect;
                 }
-                using var annotated = overlay.RenderAnnotatedBitmap();
-                var cropped = ScreenCapture.CropRegion(annotated, sel);
+                var cropped = overlay.RenderCaptureRegion(sel);
                 overlay.Close();
                 if (!isEditor)
                 {
@@ -563,8 +559,7 @@ public partial class App
             overlay.OcrRegionSelected += sel =>
             {
                 overlay.Hide();
-                using var annotated = overlay.RenderAnnotatedBitmap();
-                var cropped = ScreenCapture.CropRegion(annotated, sel);
+                var cropped = overlay.RenderCaptureRegion(sel);
                 overlay.Close();
                 HandleOcrResult(cropped);
             };
@@ -573,8 +568,7 @@ public partial class App
             {
                 overlay.Hide();
                 SoundService.PlayScanSound();
-                using var annotated = overlay.RenderAnnotatedBitmap();
-                var scanned = ScreenCapture.CropRegion(annotated, sel);
+                var scanned = overlay.RenderCaptureRegion(sel);
                 overlay.Close();
                 if (!TryPostToAppDispatcherAsync(async () =>
                 {
@@ -631,8 +625,7 @@ public partial class App
             overlay.StickerRegionSelected += sel =>
             {
                 overlay.Hide();
-                using var annotated = overlay.RenderAnnotatedBitmap();
-                var sticker = ScreenCapture.CropRegion(annotated, sel);
+                var sticker = overlay.RenderCaptureRegion(sel);
                 overlay.Close();
 
                 if (!TryPostToAppDispatcherAsync(async () =>
@@ -674,8 +667,7 @@ public partial class App
             overlay.UpscaleRegionSelected += sel =>
             {
                 overlay.Hide();
-                using var annotated = overlay.RenderAnnotatedBitmap();
-                var upscaled = ScreenCapture.CropRegion(annotated, sel);
+                var upscaled = overlay.RenderCaptureRegion(sel);
                 overlay.Close();
 
                 if (!TryPostToAppDispatcherAsync(async () =>

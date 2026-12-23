@@ -39,6 +39,11 @@ internal sealed record ToastSpec
         FilePath = filePath
     };
 
+    // Saving/copying can immediately show its own toast. Keep the capture notice
+    // until dismissed so that the normal result cannot silently replace it.
+    public static ToastSpec WindowCaptureNotice(string message) =>
+        Standard("Window capture notice", message) with { AutoPin = true, SuppressSound = true };
+
     public static ToastSpec Uploaded(string url, string filePath, bool hasHistoryEntry) =>
         Standard("Uploaded", hasHistoryEntry
             ? "Upload link available in History. Click to open."

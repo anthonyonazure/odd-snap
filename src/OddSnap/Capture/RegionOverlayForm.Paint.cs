@@ -91,13 +91,30 @@ public sealed partial class RegionOverlayForm
         if (_mode == CaptureMode.ColorPicker)
             return; // magnifier is its own layered window, overlay stays static
 
-        if (isSelectionMode && !_isSelecting && !_hasSelection && _autoDetectActive && _autoDetectRect.Width > 0)
+        if (isSelectionMode && HasFrozenEdits && !_isSelecting && ClientSize.Width > 48)
+        {
+            var editedHint = new Rectangle(12, 12, Math.Min(460, ClientSize.Width - 24), 26);
+            g.FillRectangle(Brushes.Black, editedHint);
+            TextRenderer.DrawText(g, "Edited screenshot: drag an area, or click to save.", Font,
+                editedHint, Color.White, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+
+        if (isSelectionMode && EffectiveWindowDetectionMode != WindowDetectionMode.Off && !_isSelecting && !_hasSelection && _autoDetectActive && _autoDetectRect.Width > 0)
         {
             // Clamp the rect so dashes stay within the visible client area
             var drawRect = ClampRectToClient(_autoDetectRect);
             if (drawRect.Width > 0 && drawRect.Height > 0)
             {
                 SelectionFrameRenderer.DrawRectangle(g, drawRect);
+                if (_mode != CaptureMode.Center && drawRect.Width >= 260 && drawRect.Height >= 40)
+                {
+                    var hintBounds = new Rectangle(drawRect.X + 6, drawRect.Y + 6,
+                        Math.Min(380, drawRect.Width - 12), 26);
+                    g.FillRectangle(Brushes.Black, hintBounds);
+                    TextRenderer.DrawText(g, _windowCapturePending ? "Capturing window…" :
+                        "Click: live window · Drag: frozen area", Font, hintBounds, Color.White,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                }
             }
             _lastAutoDetectRect = _autoDetectRect;
         }

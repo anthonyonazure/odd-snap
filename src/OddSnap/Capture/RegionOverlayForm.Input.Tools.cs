@@ -31,6 +31,7 @@ public sealed partial class RegionOverlayForm
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
+        if (_windowCapturePending) return;
         if (HandleColorPickerDrag(e.Location) || HandleTextStyleSliderDrag(e.Location))
             return;
 
@@ -561,9 +562,9 @@ public sealed partial class RegionOverlayForm
         return length;
     }
 
-    protected override void OnMouseUp(MouseEventArgs e)
+    protected override async void OnMouseUp(MouseEventArgs e)
     {
-        if (e.Button != MouseButtons.Left) return;
+        if (_windowCapturePending || e.Button != MouseButtons.Left) return;
         if (EndColorPickerDrag() || EndTextStyleSliderDrag()) return;
         if (_isSelecting && IsRegionSelectionDragMode(_mode))
         {
@@ -703,11 +704,10 @@ public sealed partial class RegionOverlayForm
                 }
                 else if (!_hasDragged)
                 {
-                    if (_windowDetectionMode != WindowDetectionMode.Off)
+                    if (EffectiveWindowDetectionMode != WindowDetectionMode.Off)
                     {
                         var detectedAtRelease = ResolveClickAutoDetectRect(e.Location);
-                        if (detectedAtRelease.Width > 0 && detectedAtRelease.Height > 0)
-                            _autoDetectRect = detectedAtRelease;
+                        _autoDetectRect = detectedAtRelease;
                     }
                     else
                     {
@@ -720,6 +720,42 @@ public sealed partial class RegionOverlayForm
                     var clickRect = (_autoDetectRect.Width > 0 && _autoDetectRect.Height > 0)
                         ? _autoDetectRect
                         : new Rectangle(0, 0, _screenshot.Width, _screenshot.Height);
+                    if (EffectiveWindowDetectionMode != WindowDetectionMode.Off && EditorBounds.IsEmpty)
+                    {
+                        var target = WindowDetector.GetSnapshotTarget(e.Location, _virtualBounds);
+                        if (target is { } window)
+                        {
+                            _windowCapturePending = true;
+                            Invalidate();
+                            try
+                            {
+                                string? notice = null;
+                                var captured = await Task.Run(() => WindowCapture.Capture(window, IncludeWindowCursor,
+                                    notice: message => notice = message));
+                                if (IsDisposed || Disposing) { captured.Dispose(); return; }
+                                _capturedWindow = captured;
+                                if (notice is not null) WindowCaptureNotice?.Invoke(notice);
+                                clickRect = new Rectangle(window.Bounds.X - _virtualBounds.X,
+                                    window.Bounds.Y - _virtualBounds.Y, captured.Width, captured.Height);
+                            }
+                            catch (Exception ex)
+                            {
+                                if (!IsDisposed && !Disposing)
+                                {
+                                    WindowCaptureFailed?.Invoke(ex.Message);
+                                    Cancel();
+                                }
+                                return;
+                            }
+                            finally { _windowCapturePending = false; }
+                        }
+                        else if (!_autoDetectRect.IsEmpty)
+                        {
+                            WindowCaptureFailed?.Invoke("The selected window is no longer available. Try again or drag an area.");
+                            Cancel();
+                            return;
+                        }
+                    }
                     if (isOcr) OcrRegionSelected?.Invoke(clickRect);
                     else if (isScan) ScanRegionSelected?.Invoke(clickRect);
                     else if (isSticker) StickerRegionSelected?.Invoke(clickRect);
@@ -750,15 +786,12 @@ public sealed partial class RegionOverlayForm
 
     private Rectangle ResolveClickAutoDetectRect(Point location)
     {
-        if (_clickAutoDetectRect.Contains(location))
-            return _clickAutoDetectRect;
-
         bool snapshotAvailable = WindowDetector.TryGetSnapshotDetectionRectAtPoint(
-            location, _virtualBounds, _windowDetectionMode, out var detected);
-        if (snapshotAvailable && !detected.IsEmpty)
+            location, _virtualBounds, EffectiveWindowDetectionMode, out var detected);
+        if (snapshotAvailable)
             return detected;
 
-        return WindowDetector.GetFastDetectionRectAtPoint(location, _virtualBounds, _windowDetectionMode);
+        return WindowDetector.GetFastDetectionRectAtPoint(location, _virtualBounds, EffectiveWindowDetectionMode);
     }
 
     protected override void OnMouseLeave(EventArgs e)

@@ -1,6 +1,6 @@
 # Windows clipboard candidate and Cloud PC handoff
 
-Candidate: **0.9.2-clipboard.1**, draft [PR 13](https://github.com/anthonyonazure/odd-snap/pull/13). No public release or merge. The confirmed target is **vortexwgsqhj** (W365 DEV, last reported Tailscale address 100.101.110.118). `testing01` is not this Cloud PC.
+Candidate: **0.9.2-clipboard.2**, from merged [PR 13](https://github.com/anthonyonazure/odd-snap/pull/13). This is a CI candidate, not a public release. The confirmed target is **vortexwgsqhj** (W365 DEV, last reported Tailscale address 100.101.110.118). `testing01` is not this Cloud PC.
 
 ## Findings and scope
 
@@ -37,4 +37,4 @@ Exit the candidate normally. Restore the prior approved version using its retain
 
 ## Remaining acceptance work
 
-Real CPC installation and paste verification remain outstanding. Runner clipboard tests are useful Windows API evidence but cannot prove that a corporate target application accepts the image or that the CPC's local policy permits the operation. Do not mark this draft ready to merge based solely on compilation or package creation.
+Anthony has reported local clipboard testing with 0.9.2-clipboard.1; acceptance of the newer 0.9.2-clipboard.2 OCR follow-up remains outstanding. Runner clipboard tests are useful Windows API evidence but cannot prove that a corporate target application accepts the image or that the CPC's local policy permits the operation. PR 13 is merged; that does not establish acceptance of the newer candidate on the CPC.

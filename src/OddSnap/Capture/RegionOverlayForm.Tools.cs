@@ -42,6 +42,18 @@ public sealed partial class RegionOverlayForm
         return new Bitmap(GetCommittedAnnotationsBitmap());
     }
 
+    public Bitmap RenderCaptureRegion(Rectangle selection)
+    {
+        // Defense in depth: even an already acquired live image must not replace edits
+        // visible in the preview, including annotations baked by Cut Out.
+        if (_capturedWindow is null || HasFrozenEdits)
+        {
+            using var annotated = RenderAnnotatedBitmap();
+            return ScreenCapture.CropRegion(annotated, selection);
+        }
+        return (Bitmap)_capturedWindow.Clone();
+    }
+
     /// <summary>
     /// Shared annotation rendering: iterates the typed undo stack and draws each annotation.
     /// Used by both on-screen paint and final bitmap rendering.

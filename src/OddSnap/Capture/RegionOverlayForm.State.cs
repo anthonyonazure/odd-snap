@@ -248,7 +248,7 @@ public sealed partial class RegionOverlayForm
 
     private void QueueAutoDetectRectUpdate(Point location)
     {
-        if (_windowDetectionMode == WindowDetectionMode.Off)
+        if (EffectiveWindowDetectionMode == WindowDetectionMode.Off)
         {
             var previousDetect = _autoDetectRect;
             ResetAutoDetectUpdateQueue();
@@ -308,7 +308,7 @@ public sealed partial class RegionOverlayForm
 
     private void UpdateAutoDetectRect(Point location)
     {
-        if (_windowDetectionMode == WindowDetectionMode.Off)
+        if (EffectiveWindowDetectionMode == WindowDetectionMode.Off)
         {
             var previousDetect = _autoDetectRect;
             _autoDetectRect = Rectangle.Empty;
@@ -318,12 +318,12 @@ public sealed partial class RegionOverlayForm
         }
 
         if (!WindowDetector.TryGetSnapshotDetectionRectAtPoint(
-                location, _virtualBounds, _windowDetectionMode, out var detected))
+                location, _virtualBounds, EffectiveWindowDetectionMode, out var detected))
         {
             detected = WindowDetector.GetFastDetectionRectAtPoint(
                 location,
                 _virtualBounds,
-                _windowDetectionMode);
+                EffectiveWindowDetectionMode);
         }
 
         var oldDetect = _autoDetectRect;

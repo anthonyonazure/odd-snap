@@ -38,7 +38,7 @@ public sealed partial class RegionOverlayForm
         Invalidate();
 
         WindowDetector.ClearSnapshot();
-        if (_windowDetectionMode != WindowDetectionMode.Off)
+        if (EffectiveWindowDetectionMode != WindowDetectionMode.Off)
         {
             _ = Task.Run(async () =>
             {
@@ -607,7 +607,11 @@ public sealed partial class RegionOverlayForm
     protected override void Dispose(bool disposing)
     {
         if (disposing)
+        {
             DisposeCutOutBitmaps();
+            _capturedWindow?.Dispose();
+            _capturedWindow = null;
+        }
         if (disposing)
         {
             if (_currentOverlay == this)
