@@ -18,6 +18,7 @@ public sealed class ToolbarAppearanceTests
             .Cast<System.Reflection.AssemblyInformationalVersionAttribute>().Single().InformationalVersion;
         Assert.True(NuGet.Versioning.NuGetVersion.Parse(version) > NuGet.Versioning.NuGetVersion.Parse("0.9.2-clipboard.6"));
         Assert.True(NuGet.Versioning.NuGetVersion.Parse(version) > NuGet.Versioning.NuGetVersion.Parse("0.9.2-toolbar.2"));
+        Assert.True(NuGet.Versioning.NuGetVersion.Parse(version) > NuGet.Versioning.NuGetVersion.Parse("0.9.2-toolbar.3"));
         Assert.True(NuGet.Versioning.NuGetVersion.Parse(version) > NuGet.Versioning.NuGetVersion.Parse("0.9.2-toolbar.1"));
     }
 

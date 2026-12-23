@@ -44,7 +44,7 @@ def assembly_from_bundle(app):
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("installer", type=Path)
-parser.add_argument("--version", default="0.9.2-toolbar.3")
+parser.add_argument("--version", default="0.9.2-toolbar.4")
 args = parser.parse_args()
 data = args.installer.read_bytes()
 with zipfile.ZipFile(args.installer) as archive:

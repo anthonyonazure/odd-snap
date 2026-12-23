@@ -27,6 +27,10 @@ Settings → Capture → **Capture windows that are not in focus** defaults to o
 records the last real application HWND before hiding capture controls or starting the delay/overlay.
 Foreground events are tracked from startup, before Settings or tray UI opens. OddSnap's own
 windows, the taskbar, desktop and shell launch/search surfaces do not replace that application.
+For explorer.exe, only CabinetWClass and ExploreWClass (File Explorer) count as applications;
+every other Explorer-owned surface is excluded, including hidden-icons overflow and task switching.
+Invisible, minimised and DWM-cloaked windows are ineligible. If the remembered application is
+minimised at request time, the result is no eligible window, not a fallback to older history.
 If Settings is active, the application used before Settings remains the target. If no valid
 application has been observed (or it has closed), no window is eligible; area dragging and
 cancel still work. Switching applications during a countdown does not change the saved target.
@@ -62,6 +66,11 @@ CI first runs that regression against reviewed head edccbed and requires the exp
 Launch tests use external application processes, the actual shortcut/floating-toolbar callbacks,
 tray click callback and a shown tray menu invoked through WPF automation, with Settings open and
 closed. They exercise the real countdown completion with acquisition replaced by observation.
+Classification tables cover Explorer shell surfaces, File Explorer, other shell processes and
+unavailable window states. Native tests also retain File Explorer as a remembered, hit-selectable
+target through a Settings-open tray menu, and invalidate a minimised target. The fixture tries the
+runner's exposed hidden-icons accessibility action once per tray route when available and logs
+whether a real overflow window was exercised; it does not force mouse input or taskbar changes.
 Existing geometry and independent-window capture tests remain part of the full suite.
 
 Manual acceptance remains for physical drag/resize gestures, actual Windows accent/high-contrast

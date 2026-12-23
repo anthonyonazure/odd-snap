@@ -3,8 +3,10 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using OddSnap.Helpers;
+using OddSnap.Capture;
 using OddSnap.Models;
 using OddSnap.Native;
 using OddSnap.Services;
@@ -15,7 +17,7 @@ using Forms = System.Windows.Forms;
 namespace OddSnap.Tests;
 
 [Collection("Isolated window capture")]
-public sealed partial class CaptureLaunchFocusTests
+public sealed partial class CaptureLaunchFocusTests(ITestOutputHelper output)
 {
     [Fact]
     public async Task LaunchRoutesRememberApplicationBeforeOwnUiAndFreezeItAcrossDelay()
@@ -39,6 +41,7 @@ public sealed partial class CaptureLaunchFocusTests
                 FloatingToolbarWindow? toolbar = null;
                 Process? first = null;
                 Process? second = null;
+                IntPtr explorerWindow = IntPtr.Zero;
                 try
                 {
                     app = new CaptureTestApp { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
@@ -101,9 +104,13 @@ public sealed partial class CaptureLaunchFocusTests
                                 case "tray icon":
                                     User32.SetForegroundWindow(taskbar);
                                     await Task.Delay(100);
+                                    await TryOpenHiddenIconsFlyout(taskbar);
+                                    Assert.Equal(firstWindow, tracker.WindowAtRequest());
                                     Invoke(tray, "HandleMouseClick", Forms.MouseButtons.Left);
                                     break;
                                 case "tray menu":
+                                    await TryOpenHiddenIconsFlyout(taskbar);
+                                    Assert.Equal(firstWindow, tracker.WindowAtRequest());
                                     var menu = (TrayMenu)Invoke(tray, "BuildMenu")!;
                                     menu.ShowAtCursor();
                                     await Task.Delay(150);
@@ -135,6 +142,58 @@ public sealed partial class CaptureLaunchFocusTests
                         }
                     }
 
+                    // Real File Explorer remains a selectable application, including
+                    // the Settings -> shell overflow -> tray menu launch sequence.
+                    explorerWindow = await OpenFileExplorer();
+                    Assert.True(User32.SetForegroundWindow(explorerWindow));
+                    await Task.Delay(200);
+                    Assert.True(CaptureFocusTracker.IsApplicationWindow(explorerWindow));
+                    Assert.Equal(explorerWindow, tracker.WindowAtRequest());
+                    var screen = Forms.SystemInformation.VirtualScreen;
+                    var frame = Dwm.GetExtendedFrameBounds(explorerWindow);
+                    WindowDetector.SnapshotWindows(screen, explorerWindow);
+                    var explorerPoint = new System.Drawing.Point(frame.Left + frame.Width / 2 - screen.Left,
+                        frame.Top + frame.Height / 2 - screen.Top);
+                    Assert.Equal(explorerWindow, WindowDetector.GetSnapshotTarget(explorerPoint, screen)?.Handle);
+                    WindowDetector.ClearSnapshot();
+                    settingsWindow.Show();
+                    settingsWindow.Activate();
+                    await Task.Delay(150);
+                    await TryOpenHiddenIconsFlyout(taskbar);
+                    var explorerMenu = (TrayMenu)Invoke(tray, "BuildMenu")!;
+                    explorerMenu.ShowAtCursor();
+                    await Task.Delay(150);
+                    var explorerItem = Assert.IsType<MenuItem>(Get<ContextMenu>(explorerMenu, "_menu").Items[0]);
+                    ((IInvokeProvider)new MenuItemAutomationPeer(explorerItem).GetPattern(PatternInterface.Invoke)).Invoke();
+                    await Task.Delay(200);
+                    Assert.Equal(explorerWindow, Get<IntPtr>(app, "_captureStartWindow"));
+                    Invoke(app, "CancelCaptureDelay");
+                    Invoke(app, "ResetCapturing");
+                    settingsWindow.Hide();
+                    output.WriteLine("File Explorer remained remembered and hit-selectable; its Settings-open tray menu route passed.");
+
+                    // Minimization invalidates the last application, without falling
+                    // back to the earlier Explorer/first application still available.
+                    Assert.True(User32.SetForegroundWindow(secondWindow));
+                    await Task.Delay(150);
+                    Assert.Equal(secondWindow, tracker.WindowAtRequest());
+                    host.Activate();
+                    User32.ShowWindow(secondWindow, 6); // SW_MINIMIZE
+                    await Task.Delay(150);
+                    Assert.True(User32.IsIconic(secondWindow));
+                    Assert.False(CaptureFocusTracker.IsApplicationWindow(secondWindow));
+                    Assert.Equal(IntPtr.Zero, tracker.WindowAtRequest());
+                    Invoke(app, "OnHotkeyPressed");
+                    Assert.Equal(IntPtr.Zero, Get<IntPtr>(app, "_captureStartWindow"));
+                    User32.ShowWindow(secondWindow, 9); // SW_RESTORE
+                    Assert.True(User32.SetForegroundWindow(secondWindow));
+                    await Task.Delay(150);
+                    Assert.Equal(secondWindow, tracker.WindowAtRequest());
+                    Assert.Equal(IntPtr.Zero, Get<IntPtr>(app, "_captureStartWindow"));
+                    Invoke(app, "CancelCaptureDelay");
+                    Invoke(app, "ResetCapturing");
+                    output.WriteLine("Minimized application yielded no capture target, even when restored during that countdown; it is eligible for a new request.");
+
                     // A closed last application is not replaced with Settings or the desktop.
                     host.Activate();
                     second.CloseMainWindow();
@@ -152,6 +211,8 @@ public sealed partial class CaptureLaunchFocusTests
                     }
                     toolbar?.Close();
                     settingsWindow?.Close();
+                    WindowDetector.ClearSnapshot();
+                    if (explorerWindow != IntPtr.Zero) PostMessageW(explorerWindow, 0x0010, IntPtr.Zero, IntPtr.Zero);
                     foreach (var process in new[] { first, second })
                     {
                         if (process is null) continue;
@@ -178,6 +239,70 @@ public sealed partial class CaptureLaunchFocusTests
             "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form; $f.Text = '" + title + "'; [System.Windows.Forms.Application]::Run($f)" })
             start.ArgumentList.Add(arg);
         return Process.Start(start)!;
+    }
+
+    private async Task TryOpenHiddenIconsFlyout(IntPtr taskbar)
+    {
+        // Optional native shell coverage: use the exposed accessibility action once,
+        // without mouse injection or changing taskbar settings on the runner.
+        try
+        {
+            var button = AutomationElement.FromHandle(taskbar).FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.NameProperty, "Show hidden icons"));
+            if (button is null || !button.TryGetCurrentPattern(InvokePattern.Pattern, out var pattern))
+            {
+                output.WriteLine("Hidden-icons flyout: no accessible invoke action on this hosted runner; native overflow interaction not exercised.");
+                return;
+            }
+            ((InvokePattern)pattern).Invoke();
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or ElementNotEnabledException or COMException)
+        {
+            output.WriteLine($"Hidden-icons flyout: accessibility action unavailable ({ex.GetType().Name}); not forcing shell interaction.");
+            return;
+        }
+        await Task.Delay(200);
+        var flyout = FindWindowW("TopLevelWindowForOverflowXamlIsland", null);
+        if (flyout == IntPtr.Zero || !User32.IsWindowVisible(flyout))
+            flyout = FindWindowW("NotifyIconOverflowWindow", null);
+        if (flyout == IntPtr.Zero || !User32.IsWindowVisible(flyout))
+        {
+            output.WriteLine("Hidden-icons flyout: invoke did not expose a visible known overflow window; not forcing shell interaction.");
+            return;
+        }
+        User32.GetWindowThreadProcessId(flyout, out var process);
+        using var owner = Process.GetProcessById(checked((int)process));
+        Assert.Equal("explorer", owner.ProcessName, ignoreCase: true);
+        Assert.False(CaptureFocusTracker.IsApplicationWindow(flyout));
+        output.WriteLine($"Real Explorer-owned overflow was rejected; foreground={User32.GetForegroundWindow() == flyout}.");
+    }
+
+    private static async Task<IntPtr> OpenFileExplorer()
+    {
+        string name = $"OddSnap-focus-{Guid.NewGuid():N}";
+        string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), name);
+        System.IO.Directory.CreateDirectory(folder);
+        var start = new ProcessStartInfo("explorer.exe") { UseShellExecute = true };
+        start.ArgumentList.Add(folder);
+        using var launched = Process.Start(start);
+        for (int i = 0; i < 100; i++)
+        {
+            IntPtr found = IntPtr.Zero;
+            User32.EnumWindows((window, _) =>
+            {
+                var title = new char[512];
+                int count = User32.GetWindowTextW(window, title, title.Length);
+                if (!new string(title, 0, count).Contains(name, StringComparison.Ordinal)) return true;
+                var windowClass = new char[256];
+                count = User32.GetClassNameW(window, windowClass, windowClass.Length);
+                if (new string(windowClass, 0, count) is not ("CabinetWClass" or "ExploreWClass")) return true;
+                found = window;
+                return false;
+            }, IntPtr.Zero);
+            if (found != IntPtr.Zero) return found;
+            await Task.Delay(100);
+        }
+        throw new TimeoutException("File Explorer did not show the test folder.");
     }
 
     private static void LoadApplicationResources(App app)
@@ -227,4 +352,7 @@ public sealed partial class CaptureLaunchFocusTests
     private static partial IntPtr GetShellWindow();
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial IntPtr FindWindowW(string className, string? title);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 }

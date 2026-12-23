@@ -39,18 +39,17 @@ internal sealed partial class CaptureFocusTracker : IDisposable
 
     internal static bool IsApplicationWindow(IntPtr window)
     {
-        if (window == IntPtr.Zero || !User32.IsWindow(window) || !User32.IsWindowVisible(window)
+        if (window == IntPtr.Zero || !User32.IsWindow(window)
             || User32.GetWindowThreadProcessId(window, out var process) == 0
             || process == Environment.ProcessId)
             return false;
         var name = new char[256];
         int length = User32.GetClassNameW(window, name, name.Length);
-        if (new string(name, 0, length) is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "Progman" or "WorkerW")
-            return false;
         try
         {
             using var owner = System.Diagnostics.Process.GetProcessById(checked((int)process));
-            return owner.ProcessName is not ("StartMenuExperienceHost" or "SearchHost" or "SearchApp" or "ShellExperienceHost");
+            return CaptureFocusClassifier.IsApplicationWindow(owner.ProcessName, new string(name, 0, length),
+                User32.IsWindowVisible(window), User32.IsIconic(window), Dwm.IsWindowCloaked(window));
         }
         catch (ArgumentException) { return false; } // Window closed while focus was being delivered.
         catch (InvalidOperationException) { return false; }

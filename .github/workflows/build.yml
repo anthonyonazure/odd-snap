@@ -57,17 +57,17 @@ jobs:
       # A real WPF Application owns process-wide resources. Give the launch fixture
       # a fresh test process before other tests initialize WPF's resource assembly.
       - name: Run capture launch paths
-        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName~CaptureLaunchFocusTests" --logger "console;verbosity=normal"
+        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName~CaptureLaunchFocusTests" --logger "console;verbosity=detailed"
         env:
           ODDSNAP_IT_WINDOW_CAPTURE: "1"
 
       - name: Run changed toolbar and focus tests
-        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName~ToolbarAppearanceTests|FullyQualifiedName~FocusedWindowSelectionTests" --logger "console;verbosity=normal"
+        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName~ToolbarAppearanceTests|FullyQualifiedName~FocusedWindowSelectionTests|FullyQualifiedName~CaptureFocusClassifierTests" --logger "console;verbosity=normal"
         env:
           ODDSNAP_IT_WINDOW_CAPTURE: "1"
 
       - name: Run remaining tests (full suite, without repeating the changed tests)
-        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName!~ToolbarAppearanceTests&FullyQualifiedName!~ToolbarRenderingTests&FullyQualifiedName!~FocusedWindowSelectionTests&FullyQualifiedName!~CaptureLaunchFocusTests" --logger "console;verbosity=normal"
+        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName!~ToolbarAppearanceTests&FullyQualifiedName!~ToolbarRenderingTests&FullyQualifiedName!~FocusedWindowSelectionTests&FullyQualifiedName!~CaptureLaunchFocusTests&FullyQualifiedName!~CaptureFocusClassifierTests" --logger "console;verbosity=normal"
         env:
           # The runner has a real logon session, so the Credential Manager round trip for cloud
           # destination secrets runs here (it writes and removes test-only credentials).
