@@ -42,7 +42,7 @@ public sealed partial class CaptureLaunchFocusTests
                 try
                 {
                     app = new CaptureTestApp { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
-                    app.InitializeComponent();
+                    LoadApplicationResources(app);
                     using var settings = new SettingsService(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"launch-{Guid.NewGuid():N}.json"));
                     settings.Settings.CaptureUnfocusedWindows = false;
                     settings.Settings.CaptureDelaySeconds = 10; // A supported delay, preserved by Settings normalization.
@@ -178,6 +178,22 @@ public sealed partial class CaptureLaunchFocusTests
             "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form; $f.Text = '" + title + "'; [System.Windows.Forms.Application]::Run($f)" })
             start.ArgumentList.Add(arg);
         return Process.Start(start)!;
+    }
+
+    private static void LoadApplicationResources(App app)
+    {
+        // Compiled App.xaml requires its exact root type, so load its unchanged
+        // resource dictionary into the subclass that suppresses production startup.
+        var document = System.Xml.Linq.XDocument.Load(System.IO.Path.Combine(
+            Environment.GetEnvironmentVariable("GITHUB_WORKSPACE")!, "src", "OddSnap", "App.xaml"));
+        System.Xml.Linq.XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        var root = document.Root!;
+        var dictionary = root.Element(presentation + "Application.Resources")!.Elements().Single();
+        foreach (var declaration in root.Attributes().Where(attribute => attribute.IsNamespaceDeclaration))
+            if (dictionary.Attribute(declaration.Name) is null)
+                dictionary.Add(new System.Xml.Linq.XAttribute(declaration));
+        dictionary.SetAttributeValue(System.Xml.Linq.XNamespace.Xmlns + "ui", "clr-namespace:Wpf.Ui.Markup;assembly=Wpf.Ui");
+        app.Resources = (System.Windows.ResourceDictionary)System.Windows.Markup.XamlReader.Parse(dictionary.ToString());
     }
 
     private static async Task<IntPtr> WindowOf(Process process)
