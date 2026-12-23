@@ -37,7 +37,8 @@ The toolbar fixture opens actual WPF windows on the disposable runner, verifies 
 capture exclusion and topmost state, and renders their laid-out visual trees with RenderTargetBitmap.
 The PNGs are composited on a checkerboard to reveal transparency; these are WPF renders, not
 desktop screen grabs. They cover all four layouts, default/blue/light/custom/Windows colours,
-and 0%, 35%, 65% transparency. A background-thread notification exercises the real subscribers.
+and 0%, 35%, 65% transparency. Mouse input on the runner exercises hover and pressed states;
+disabled-state renders are also saved for every layout. A background-thread notification exercises the real subscribers.
 High-contrast resource selection is checked by supplying the high-contrast flag to the palette;
 this does not toggle the runner's actual Windows accessibility setting.
 

@@ -1042,7 +1042,8 @@
                             </Border>
                             <Border Style="{StaticResource SettingCard}">
                                 <StackPanel Margin="16">
-                                    <ui:ToggleSwitch x:Name="CaptureUnfocusedCheck" Content="Capture windows that are not in focus" OffContent="Off" OnContent="On" AutomationProperties.Name="Capture windows that are not in focus" Checked="CaptureUnfocused_Changed" Unchecked="CaptureUnfocused_Changed"/>
+                                    <TextBlock Text="Capture windows that are not in focus" Style="{StaticResource SettingTitle}"/>
+                                    <ui:ToggleSwitch x:Name="CaptureUnfocusedCheck" OffContent="Off" OnContent="On" Margin="0,8,0,8" AutomationProperties.Name="Capture windows that are not in focus" Checked="CaptureUnfocused_Changed" Unchecked="CaptureUnfocused_Changed"/>
                                     <TextBlock Text="When off, a click can select only the window that was in focus when capture started. Dragging an area still works." Style="{StaticResource SettingDescription}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>

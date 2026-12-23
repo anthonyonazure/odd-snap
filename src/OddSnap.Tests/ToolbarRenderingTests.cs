@@ -13,8 +13,11 @@ using Brushes = System.Windows.Media.Brushes;
 namespace OddSnap.Tests;
 
 [Collection("Isolated window capture")]
-public sealed class ToolbarRenderingTests
+public sealed partial class ToolbarRenderingTests
 {
+    [System.Runtime.InteropServices.LibraryImport("user32.dll", EntryPoint = "mouse_event")]
+    private static partial void MouseEvent(uint flags, uint dx, uint dy, uint data, nuint extraInfo);
+
     [Fact]
     public async Task RenderAllLayoutsAndRefreshFromBackgroundThread()
     {
@@ -70,6 +73,29 @@ public sealed class ToolbarRenderingTests
                                 SaveRender(root, Path.Combine(output, $"{layout}-{colour}-{opacity:0.00}.png"));
                             }
                         }
+                        toolbar.Left = 20;
+                        toolbar.Top = 20;
+                        await Task.Delay(100);
+                        var stateRoot = (FrameworkElement)toolbar.Content;
+                        var stateCanvas = (Canvas)((Canvas)stateRoot).Children[0];
+                        var action = stateCanvas.Children.OfType<FloatingToolbarButton>().Last();
+                        var point = action.PointToScreen(new System.Windows.Point(action.ActualWidth / 2, action.ActualHeight / 2));
+                        System.Windows.Forms.Cursor.Position = new System.Drawing.Point((int)point.X, (int)point.Y);
+                        await Task.Delay(100);
+                        Assert.True(action.IsMouseOver);
+                        SaveRender(stateRoot, Path.Combine(output, $"{layout}-hover.png"));
+                        try
+                        {
+                            MouseEvent(0x0002, 0, 0, 0, 0);
+                            await Task.Delay(100);
+                            Assert.True(action.IsPressed);
+                            SaveRender(stateRoot, Path.Combine(output, $"{layout}-pressed.png"));
+                        }
+                        finally { MouseEvent(0x0004, 0, 0, 0, 0); }
+                        action.IsEnabled = false;
+                        action.UpdateLayout();
+                        SaveRender(stateRoot, Path.Combine(output, $"{layout}-disabled.png"));
+                        Assert.Equal(foreground, User32.GetForegroundWindow());
                     }
                     // Invoke the same event subscribers as UISettings, on a worker thread.
                     settings.FloatingToolbar.Colour = ToolbarColour.Custom;
