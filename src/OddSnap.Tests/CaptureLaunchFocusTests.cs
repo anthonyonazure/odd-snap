@@ -27,6 +27,10 @@ public sealed partial class CaptureLaunchFocusTests
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
+            var originalEntryAssembly = Assembly.GetEntryAssembly();
+            // .NET's hosting API makes pack://application resources resolve exactly
+            // as they do when OddSnap.exe, rather than testhost.exe, is the entry point.
+            Assembly.SetEntryAssembly(typeof(App).Assembly);
             using var host = new Forms.Form { Text = "Launch test host" };
             host.Shown += async (_, _) =>
             {
@@ -37,7 +41,6 @@ public sealed partial class CaptureLaunchFocusTests
                 Process? second = null;
                 try
                 {
-                    System.Windows.Application.ResourceAssembly = typeof(App).Assembly;
                     app = new App { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
                     app.InitializeComponent();
                     using var settings = new SettingsService(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"launch-{Guid.NewGuid():N}.json"));
@@ -154,6 +157,7 @@ public sealed partial class CaptureLaunchFocusTests
                         process.Dispose();
                     }
                     host.Close();
+                    Assembly.SetEntryAssembly(originalEntryAssembly);
                 }
             };
             Forms.Application.Run(host);
