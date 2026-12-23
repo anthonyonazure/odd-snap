@@ -41,6 +41,7 @@ public sealed class FocusedWindowSelectionTests
             };
             focused.Shown += async (_, _) =>
             {
+                var overlays = new List<RegionOverlayForm>();
                 try
                 {
                     other.Show();
@@ -50,11 +51,12 @@ public sealed class FocusedWindowSelectionTests
                     Assert.Equal(focused.Handle, originalForeground);
                     var bounds = new Rectangle(0, 0, 800, 600);
                     using var bitmap = new Bitmap(800, 600);
-                    using var overlay = new RegionOverlayForm((Bitmap)bitmap.Clone(), bounds, CaptureMode.Rectangle)
+                    var overlay = new RegionOverlayForm((Bitmap)bitmap.Clone(), bounds, CaptureMode.Rectangle)
                     {
                         AllowedWindow = allowOtherWindows ? null : originalForeground,
                         ShowCaptureMagnifier = false
                     };
+                    overlays.Add(overlay);
                     // No snapshot yet: focused-only must not fall back to a live search.
                     WindowDetector.ClearSnapshot();
                     if (!allowOtherWindows)
@@ -98,8 +100,9 @@ public sealed class FocusedWindowSelectionTests
                     Assert.Equal(new Rectangle(450, 180, 100, 80), Assert.Single(captures));
                     overlay.Close();
 
-                    using var clickOverlay = new RegionOverlayForm((Bitmap)bitmap.Clone(), bounds, CaptureMode.Rectangle)
+                    var clickOverlay = new RegionOverlayForm((Bitmap)bitmap.Clone(), bounds, CaptureMode.Rectangle)
                     { AllowedWindow = overlay.AllowedWindow, ShowCaptureMagnifier = false };
+                    overlays.Add(clickOverlay);
                     var selected = new TaskCompletionSource<Rectangle>(TaskCreationOptions.RunContinuationsAsynchronously);
                     clickOverlay.RegionSelected += rect => selected.TrySetResult(rect);
                     clickOverlay.WindowCaptureFailed += message => selected.TrySetException(new Exception(message));
@@ -119,8 +122,9 @@ public sealed class FocusedWindowSelectionTests
                     Assert.Equal(Dwm.GetExtendedFrameBounds(allowOtherWindows ? other.Handle : focused.Handle), capturedRect);
                     clickOverlay.Close();
 
-                    using var emptyOverlay = new RegionOverlayForm((Bitmap)bitmap.Clone(), bounds, CaptureMode.Rectangle)
+                    var emptyOverlay = new RegionOverlayForm((Bitmap)bitmap.Clone(), bounds, CaptureMode.Rectangle)
                     { AllowedWindow = IntPtr.Zero, ShowCaptureMagnifier = false };
+                    overlays.Add(emptyOverlay);
                     bool cancelled = false;
                     emptyOverlay.SelectionCancelled += () => cancelled = true;
                     emptyOverlay.Show();
@@ -132,7 +136,6 @@ public sealed class FocusedWindowSelectionTests
                     var close = buttons[^1];
                     Mouse(emptyOverlay, "OnMouseDown", new Point(close.X + close.Width / 2, close.Y + close.Height / 2));
                     Assert.True(cancelled); // The visible cancel target remains usable with no eligible window.
-                    emptyOverlay.Close();
 
                     // Focus changes after the capture began do not change the frozen choice.
                     other.Activate();
@@ -147,7 +150,14 @@ public sealed class FocusedWindowSelectionTests
                     finished.TrySetResult();
                 }
                 catch (Exception ex) { finished.TrySetException(ex); }
-                finally { WindowDetector.ClearSnapshot(); other.Close(); focused.Close(); }
+                finally
+                {
+                    foreach (var overlay in overlays)
+                        if (!overlay.IsDisposed) overlay.Close();
+                    WindowDetector.ClearSnapshot();
+                    other.Close();
+                    focused.Close();
+                }
             };
             Application.Run(focused);
         })

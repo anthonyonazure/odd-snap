@@ -37,6 +37,7 @@ public sealed partial class CaptureLaunchFocusTests
                 Process? second = null;
                 try
                 {
+                    System.Windows.Application.ResourceAssembly = typeof(App).Assembly;
                     app = new App { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
                     app.InitializeComponent();
                     using var settings = new SettingsService(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"launch-{Guid.NewGuid():N}.json"));
