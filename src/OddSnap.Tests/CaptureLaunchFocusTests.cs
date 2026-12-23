@@ -41,7 +41,7 @@ public sealed partial class CaptureLaunchFocusTests
                 Process? second = null;
                 try
                 {
-                    app = new App { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+                    app = new CaptureTestApp { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
                     app.InitializeComponent();
                     using var settings = new SettingsService(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"launch-{Guid.NewGuid():N}.json"));
                     settings.Settings.CaptureUnfocusedWindows = false;
@@ -64,6 +64,7 @@ public sealed partial class CaptureLaunchFocusTests
                     second = StartApplication("Second capture application");
                     var firstWindow = await WindowOf(first);
                     var secondWindow = await WindowOf(second);
+                    Assert.Same(settings, Get<SettingsService>(app, "_settingsService"));
                     Assert.True(CaptureFocusTracker.IsApplicationWindow(firstWindow));
                     Assert.False(CaptureFocusTracker.IsApplicationWindow(host.Handle));
                     Assert.False(CaptureFocusTracker.IsApplicationWindow(GetShellWindow()));
@@ -191,11 +192,20 @@ public sealed partial class CaptureLaunchFocusTests
     }
 
     private static object? Invoke(object target, string method, params object[] args) =>
-        target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(target, args);
+        ReflectionType(target).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(target, args);
     private static T Get<T>(object target, string field) =>
-        (T)target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(target)!;
+        (T)ReflectionType(target).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(target)!;
     private static void Set(object target, string field, object value) =>
-        target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(target, value);
+        ReflectionType(target).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(target, value);
+    private static Type ReflectionType(object target) => target is App ? typeof(App) : target.GetType();
+
+    private sealed class CaptureTestApp : App
+    {
+        // Application queues OnStartup even when a WinForms loop hosts its dispatcher.
+        // Keep the fixture's services instead of running setup and loading disk settings.
+        protected override void OnStartup(System.Windows.StartupEventArgs e) { }
+        protected override void OnExit(System.Windows.ExitEventArgs e) { }
+    }
 
     [LibraryImport("user32.dll")]
     private static partial IntPtr GetShellWindow();
