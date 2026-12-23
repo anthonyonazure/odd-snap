@@ -88,6 +88,8 @@ internal sealed class FloatingToolbarButton : Button
         template.Triggers.Add(pressed);
 
         var disabled = new Trigger { Property = IsEnabledProperty, Value = false };
+        disabled.Setters.Add(new Setter(Border.BackgroundProperty,
+            new System.Windows.Data.Binding(nameof(Background)) { RelativeSource = RelativeSource.TemplatedParent }, "Bd"));
         disabled.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(1), "Bd"));
         disabled.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("ToolbarDisabledBrush"), "Bd"));
         template.Triggers.Add(disabled);

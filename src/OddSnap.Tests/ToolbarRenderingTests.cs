@@ -92,8 +92,11 @@ public sealed partial class ToolbarRenderingTests
                             SaveRender(stateRoot, Path.Combine(output, $"{layout}-pressed.png"));
                         }
                         finally { MouseEvent(0x0004, 0, 0, 0, 0); }
+                        await Task.Delay(100);
                         action.IsEnabled = false;
                         action.UpdateLayout();
+                        await Task.Delay(100);
+                        Assert.False(action.IsPressed);
                         SaveRender(stateRoot, Path.Combine(output, $"{layout}-disabled.png"));
                         Assert.Equal(foreground, User32.GetForegroundWindow());
                     }
@@ -107,8 +110,11 @@ public sealed partial class ToolbarRenderingTests
                     var updatedBrush = (SolidColorBrush)updatedCanvas.Resources["ToolbarButtonBackground"];
                     Assert.Equal(Color.FromRgb(0x12, 0xAB, 0x34), updatedBrush.Color);
                     ToolbarAppearance.Apply(updatedCanvas, settings.FloatingToolbar, highContrast: true);
+                    toolbar.UpdateLayout();
+                    await Task.Delay(100);
                     Assert.Equal(System.Windows.SystemColors.WindowColor, ((SolidColorBrush)updatedCanvas.Resources["SolidBackgroundFillColorBaseBrush"]).Color);
                     Assert.Equal(System.Windows.SystemColors.WindowTextColor, ((SolidColorBrush)updatedCanvas.Resources["TextFillColorPrimaryBrush"]).Color);
+                    Assert.Equal(255, ((SolidColorBrush)((System.Windows.Shapes.Shape)updatedCanvas.Children[0]).Fill).Color.A);
                     SaveRender((FrameworkElement)toolbar.Content, Path.Combine(output, "high-contrast-palette.png"));
                     toolbar.Close();
                     toolbar = null;

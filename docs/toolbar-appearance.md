@@ -32,7 +32,9 @@ Persistence uses `CaptureUnfocusedWindows` and `FloatingToolbar.Colour`, `Custom
 
 ## Verification
 
-Windows CI runs the changed tests first, then the remaining tests without repeating them.
+Windows CI runs the changed behavior tests first, then the remaining tests without repeating them.
+Rendering uses its own Windows runner so synthetic mouse input cannot affect the native capture
+tests' foreground-window eligibility in a subsequent test process.
 The toolbar fixture opens actual WPF windows on the disposable runner, verifies nonactivation,
 capture exclusion and topmost state, and renders their laid-out visual trees with RenderTargetBitmap.
 The PNGs are composited on a checkerboard to reveal transparency; these are WPF renders, not
