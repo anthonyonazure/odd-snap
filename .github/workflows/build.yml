@@ -54,13 +54,6 @@ jobs:
         env:
           ODDSNAP_IT_WINDOW_CAPTURE: "1"
 
-      # A real WPF Application owns process-wide resources. Give the launch fixture
-      # a fresh test process before other tests initialize WPF's resource assembly.
-      - name: Run capture launch paths
-        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName~CaptureLaunchFocusTests" --logger "console;verbosity=detailed"
-        env:
-          ODDSNAP_IT_WINDOW_CAPTURE: "1"
-
       - name: Run changed toolbar and focus tests
         run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName~ToolbarAppearanceTests|FullyQualifiedName~FocusedWindowSelectionTests|FullyQualifiedName~CaptureFocusClassifierTests" --logger "console;verbosity=normal"
         env:
@@ -74,6 +67,23 @@ jobs:
           ODDSNAP_IT_CREDENTIAL_MANAGER: "1"
           # This is a disposable runner, never a workstation or the Cloud PC.
           ODDSNAP_IT_CLIPBOARD: "1"
+          ODDSNAP_IT_WINDOW_CAPTURE: "1"
+
+  capture-launch:
+    # Opening real File Explorer changes foreground eligibility for later processes.
+    # Keep shell launch tests on their own disposable desktop, like rendering below.
+    runs-on: windows-latest
+    name: Capture launch paths
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Build launch fixture
+        run: dotnet build src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug -warnaserror
+      - name: Run capture launch paths
+        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName~CaptureLaunchFocusTests" --logger "console;verbosity=detailed"
+        env:
           ODDSNAP_IT_WINDOW_CAPTURE: "1"
 
   toolbar-rendering:

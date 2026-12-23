@@ -71,6 +71,8 @@ unavailable window states. Native tests also retain File Explorer as a remembere
 target through a Settings-open tray menu, and invalidate a minimised target. The fixture tries the
 runner's exposed hidden-icons accessibility action once per tray route when available and logs
 whether a real overflow window was exercised; it does not force mouse input or taskbar changes.
+Shell launch tests use their own Windows runner because opening Explorer changes foreground
+eligibility for later test processes on that desktop.
 Existing geometry and independent-window capture tests remain part of the full suite.
 
 Manual acceptance remains for physical drag/resize gestures, actual Windows accent/high-contrast
