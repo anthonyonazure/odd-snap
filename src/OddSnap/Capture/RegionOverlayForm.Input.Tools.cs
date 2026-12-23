@@ -720,6 +720,7 @@ public sealed partial class RegionOverlayForm
                     if (AllowedWindow.HasValue && EffectiveWindowDetectionMode != WindowDetectionMode.Off && _autoDetectRect.IsEmpty)
                     {
                         _hasSelection = false;
+                        EnsureToolbarReady();
                         Invalidate();
                         return;
                     }

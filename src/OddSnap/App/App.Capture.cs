@@ -21,10 +21,12 @@ public partial class App
     }
 
     private IntPtr _captureStartWindow;
+    private CaptureFocusTracker? _captureFocusTracker;
 
     private void HideSettingsForCapture()
     {
-        _captureStartWindow = User32.GetForegroundWindow();
+        // Freeze this at the request, before toolbar/menu UI or the delay changes focus.
+        _captureStartWindow = _captureFocusTracker?.WindowAtRequest() ?? IntPtr.Zero;
         _captureForegroundProcessName = GetForegroundProcessName();
         PrepareCaptureToolbarForCapture();
         // Capture visibility is managed by OddSnapUiCaptureVisibility. Hiding the

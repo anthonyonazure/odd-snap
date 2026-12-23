@@ -59,6 +59,9 @@ public sealed class FocusedWindowSelectionTests
                     WindowDetector.ClearSnapshot();
                     if (!allowOtherWindows)
                         Assert.Equal(Rectangle.Empty, Invoke(overlay, "ResolveClickAutoDetectRect", new Point(500, 200)));
+                    overlay.Show();
+                    await Task.Delay(300);
+                    Assert.True(Toolbar(overlay).Visible);
                     WindowDetector.SnapshotWindows(bounds, overlay.AllowedWindow);
                     if (!allowOtherWindows)
                     {
@@ -80,25 +83,56 @@ public sealed class FocusedWindowSelectionTests
                     overlay.RegionSelected += captures.Add;
                     if (!allowOtherWindows)
                     {
-                        Mouse(overlay, "OnMouseDown", new Point(500, 200));
-                        Mouse(overlay, "OnMouseUp", new Point(500, 200));
+                        foreach (var rejected in new[] { new Point(500, 200), new Point(700, 400) })
+                        {
+                            Mouse(overlay, "OnMouseDown", rejected);
+                            Mouse(overlay, "OnMouseUp", rejected);
+                            Assert.True(Toolbar(overlay).Visible, "Rejected click hid the selection toolbar.");
+                            Assert.True(Toolbar(overlay).Enabled);
+                        }
                         Assert.Empty(captures); // Not even a fullscreen fallback.
                     }
                     Mouse(overlay, "OnMouseDown", new Point(450, 180));
                     Mouse(overlay, "OnMouseMove", new Point(550, 260));
                     Mouse(overlay, "OnMouseUp", new Point(550, 260));
                     Assert.Equal(new Rectangle(450, 180, 100, 80), Assert.Single(captures));
+                    overlay.Close();
 
                     using var clickOverlay = new RegionOverlayForm((Bitmap)bitmap.Clone(), bounds, CaptureMode.Rectangle)
                     { AllowedWindow = overlay.AllowedWindow, ShowCaptureMagnifier = false };
                     var selected = new TaskCompletionSource<Rectangle>(TaskCreationOptions.RunContinuationsAsynchronously);
                     clickOverlay.RegionSelected += rect => selected.TrySetResult(rect);
                     clickOverlay.WindowCaptureFailed += message => selected.TrySetException(new Exception(message));
+                    clickOverlay.Show();
+                    await Task.Delay(300);
+                    WindowDetector.SnapshotWindows(bounds, clickOverlay.AllowedWindow);
+                    if (!allowOtherWindows)
+                    {
+                        Mouse(clickOverlay, "OnMouseDown", new Point(700, 400));
+                        Mouse(clickOverlay, "OnMouseUp", new Point(700, 400));
+                        Assert.True(Toolbar(clickOverlay).Visible);
+                    }
                     var click = allowOtherWindows ? new Point(500, 200) : new Point(200, 200);
                     Mouse(clickOverlay, "OnMouseDown", click);
                     Mouse(clickOverlay, "OnMouseUp", click);
                     var capturedRect = await selected.Task.WaitAsync(TimeSpan.FromSeconds(10));
                     Assert.Equal(Dwm.GetExtendedFrameBounds(allowOtherWindows ? other.Handle : focused.Handle), capturedRect);
+                    clickOverlay.Close();
+
+                    using var emptyOverlay = new RegionOverlayForm((Bitmap)bitmap.Clone(), bounds, CaptureMode.Rectangle)
+                    { AllowedWindow = IntPtr.Zero, ShowCaptureMagnifier = false };
+                    bool cancelled = false;
+                    emptyOverlay.SelectionCancelled += () => cancelled = true;
+                    emptyOverlay.Show();
+                    await Task.Delay(300);
+                    Mouse(emptyOverlay, "OnMouseDown", new Point(700, 400));
+                    Mouse(emptyOverlay, "OnMouseUp", new Point(700, 400));
+                    Assert.True(Toolbar(emptyOverlay).Visible);
+                    var buttons = (Rectangle[])typeof(RegionOverlayForm).GetField("_toolbarButtons", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(emptyOverlay)!;
+                    var close = buttons[^1];
+                    Mouse(emptyOverlay, "OnMouseDown", new Point(close.X + close.Width / 2, close.Y + close.Height / 2));
+                    Assert.True(cancelled); // The visible cancel target remains usable with no eligible window.
+                    emptyOverlay.Close();
 
                     // Focus changes after the capture began do not change the frozen choice.
                     other.Activate();
@@ -126,6 +160,9 @@ public sealed class FocusedWindowSelectionTests
 
     private static object? Invoke(RegionOverlayForm overlay, string method, params object[] args) =>
         typeof(RegionOverlayForm).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(overlay, args);
+
+    private static Form Toolbar(RegionOverlayForm overlay) =>
+        (Form)typeof(RegionOverlayForm).GetField("_toolbarForm", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(overlay)!;
 
     private static void Mouse(RegionOverlayForm overlay, string method, Point point) =>
         Invoke(overlay, method, new MouseEventArgs(MouseButtons.Left, 1, point.X, point.Y, 0));

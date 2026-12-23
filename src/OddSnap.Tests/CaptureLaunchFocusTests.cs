@@ -1,0 +1,198 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using OddSnap.Helpers;
+using OddSnap.Models;
+using OddSnap.Native;
+using OddSnap.Services;
+using OddSnap.UI;
+using Xunit;
+using Forms = System.Windows.Forms;
+
+namespace OddSnap.Tests;
+
+[Collection("Isolated window capture")]
+public sealed partial class CaptureLaunchFocusTests
+{
+    [Fact]
+    public async Task LaunchRoutesRememberApplicationBeforeOwnUiAndFreezeItAcrossDelay()
+    {
+        Assert.SkipUnless(Environment.GetEnvironmentVariable("ODDSNAP_IT_WINDOW_CAPTURE") == "1"
+            && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true"
+            && Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted",
+            "Launch fixtures run only on disposable Windows runners.");
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            using var host = new Forms.Form { Text = "Launch test host" };
+            host.Shown += async (_, _) =>
+            {
+                App? app = null;
+                SettingsWindow? settingsWindow = null;
+                FloatingToolbarWindow? toolbar = null;
+                Process? first = null;
+                Process? second = null;
+                try
+                {
+                    app = new App { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+                    app.InitializeComponent();
+                    using var settings = new SettingsService(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"launch-{Guid.NewGuid():N}.json"));
+                    settings.Settings.CaptureUnfocusedWindows = false;
+                    settings.Settings.CaptureDelaySeconds = 30; // Inspect the real entry point before acquisition.
+                    settings.Settings.TrayLeftClickAction = TrayIconAction.AreaCapture;
+                    Set(app, "_settingsService", settings);
+                    using var tracker = new CaptureFocusTracker();
+                    Set(app, "_captureFocusTracker", tracker);
+                    Invoke(app, "ConfigureTrayIcon");
+                    var tray = Get<TrayIcon>(app, "_trayIcon");
+                    using var history = new HistoryService();
+                    using var index = new ImageSearchIndexService();
+                    settingsWindow = new SettingsWindow(settings, history, index);
+                    Set(app, "_settingsWindow", settingsWindow);
+                    toolbar = new FloatingToolbarWindow(settings.Settings);
+                    Set(app, "_captureToolbarWindow", toolbar);
+                    toolbar.ActionRequested += action => Invoke(app, "OnCaptureToolbarAction", action);
+
+                    first = StartApplication("First capture application");
+                    second = StartApplication("Second capture application");
+                    var firstWindow = await WindowOf(first);
+                    var secondWindow = await WindowOf(second);
+                    Assert.True(CaptureFocusTracker.IsApplicationWindow(firstWindow));
+                    Assert.False(CaptureFocusTracker.IsApplicationWindow(host.Handle));
+                    Assert.False(CaptureFocusTracker.IsApplicationWindow(GetShellWindow()));
+                    var taskbar = FindWindowW("Shell_TrayWnd", null);
+                    Assert.NotEqual(IntPtr.Zero, taskbar);
+                    Assert.False(CaptureFocusTracker.IsApplicationWindow(taskbar));
+
+                    foreach (bool settingsOpen in new[] { false, true })
+                    {
+                        foreach (string route in new[] { "shortcut", "floating toolbar", "tray icon", "tray menu" })
+                        {
+                            host.Activate();
+                            Assert.True(User32.SetForegroundWindow(firstWindow));
+                            await Task.Delay(200); // Deliver the native foreground WinEvent.
+                            Assert.Equal(firstWindow, User32.GetForegroundWindow());
+                            if (settingsOpen)
+                            {
+                                settingsWindow.Show();
+                                settingsWindow.Activate();
+                                await Task.Delay(150);
+                                Assert.Equal(new System.Windows.Interop.WindowInteropHelper(settingsWindow).Handle, User32.GetForegroundWindow());
+                            }
+                            else settingsWindow.Hide();
+
+                            switch (route)
+                            {
+                                case "shortcut":
+                                    Invoke(app, "OnHotkeyPressed");
+                                    break;
+                                case "floating toolbar":
+                                    toolbar.ShowToolbar();
+                                    Invoke(app, "OnCaptureToolbarAction", new FloatingToolbarAction("rect", "Rectangle", "Rectangle", "rect", FloatingToolbarActionKind.Overlay, CaptureMode.Rectangle));
+                                    break;
+                                case "tray icon":
+                                    User32.SetForegroundWindow(taskbar);
+                                    await Task.Delay(100);
+                                    Invoke(tray, "HandleMouseClick", Forms.MouseButtons.Left);
+                                    break;
+                                case "tray menu":
+                                    var menu = (TrayMenu)Invoke(tray, "BuildMenu")!;
+                                    menu.ShowAtCursor();
+                                    await Task.Delay(150);
+                                    Assert.NotEqual(firstWindow, User32.GetForegroundWindow());
+                                    var contextMenu = Get<ContextMenu>(menu, "_menu");
+                                    var item = Assert.IsType<MenuItem>(contextMenu.Items[0]);
+                                    ((IInvokeProvider)new MenuItemAutomationPeer(item).GetPattern(PatternInterface.Invoke)).Invoke();
+                                    await Task.Delay(200); // WPF defers Click until after closing the menu.
+                                    break;
+                            }
+
+                            Assert.Equal(firstWindow, Get<IntPtr>(app, "_captureStartWindow"));
+                            Assert.NotNull(Get<object>(app, "_captureDelayTimer"));
+                            Assert.True(User32.SetForegroundWindow(secondWindow));
+                            await Task.Delay(150);
+                            Assert.Equal(secondWindow, tracker.WindowAtRequest());
+                            Assert.Equal(firstWindow, Get<IntPtr>(app, "_captureStartWindow"));
+                            // Exercise the actual countdown completion with acquisition replaced by an observation.
+                            Invoke(app, "CancelCaptureDelay");
+                            settings.Settings.CaptureDelaySeconds = 1;
+                            var delayed = new TaskCompletionSource<IntPtr>(TaskCreationOptions.RunContinuationsAsynchronously);
+                            Invoke(app, "LaunchWithDelay", (Action)(() => delayed.SetResult(Get<IntPtr>(app, "_captureStartWindow"))));
+                            Assert.Equal(firstWindow, await delayed.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+                            settings.Settings.CaptureDelaySeconds = 30;
+                            Invoke(app, "ResetCapturing");
+                            toolbar.Hide();
+                            settingsWindow.Hide();
+                        }
+                    }
+
+                    // A closed last application is not replaced with Settings or the desktop.
+                    host.Activate();
+                    second.CloseMainWindow();
+                    await second.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                    Assert.Equal(IntPtr.Zero, tracker.WindowAtRequest());
+                    finished.TrySetResult();
+                }
+                catch (Exception ex) { finished.TrySetException(ex); }
+                finally
+                {
+                    if (app is not null)
+                    {
+                        Invoke(app, "CancelCaptureDelay");
+                        Get<TrayIcon?>(app, "_trayIcon")?.Dispose();
+                    }
+                    toolbar?.Close();
+                    settingsWindow?.Close();
+                    foreach (var process in new[] { first, second })
+                    {
+                        if (process is null) continue;
+                        if (!process.HasExited) { process.CloseMainWindow(); if (!process.WaitForExit(3000)) process.Kill(); }
+                        process.Dispose();
+                    }
+                    host.Close();
+                }
+            };
+            Forms.Application.Run(host);
+        })
+        { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(90), TestContext.Current.CancellationToken);
+        Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
+    }
+
+    private static Process StartApplication(string title)
+    {
+        var start = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true };
+        foreach (string arg in new[] { "-NoProfile", "-STA", "-Command",
+            "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form; $f.Text = '" + title + "'; [System.Windows.Forms.Application]::Run($f)" })
+            start.ArgumentList.Add(arg);
+        return Process.Start(start)!;
+    }
+
+    private static async Task<IntPtr> WindowOf(Process process)
+    {
+        for (int i = 0; i < 100; i++)
+        {
+            process.Refresh();
+            if (process.MainWindowHandle != IntPtr.Zero) return process.MainWindowHandle;
+            await Task.Delay(100);
+        }
+        throw new TimeoutException("Application fixture did not show its window.");
+    }
+
+    private static object? Invoke(object target, string method, params object[] args) =>
+        target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(target, args);
+    private static T Get<T>(object target, string field) =>
+        (T)target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(target)!;
+    private static void Set(object target, string field, object value) =>
+        target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(target, value);
+
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr GetShellWindow();
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial IntPtr FindWindowW(string className, string? title);
+}

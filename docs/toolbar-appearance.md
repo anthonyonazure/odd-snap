@@ -24,10 +24,16 @@ The annotation toolbar shown inside a capture is independently painted WinForms/
 not the floating toolbar's WPF resource scope. It intentionally retains its existing theme.
 
 Settings → Capture → **Capture windows that are not in focus** defaults to on. Turning it off
-records the foreground HWND before hiding capture controls or starting the delay/overlay.
+records the last real application HWND before hiding capture controls or starting the delay/overlay.
+Foreground events are tracked from startup, before Settings or tray UI opens. OddSnap's own
+windows, the taskbar, desktop and shell launch/search surfaces do not replace that application.
+If Settings is active, the application used before Settings remains the target. If no valid
+application has been observed (or it has closed), no window is eligible; area dragging and
+cancel still work. Switching applications during a countdown does not change the saved target.
 Only that window is eligible in the frozen window snapshot. Other windows still occlude it;
 the detector does not search through them. Until the snapshot is ready there is no live fallback
-in this mode. Clicking an ineligible window does nothing; dragging an area is unchanged.
+in this mode. Clicking an ineligible window restores the visible, usable selection toolbar;
+dragging an area is unchanged.
 Window detection Off and editing/redaction safeguards keep their existing behavior.
 
 Persistence uses `CaptureUnfocusedWindows` and `FloatingToolbar.Colour`, `CustomColour`,
@@ -50,6 +56,12 @@ this does not toggle the runner's actual Windows accessibility setting.
 
 Native tests check focused-only hover, blocked clicks, eligible clicks, default other-window
 selection, no-snapshot behavior, focus changes, a closed target, and unchanged dragged areas.
+The overlay is shown with its real toolbar: rejected window/desktop clicks preserve it, later
+drag/click selection works, and its cancel button still works when no window is eligible.
+CI first runs that regression against reviewed head edccbed and requires the expected failure.
+Launch tests use external application processes, the actual shortcut/floating-toolbar callbacks,
+tray click callback and a shown tray menu invoked through WPF automation, with Settings open and
+closed. They exercise the real countdown completion with acquisition replaced by observation.
 Existing geometry and independent-window capture tests remain part of the full suite.
 
 Manual acceptance remains for physical drag/resize gestures, actual Windows accent/high-contrast
