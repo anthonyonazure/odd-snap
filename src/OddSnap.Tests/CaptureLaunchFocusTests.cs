@@ -142,38 +142,8 @@ public sealed partial class CaptureLaunchFocusTests(ITestOutputHelper output)
                         }
                     }
 
-                    // Real File Explorer remains a selectable application, including
-                    // the Settings -> shell overflow -> tray menu launch sequence.
-                    explorerWindow = await OpenFileExplorer();
-                    Assert.True(User32.SetForegroundWindow(explorerWindow));
-                    await Task.Delay(200);
-                    Assert.True(CaptureFocusTracker.IsApplicationWindow(explorerWindow));
-                    Assert.Equal(explorerWindow, tracker.WindowAtRequest());
-                    var screen = Forms.SystemInformation.VirtualScreen;
-                    var frame = Dwm.GetExtendedFrameBounds(explorerWindow);
-                    WindowDetector.SnapshotWindows(screen, explorerWindow);
-                    var explorerPoint = new System.Drawing.Point(frame.Left + frame.Width / 2 - screen.Left,
-                        frame.Top + frame.Height / 2 - screen.Top);
-                    Assert.Equal(explorerWindow, WindowDetector.GetSnapshotTarget(explorerPoint, screen)?.Handle);
-                    WindowDetector.ClearSnapshot();
-                    settingsWindow.Show();
-                    settingsWindow.Activate();
-                    await Task.Delay(150);
-                    await TryOpenHiddenIconsFlyout(taskbar);
-                    var explorerMenu = (TrayMenu)Invoke(tray, "BuildMenu")!;
-                    explorerMenu.ShowAtCursor();
-                    await Task.Delay(150);
-                    var explorerItem = Assert.IsType<MenuItem>(Get<ContextMenu>(explorerMenu, "_menu").Items[0]);
-                    ((IInvokeProvider)new MenuItemAutomationPeer(explorerItem).GetPattern(PatternInterface.Invoke)).Invoke();
-                    await Task.Delay(200);
-                    Assert.Equal(explorerWindow, Get<IntPtr>(app, "_captureStartWindow"));
-                    Invoke(app, "CancelCaptureDelay");
-                    Invoke(app, "ResetCapturing");
-                    settingsWindow.Hide();
-                    output.WriteLine("File Explorer remained remembered and hit-selectable; its Settings-open tray menu route passed.");
-
                     // Minimization invalidates the last application, without falling
-                    // back to the earlier Explorer/first application still available.
+                    // back to the earlier first application still available.
                     Assert.True(User32.SetForegroundWindow(secondWindow));
                     await Task.Delay(150);
                     Assert.Equal(secondWindow, tracker.WindowAtRequest());
@@ -199,6 +169,35 @@ public sealed partial class CaptureLaunchFocusTests(ITestOutputHelper output)
                     second.CloseMainWindow();
                     await second.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
                     Assert.Equal(IntPtr.Zero, tracker.WindowAtRequest());
+
+                    // Run the shell-launched window last: Explorer's activation can
+                    // revoke permission to activate unrelated fixture processes.
+                    explorerWindow = await OpenFileExplorer();
+                    Assert.True(User32.SetForegroundWindow(explorerWindow));
+                    await Task.Delay(200);
+                    Assert.True(CaptureFocusTracker.IsApplicationWindow(explorerWindow));
+                    Assert.Equal(explorerWindow, tracker.WindowAtRequest());
+                    var screen = Forms.SystemInformation.VirtualScreen;
+                    var frame = Dwm.GetExtendedFrameBounds(explorerWindow);
+                    WindowDetector.SnapshotWindows(screen, explorerWindow);
+                    var explorerPoint = new System.Drawing.Point(frame.Left + frame.Width / 2 - screen.Left,
+                        frame.Top + frame.Height / 2 - screen.Top);
+                    Assert.Equal(explorerWindow, WindowDetector.GetSnapshotTarget(explorerPoint, screen)?.Handle);
+                    WindowDetector.ClearSnapshot();
+                    settingsWindow.Show();
+                    settingsWindow.Activate();
+                    await Task.Delay(150);
+                    await TryOpenHiddenIconsFlyout(taskbar);
+                    var explorerMenu = (TrayMenu)Invoke(tray, "BuildMenu")!;
+                    explorerMenu.ShowAtCursor();
+                    await Task.Delay(150);
+                    var explorerItem = Assert.IsType<MenuItem>(Get<ContextMenu>(explorerMenu, "_menu").Items[0]);
+                    ((IInvokeProvider)new MenuItemAutomationPeer(explorerItem).GetPattern(PatternInterface.Invoke)).Invoke();
+                    await Task.Delay(200);
+                    Assert.Equal(explorerWindow, Get<IntPtr>(app, "_captureStartWindow"));
+                    Invoke(app, "CancelCaptureDelay");
+                    Invoke(app, "ResetCapturing");
+                    output.WriteLine("File Explorer remained remembered and hit-selectable; its Settings-open tray menu route passed.");
                     finished.TrySetResult();
                 }
                 catch (Exception ex) { finished.TrySetException(ex); }
