@@ -60,6 +60,13 @@ public sealed class FocusedWindowSelectionTests
                     if (!allowOtherWindows)
                         Assert.Equal(Rectangle.Empty, Invoke(overlay, "ResolveClickAutoDetectRect", new Point(500, 200)));
                     WindowDetector.SnapshotWindows(bounds, overlay.AllowedWindow);
+                    if (!allowOtherWindows)
+                    {
+                        // A late snapshot from another capture must not bypass this overlay's restriction.
+                        WindowDetector.SnapshotWindows(bounds);
+                        Assert.Equal(Rectangle.Empty, Invoke(overlay, "ResolveClickAutoDetectRect", new Point(500, 200)));
+                        WindowDetector.SnapshotWindows(bounds, overlay.AllowedWindow);
+                    }
                     Assert.Equal(focused.Handle, WindowDetector.GetSnapshotTarget(new Point(200, 200), bounds)?.Handle);
                     Assert.True(WindowDetector.TryGetSnapshotDetectionRectAtPoint(new Point(500, 200), bounds,
                         WindowDetectionMode.WindowOnly, out var otherRect));

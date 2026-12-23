@@ -12,6 +12,14 @@ namespace OddSnap.Tests;
 public sealed class ToolbarAppearanceTests
 {
     [Fact]
+    public void CandidateVersionUpgradesClipboardSix()
+    {
+        var version = typeof(AppSettings).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .Cast<System.Reflection.AssemblyInformationalVersionAttribute>().Single().InformationalVersion;
+        Assert.True(NuGet.Versioning.NuGetVersion.Parse(version) > NuGet.Versioning.NuGetVersion.Parse("0.9.2-clipboard.6"));
+    }
+
+    [Fact]
     public void OlderSettingsKeepExistingAppearanceAndWindowSelection()
     {
         Assert.True(SettingsService.TryDeserialize("{}", out var settings));

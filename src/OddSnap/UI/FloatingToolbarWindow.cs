@@ -354,6 +354,7 @@ internal sealed class FloatingToolbarWindow : Window
             ToolTip = CreateToolTip(Settings.Pinned ? T("Pinned. Click for options.") : T("Drag to move. Click for options.")),
         };
         var logo = CreateLogo(16);
+        title.SetResourceReference(BackgroundProperty, "ToolbarTitleBackground");
         logo.Margin = new Thickness(4, 0, 8, 0);
         logo.VerticalAlignment = VerticalAlignment.Center;
         title.Children.Add(logo);

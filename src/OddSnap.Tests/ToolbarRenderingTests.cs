@@ -31,7 +31,6 @@ public sealed class ToolbarRenderingTests
                 FloatingToolbarWindow? toolbar = null;
                 try
                 {
-                    System.Windows.Application.ResourceAssembly = typeof(App).Assembly;
                     var settings = new AppSettings();
                     toolbar = new FloatingToolbarWindow(settings);
                     toolbar.Resources.MergedDictionaries.Add(new Wpf.Ui.Markup.ThemesDictionary { Theme = Wpf.Ui.Appearance.ApplicationTheme.Dark });

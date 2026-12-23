@@ -731,7 +731,7 @@ public sealed partial class RegionOverlayForm
                     if (EffectiveWindowDetectionMode != WindowDetectionMode.Off && EditorBounds.IsEmpty)
                     {
                         var target = WindowDetector.GetSnapshotTarget(e.Location, _virtualBounds);
-                        if (target is { } window)
+                        if (target is { } window && (!AllowedWindow.HasValue || window.Handle == AllowedWindow.Value))
                         {
                             _windowCapturePending = true;
                             Invalidate();
@@ -797,7 +797,8 @@ public sealed partial class RegionOverlayForm
         bool snapshotAvailable = WindowDetector.TryGetSnapshotDetectionRectAtPoint(
             location, _virtualBounds, EffectiveWindowDetectionMode, out var detected);
         if (snapshotAvailable)
-            return detected;
+            return AllowedWindow.HasValue && WindowDetector.GetSnapshotTarget(location, _virtualBounds)?.Handle != AllowedWindow.Value
+                ? Rectangle.Empty : detected;
 
         return AllowedWindow.HasValue ? Rectangle.Empty
             : WindowDetector.GetFastDetectionRectAtPoint(location, _virtualBounds, EffectiveWindowDetectionMode);
