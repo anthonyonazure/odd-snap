@@ -90,7 +90,9 @@ public sealed partial class ToolbarRenderingTests
                                     AssertContentHalo(canvas);
                                     var geometry = (FloatingToolbarLayoutResult)typeof(FloatingToolbarWindow)
                                         .GetField("_layout", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(toolbar)!;
-                                    AssertUniformBackground(root, geometry, opacity);
+                                    // The separate resize hit-test rim adds 1/255 alpha at the edge;
+                                    // measure the painted toolbar, without that invisible input layer.
+                                    AssertUniformBackground(canvas, geometry, opacity);
                                 }
                                 foreach (string backdrop in new[] { "light", "dark", "busy" })
                                     SaveRender(root, Path.Combine(output, $"{layout}-{colour}-transparency-{(1 - opacity) * 100:0.#}-{backdrop}.png"), backdrop);
