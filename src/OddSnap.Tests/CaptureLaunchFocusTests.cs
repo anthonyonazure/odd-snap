@@ -45,7 +45,7 @@ public sealed partial class CaptureLaunchFocusTests
                     app.InitializeComponent();
                     using var settings = new SettingsService(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"launch-{Guid.NewGuid():N}.json"));
                     settings.Settings.CaptureUnfocusedWindows = false;
-                    settings.Settings.CaptureDelaySeconds = 30; // Inspect the real entry point before acquisition.
+                    settings.Settings.CaptureDelaySeconds = 10; // A supported delay, preserved by Settings normalization.
                     settings.Settings.TrayLeftClickAction = TrayIconAction.AreaCapture;
                     Set(app, "_settingsService", settings);
                     using var tracker = new CaptureFocusTracker();
@@ -115,18 +115,19 @@ public sealed partial class CaptureLaunchFocusTests
                             }
 
                             Assert.Equal(firstWindow, Get<IntPtr>(app, "_captureStartWindow"));
-                            Assert.NotNull(Get<object>(app, "_captureDelayTimer"));
+                            Assert.True(Get<object?>(app, "_captureDelayTimer") is not null,
+                                $"{route}, Settings open={settingsOpen}: no countdown (delay={settings.Settings.CaptureDelaySeconds}).");
                             Assert.True(User32.SetForegroundWindow(secondWindow));
                             await Task.Delay(150);
                             Assert.Equal(secondWindow, tracker.WindowAtRequest());
                             Assert.Equal(firstWindow, Get<IntPtr>(app, "_captureStartWindow"));
                             // Exercise the actual countdown completion with acquisition replaced by an observation.
                             Invoke(app, "CancelCaptureDelay");
-                            settings.Settings.CaptureDelaySeconds = 1;
+                            settings.Settings.CaptureDelaySeconds = 3;
                             var delayed = new TaskCompletionSource<IntPtr>(TaskCreationOptions.RunContinuationsAsynchronously);
                             Invoke(app, "LaunchWithDelay", (Action)(() => delayed.SetResult(Get<IntPtr>(app, "_captureStartWindow"))));
-                            Assert.Equal(firstWindow, await delayed.Task.WaitAsync(TimeSpan.FromSeconds(5)));
-                            settings.Settings.CaptureDelaySeconds = 30;
+                            Assert.Equal(firstWindow, await delayed.Task.WaitAsync(TimeSpan.FromSeconds(8)));
+                            settings.Settings.CaptureDelaySeconds = 10;
                             Invoke(app, "ResetCapturing");
                             toolbar.Hide();
                             settingsWindow.Hide();
