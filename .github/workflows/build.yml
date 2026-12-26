@@ -38,8 +38,29 @@ jobs:
       - name: Build solution (Debug)
         run: dotnet build OddSnap.sln -c Debug --no-restore -warnaserror
 
-      - name: Run tests
-        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --logger "console;verbosity=normal"
+      - name: Prove visible-overlay regression on reviewed head
+        if: github.repository == 'anthonyonazure/odd-snap' && github.event.pull_request.number == 15
+        shell: pwsh
+        run: |
+          git fetch origin edccbed56f7d76e5e406568ac18c26e4ee0ed656
+          git worktree add ../focus-regression edccbed56f7d76e5e406568ac18c26e4ee0ed656
+          Copy-Item src/OddSnap.Tests/FocusedWindowSelectionTests.cs ../focus-regression/src/OddSnap.Tests/FocusedWindowSelectionTests.cs
+          dotnet test ../focus-regression/src/OddSnap.Tests/OddSnap.Tests.csproj --filter "FullyQualifiedName~FocusedWindowSelectionTests" --logger "console;verbosity=normal" 2>&1 | Tee-Object baseline-regression.log
+          $result = $LASTEXITCODE
+          if ($result -eq 0 -or !(Select-String -Path baseline-regression.log -SimpleMatch 'Rejected click hid the selection toolbar.')) {
+            throw 'The reviewed head did not reproduce the expected visible-toolbar failure.'
+          }
+          exit 0
+        env:
+          ODDSNAP_IT_WINDOW_CAPTURE: "1"
+
+      - name: Run changed toolbar and focus tests
+        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName~ToolbarAppearanceTests|FullyQualifiedName~FocusedWindowSelectionTests|FullyQualifiedName~CaptureFocusClassifierTests" --logger "console;verbosity=normal"
+        env:
+          ODDSNAP_IT_WINDOW_CAPTURE: "1"
+
+      - name: Run remaining tests (full suite, without repeating the changed tests)
+        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName!~ToolbarAppearanceTests&FullyQualifiedName!~ToolbarRenderingTests&FullyQualifiedName!~FocusedWindowSelectionTests&FullyQualifiedName!~CaptureLaunchFocusTests&FullyQualifiedName!~CaptureFocusClassifierTests" --logger "console;verbosity=normal"
         env:
           # The runner has a real logon session, so the Credential Manager round trip for cloud
           # destination secrets runs here (it writes and removes test-only credentials).
@@ -47,6 +68,47 @@ jobs:
           # This is a disposable runner, never a workstation or the Cloud PC.
           ODDSNAP_IT_CLIPBOARD: "1"
           ODDSNAP_IT_WINDOW_CAPTURE: "1"
+
+  capture-launch:
+    # Opening real File Explorer changes foreground eligibility for later processes.
+    # Keep shell launch tests on their own disposable desktop, like rendering below.
+    runs-on: windows-latest
+    name: Capture launch paths
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Build launch fixture
+        run: dotnet build src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug -warnaserror
+      - name: Run capture launch paths
+        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName~CaptureLaunchFocusTests" --logger "console;verbosity=detailed"
+        env:
+          ODDSNAP_IT_WINDOW_CAPTURE: "1"
+
+  toolbar-rendering:
+    # Synthetic mouse input changes Windows foreground eligibility for later processes.
+    # Give rendering its own disposable desktop, apart from the native capture suite.
+    runs-on: windows-latest
+    name: Toolbar rendering
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Build rendering fixture
+        run: dotnet build src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug -warnaserror
+      - name: Render toolbar and interaction states
+        run: dotnet test src/OddSnap.Tests/OddSnap.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName~ToolbarRenderingTests" --logger "console;verbosity=normal"
+        env:
+          ODDSNAP_IT_WINDOW_CAPTURE: "1"
+      - name: Upload rendered toolbar screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolbar-screenshots
+          path: artifacts/toolbar-screenshots/
+          if-no-files-found: error
 
   # OddSnap for macOS (src/OddSnap.Mac) lives in its own solution so the Windows jobs above are
   # untouched. It builds, tests and packages unsigned (ad hoc) app bundles for both Mac chips.

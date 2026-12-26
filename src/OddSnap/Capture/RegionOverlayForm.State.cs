@@ -25,6 +25,10 @@ public sealed partial class RegionOverlayForm
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool DetectWindows { get; set; } = true;
 
+    // Null allows every eligible window; zero deliberately allows none. Frozen before showing UI.
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public IntPtr? AllowedWindow { get; set; }
+
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool ShowCaptureMagnifier { get; set; }
 
@@ -317,14 +321,7 @@ public sealed partial class RegionOverlayForm
             return;
         }
 
-        if (!WindowDetector.TryGetSnapshotDetectionRectAtPoint(
-                location, _virtualBounds, EffectiveWindowDetectionMode, out var detected))
-        {
-            detected = WindowDetector.GetFastDetectionRectAtPoint(
-                location,
-                _virtualBounds,
-                EffectiveWindowDetectionMode);
-        }
+        var detected = ResolveClickAutoDetectRect(location);
 
         var oldDetect = _autoDetectRect;
         _autoDetectRect = detected;
