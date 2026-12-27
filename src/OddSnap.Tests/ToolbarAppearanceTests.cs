@@ -35,7 +35,7 @@ public sealed class ToolbarAppearanceTests
     {
         Assert.True(SettingsService.TryDeserialize("{}", out var settings));
         Assert.True(settings.CaptureUnfocusedWindows);
-        Assert.Equal(ToolbarColour.Default, settings.FloatingToolbar.Colour);
+        Assert.Equal(ToolbarColor.Default, settings.FloatingToolbar.Colour);
         Assert.Equal(1, settings.FloatingToolbar.BackgroundOpacity);
     }
 
@@ -47,10 +47,10 @@ public sealed class ToolbarAppearanceTests
     [InlineData(double.NaN, 1)]
     public void ImportedValuesCannotMakeToolbarInvisible(double input, double expected)
     {
-        var toolbar = FloatingToolbarSettings.Normalize(new() { BackgroundOpacity = input, CustomColour = "invalid", Colour = (ToolbarColour)999 });
+        var toolbar = FloatingToolbarSettings.Normalize(new() { BackgroundOpacity = input, CustomColour = "invalid", Colour = (ToolbarColor)999 });
         Assert.Equal(expected, toolbar.BackgroundOpacity);
         Assert.Equal("#0078D4", toolbar.CustomColour);
-        Assert.Equal(ToolbarColour.Default, toolbar.Colour);
+        Assert.Equal(ToolbarColor.Default, toolbar.Colour);
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed class ToolbarAppearanceTests
             using (var service = new SettingsService(path))
             {
                 service.Settings.CaptureUnfocusedWindows = false;
-                service.Settings.FloatingToolbar.Colour = ToolbarColour.Custom;
+                service.Settings.FloatingToolbar.Colour = ToolbarColor.Custom;
                 service.Settings.FloatingToolbar.CustomColour = "#FECEAB";
                 service.Settings.FloatingToolbar.BackgroundOpacity = 0.35;
                 service.Save();
@@ -70,7 +70,7 @@ public sealed class ToolbarAppearanceTests
             }
             Assert.True(SettingsService.TryDeserialize(File.ReadAllText(path), out var restored));
             Assert.False(restored.CaptureUnfocusedWindows);
-            Assert.Equal(ToolbarColour.Custom, restored.FloatingToolbar.Colour);
+            Assert.Equal(ToolbarColor.Custom, restored.FloatingToolbar.Colour);
             Assert.Equal("#FECEAB", restored.FloatingToolbar.CustomColour);
             Assert.Equal(0.35, restored.FloatingToolbar.BackgroundOpacity);
         }
@@ -78,7 +78,7 @@ public sealed class ToolbarAppearanceTests
     }
 
     [Fact]
-    public void PaletteKeepsTextContrastAcrossCustomColoursAndInteractionStates()
+    public void PaletteKeepsTextContrastAcrossCustomColorsAndInteractionStates()
     {
         // Sample the RGB cube, including both sides of the black/white foreground boundary.
         for (int r = 0; r <= 255; r += 15)

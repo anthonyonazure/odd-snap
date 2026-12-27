@@ -1,21 +1,21 @@
 # Capture toolbar appearance and focused-window selection
 
-Settings → Capture toolbar now includes **Toolbar colour**, **Choose custom colour…**, and
-**Background transparency**. Colour choices are Default, Blue, Green, Purple, Light, Dark,
+Settings → Capture toolbar now includes **Toolbar color**, **Choose custom color…**, and
+**Background transparency**. Color choices are Default, Blue, Green, Purple, Light, Dark,
 Custom and Match Windows. Match Windows reads the Windows accent through UISettings and
-listens for colour changes. Both the toolbar and settings preview dispatch notifications
+listens for color changes. Both the toolbar and settings preview dispatch notifications
 to their owning UI thread and unsubscribe on closure. Transparency ranges from 0% to 65%:
 the entire background, including behind resting buttons and the title, stays at least 35%
 opaque and hit-testable. Resting controls have no separate solid tile. Icons and labels stay
 fully opaque with a thin contrasting outline whenever the background is see-through. The
 outline follows glyph alpha using one-pixel shadows in both axes; it never fills a tile.
 The same scoped palette serves horizontal, vertical, dial and panel layouts. The default
-colour at zero transparency preserves the existing theme. High contrast uses opaque Windows
-system colours instead of the custom palette. No window-level Opacity is applied.
+color at zero transparency preserves the existing theme. High contrast uses opaque Windows
+system colors instead of the custom palette. No window-level Opacity is applied.
 
-White foreground is preferred whenever it reaches 4.5:1 against the chosen colour (including
+White foreground is preferred whenever it reaches 4.5:1 against the chosen color (including
 Windows blue #0078D4); otherwise the higher-contrast black/white choice is used. Hover and
-pressed controls may show a tile, with colours moving away from that foreground. Interaction outlines distinguish
+pressed controls may show a tile, with colors moving away from that foreground. Interaction outlines distinguish
 hover, pressed and disabled controls, including in high contrast. Floating buttons deliberately
 remain non-focusable so clicking them does not steal the capture target. Settings controls retain
 the normal keyboard focus visuals. Capture exclusion, topmost, drag and resize code is retained.
@@ -29,8 +29,8 @@ Foreground events are tracked from startup, before Settings or tray UI opens. Od
 windows, the taskbar, desktop and shell launch/search surfaces do not replace that application.
 For explorer.exe, only CabinetWClass and ExploreWClass (File Explorer) count as applications;
 every other Explorer-owned surface is excluded, including hidden-icons overflow and task switching.
-Invisible, minimised and DWM-cloaked windows are ineligible. If the remembered application is
-minimised at request time, the result is no eligible window, not a fallback to older history.
+Invisible, minimized and DWM-cloaked windows are ineligible. If the remembered application is
+minimized at request time, the result is no eligible window, not a fallback to older history.
 If Settings is active, the application used before Settings remains the target. If no valid
 application has been observed (or it has closed), no window is eligible; area dragging and
 cancel still work. Switching applications during a countdown does not change the saved target.
@@ -50,8 +50,8 @@ Rendering uses its own Windows runner so synthetic mouse input cannot affect the
 tests' foreground-window eligibility in a subsequent test process.
 The toolbar fixture opens actual WPF windows on the disposable runner, verifies nonactivation,
 capture exclusion and topmost state, and renders their laid-out visual trees with RenderTargetBitmap.
-The PNGs are composited on white, black and a busy coloured pattern; these are WPF renders, not
-desktop screen grabs. They cover all four layouts, default/blue/light/custom/Windows colours,
+The PNGs are composited on white, black and a busy colored pattern; these are WPF renders, not
+desktop screen grabs. They cover all four layouts, default/blue/light/custom/Windows colors,
 and 0%, 32.5% (half the maximum), 65% transparency. Pixel assertions check the same background
 alpha inside every action button, and visual-tree checks verify content outlines. Mouse input on the runner exercises hover and pressed states;
 disabled-state renders are also saved for every layout. A background-thread notification exercises the real subscribers.
@@ -68,7 +68,7 @@ tray click callback and a shown tray menu invoked through WPF automation, with S
 closed. They exercise the real countdown completion with acquisition replaced by observation.
 Classification tables cover Explorer shell surfaces, File Explorer, other shell processes and
 unavailable window states. Native tests also retain File Explorer as a remembered, hit-selectable
-target through a Settings-open tray menu, and invalidate a minimised target. The fixture tries the
+target through a Settings-open tray menu, and invalidate a minimized target. The fixture tries the
 runner's exposed hidden-icons accessibility action once per tray route when available and logs
 whether a real overflow window was exercised; it does not force mouse input or taskbar changes.
 Shell launch tests use their own Windows runner because opening Explorer changes foreground

@@ -9,7 +9,7 @@ public enum FloatingToolbarLayout
     Panel
 }
 
-public enum ToolbarColour { Default, Blue, Green, Purple, Light, Dark, Custom, Windows }
+public enum ToolbarColor { Default, Blue, Green, Purple, Light, Dark, Custom, Windows }
 
 /// <summary>
 /// State of the floating capture toolbar: whether it is open, how it looks, which buttons it
@@ -32,7 +32,7 @@ public sealed class FloatingToolbarSettings
     /// <summary>Turned on: open now and reopened at the next start, until someone turns it off.</summary>
     public bool Visible { get; set; }
 
-    public ToolbarColour Colour { get; set; }
+    public ToolbarColor Colour { get; set; }
     public string CustomColour { get; set; } = "#0078D4";
     public double BackgroundOpacity { get; set; } = 1;
     public const double MinimumBackgroundOpacity = 0.35;
@@ -77,7 +77,7 @@ public sealed class FloatingToolbarSettings
         settings ??= new FloatingToolbarSettings();
         if (!Enum.IsDefined(settings.Layout))
             settings.Layout = FloatingToolbarLayout.Horizontal;
-        if (!Enum.IsDefined(settings.Colour)) settings.Colour = ToolbarColour.Default;
+        if (!Enum.IsDefined(settings.Colour)) settings.Colour = ToolbarColor.Default;
         if (settings.CustomColour is null || !System.Text.RegularExpressions.Regex.IsMatch(settings.CustomColour, "^#[0-9a-fA-F]{6}$"))
             settings.CustomColour = "#0078D4";
         settings.BackgroundOpacity = double.IsFinite(settings.BackgroundOpacity)

@@ -125,8 +125,8 @@ public sealed class FocusedWindowSelectionTests
                     var emptyOverlay = new RegionOverlayForm((Bitmap)bitmap.Clone(), bounds, CaptureMode.Rectangle)
                     { AllowedWindow = IntPtr.Zero, ShowCaptureMagnifier = false };
                     overlays.Add(emptyOverlay);
-                    bool cancelled = false;
-                    emptyOverlay.SelectionCancelled += () => cancelled = true;
+                    bool canceled = false;
+                    emptyOverlay.SelectionCancelled += () => canceled = true;
                     emptyOverlay.Show();
                     await Task.Delay(300);
                     Mouse(emptyOverlay, "OnMouseDown", new Point(700, 400));
@@ -135,7 +135,7 @@ public sealed class FocusedWindowSelectionTests
                     var buttons = (Rectangle[])typeof(RegionOverlayForm).GetField("_toolbarButtons", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(emptyOverlay)!;
                     var close = buttons[^1];
                     Mouse(emptyOverlay, "OnMouseDown", new Point(close.X + close.Width / 2, close.Y + close.Height / 2));
-                    Assert.True(cancelled); // The visible cancel target remains usable with no eligible window.
+                    Assert.True(canceled); // The visible cancel target remains usable with no eligible window.
 
                     // Focus changes after the capture began do not change the frozen choice.
                     other.Activate();

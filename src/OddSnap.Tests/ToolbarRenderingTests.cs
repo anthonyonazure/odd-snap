@@ -54,9 +54,9 @@ public sealed partial class ToolbarRenderingTests
                         System.Windows.Forms.Cursor.Position = new System.Drawing.Point(0, 0);
                         await Task.Delay(100);
                         settings.FloatingToolbar.Layout = layout;
-                        foreach (var colour in new[] { ToolbarColour.Default, ToolbarColour.Blue, ToolbarColour.Light, ToolbarColour.Custom, ToolbarColour.Windows })
+                        foreach (var color in new[] { ToolbarColor.Default, ToolbarColor.Blue, ToolbarColor.Light, ToolbarColor.Custom, ToolbarColor.Windows })
                         {
-                            settings.FloatingToolbar.Colour = colour;
+                            settings.FloatingToolbar.Colour = color;
                             settings.FloatingToolbar.CustomColour = "#EECC88";
                             foreach (double opacity in new[] { 1.0, 0.675, 0.35 })
                             {
@@ -72,7 +72,7 @@ public sealed partial class ToolbarRenderingTests
                                     Assert.Equal(1, button.Opacity);
                                 });
                                 var surface = (System.Windows.Shapes.Shape)canvas.Children[0];
-                                if (colour != ToolbarColour.Default || opacity != 1)
+                                if (color != ToolbarColor.Default || opacity != 1)
                                 {
                                     Assert.Equal((byte)Math.Round(opacity * 255), ((SolidColorBrush)surface.Fill).Color.A);
                                     Assert.All(canvas.Children.OfType<FloatingToolbarButton>(), button =>
@@ -95,7 +95,7 @@ public sealed partial class ToolbarRenderingTests
                                     AssertUniformBackground(canvas, geometry, opacity);
                                 }
                                 foreach (string backdrop in new[] { "light", "dark", "busy" })
-                                    SaveRender(root, Path.Combine(output, $"{layout}-{colour}-transparency-{(1 - opacity) * 100:0.#}-{backdrop}.png"), backdrop);
+                                    SaveRender(root, Path.Combine(output, $"{layout}-{color}-transparency-{(1 - opacity) * 100:0.#}-{backdrop}.png"), backdrop);
                             }
                         }
                         toolbar.Left = 20;
@@ -126,7 +126,7 @@ public sealed partial class ToolbarRenderingTests
                         Assert.Equal(foreground, User32.GetForegroundWindow());
                     }
                     // Invoke the same event subscribers as UISettings, on a worker thread.
-                    settings.FloatingToolbar.Colour = ToolbarColour.Custom;
+                    settings.FloatingToolbar.Colour = ToolbarColor.Custom;
                     settings.FloatingToolbar.CustomColour = "#12AB34";
                     var changed = (Action)typeof(ToolbarAppearance).GetField("Changed", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
                     await Task.Run(changed);
@@ -196,10 +196,10 @@ public sealed partial class ToolbarRenderingTests
             context.DrawRectangle(backdrop == "dark" ? Brushes.Black : Brushes.White, null, new Rect(0, 0, width, height));
             if (backdrop == "busy")
             {
-                var colours = new[] { Brushes.White, Brushes.Black, Brushes.Gold, Brushes.DeepSkyBlue, Brushes.Magenta, Brushes.LimeGreen };
+                var colors = new[] { Brushes.White, Brushes.Black, Brushes.Gold, Brushes.DeepSkyBlue, Brushes.Magenta, Brushes.LimeGreen };
                 for (int y = 0; y < height; y += 8)
                     for (int x = 0; x < width; x += 8)
-                        context.DrawRectangle(colours[(x / 8 + y / 8 * 5) % colours.Length], null, new Rect(x, y, 8, 8));
+                        context.DrawRectangle(colors[(x / 8 + y / 8 * 5) % colors.Length], null, new Rect(x, y, 8, 8));
             }
             context.DrawImage(toolbar, new Rect(0, 0, width, height));
         }

@@ -48,13 +48,13 @@ internal static class ToolbarAppearance
 
     public static Color Background(FloatingToolbarSettings settings) => settings.Colour switch
     {
-        ToolbarColour.Blue => Parse("#0078D4"),
-        ToolbarColour.Green => Parse("#107C41"),
-        ToolbarColour.Purple => Parse("#744DA9"),
-        ToolbarColour.Light => Parse("#F3F3F3"),
-        ToolbarColour.Dark => Parse("#202020"),
-        ToolbarColour.Custom => Parse(settings.CustomColour),
-        ToolbarColour.Windows => WindowsAccent,
+        ToolbarColor.Blue => Parse("#0078D4"),
+        ToolbarColor.Green => Parse("#107C41"),
+        ToolbarColor.Purple => Parse("#744DA9"),
+        ToolbarColor.Light => Parse("#F3F3F3"),
+        ToolbarColor.Dark => Parse("#202020"),
+        ToolbarColor.Custom => Parse(settings.CustomColour),
+        ToolbarColor.Windows => WindowsAccent,
         _ => Theme.BgPrimary,
     };
 
@@ -95,7 +95,7 @@ internal static class ToolbarAppearance
         scope.Resources["ToolbarInteractionBorder"] = Brushes.Transparent;
         scope.Resources["ToolbarHoverThickness"] = new Thickness(0);
         scope.Resources["ToolbarPressedThickness"] = new Thickness(0);
-        if (!highContrast && settings.Colour == ToolbarColour.Default && settings.BackgroundOpacity == 1)
+        if (!highContrast && settings.Colour == ToolbarColor.Default && settings.BackgroundOpacity == 1)
         {
             // Preserve the existing theme until the user opts in.
             scope.Resources["ToolbarRestingTileBrush"] = scope.TryFindResource("SubtleFillColorSecondaryBrush") ?? Brushes.Transparent;

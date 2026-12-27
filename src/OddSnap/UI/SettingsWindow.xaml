@@ -725,8 +725,8 @@
 
                     <Border Style="{StaticResource Card}" Margin="0,18,0,0">
                         <StackPanel Margin="16">
-                            <TextBlock Text="Toolbar colour" Style="{StaticResource SettingTitle}"/>
-                            <ComboBox x:Name="ToolbarColourCombo" Margin="0,8,0,8" AutomationProperties.Name="Toolbar colour" SelectionChanged="ToolbarAppearance_Changed">
+                            <TextBlock Text="Toolbar color" Style="{StaticResource SettingTitle}"/>
+                            <ComboBox x:Name="ToolbarColorCombo" Margin="0,8,0,8" AutomationProperties.Name="Toolbar color" SelectionChanged="ToolbarAppearance_Changed">
                                 <ComboBoxItem Content="Default"/>
                                 <ComboBoxItem Content="Blue"/>
                                 <ComboBoxItem Content="Green"/>
@@ -736,11 +736,11 @@
                                 <ComboBoxItem Content="Custom"/>
                                 <ComboBoxItem Content="Match Windows"/>
                             </ComboBox>
-                            <Button x:Name="ToolbarCustomColourButton" Content="Choose custom colour…" Click="ToolbarCustomColour_Click" HorizontalAlignment="Left" Margin="0,0,0,12"/>
+                            <Button x:Name="ToolbarCustomColorButton" Content="Choose custom color…" Click="ToolbarCustomColor_Click" HorizontalAlignment="Left" Margin="0,0,0,12"/>
                             <TextBlock Text="Background transparency" Style="{StaticResource SettingTitle}"/>
                             <Slider x:Name="ToolbarTransparencySlider" Minimum="0" Maximum="65" TickFrequency="5" IsSnapToTickEnabled="True" Margin="0,8,0,8" AutomationProperties.Name="Background transparency" ValueChanged="ToolbarTransparency_Changed"/>
                             <TextBlock x:Name="ToolbarTransparencyLabel" Style="{StaticResource SettingDescription}"/>
-                            <TextBlock Text="Live preview. The whole background fades evenly; icons and labels stay opaque with a contrasting halo. Windows high contrast overrides these colours and transparency." Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,8,0,8"/>
+                            <TextBlock Text="Live preview. The whole background fades evenly; icons and labels stay opaque with a contrasting halo. Windows high contrast overrides these colors and transparency." Style="{StaticResource SettingDescription}" TextWrapping="Wrap" Margin="0,8,0,8"/>
                             <Border Padding="16" CornerRadius="8">
                                 <Border.Background>
                                     <DrawingBrush TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">

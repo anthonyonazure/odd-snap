@@ -36,7 +36,7 @@ public partial class SettingsWindow
         _suppressCaptureToolbarChange = true;
         try
         {
-            ToolbarColourCombo.SelectedIndex = (int)toolbar.Colour;
+            ToolbarColorCombo.SelectedIndex = (int)toolbar.Colour;
             ToolbarTransparencySlider.Value = Math.Round((1 - toolbar.BackgroundOpacity) * 100);
             CaptureUnfocusedCheck.IsChecked = _settingsService.Settings.CaptureUnfocusedWindows;
             RefreshToolbarPreview();
@@ -115,7 +115,7 @@ public partial class SettingsWindow
     private void RefreshToolbarPreview()
     {
         var settings = _settingsService.Settings.FloatingToolbar;
-        ToolbarCustomColourButton.IsEnabled = settings.Colour == ToolbarColour.Custom;
+        ToolbarCustomColorButton.IsEnabled = settings.Colour == ToolbarColor.Custom;
         ToolbarTransparencyLabel.Text = $"{Math.Round((1 - settings.BackgroundOpacity) * 100)}% transparent (maximum 65%)";
         ToolbarAppearance.Apply(ToolbarPreviewHost, settings);
         var preview = new Border { Padding = new Thickness(12), CornerRadius = new CornerRadius(8) };
@@ -129,8 +129,8 @@ public partial class SettingsWindow
 
     private void ToolbarAppearance_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (!IsLoaded || _suppressCaptureToolbarChange || ToolbarColourCombo.SelectedIndex < 0) return;
-        _settingsService.Settings.FloatingToolbar.Colour = (ToolbarColour)ToolbarColourCombo.SelectedIndex;
+        if (!IsLoaded || _suppressCaptureToolbarChange || ToolbarColorCombo.SelectedIndex < 0) return;
+        _settingsService.Settings.FloatingToolbar.Colour = (ToolbarColor)ToolbarColorCombo.SelectedIndex;
         SaveToolbarAppearance();
     }
 
@@ -141,7 +141,7 @@ public partial class SettingsWindow
         SaveToolbarAppearance();
     }
 
-    private void ToolbarCustomColour_Click(object sender, RoutedEventArgs e)
+    private void ToolbarCustomColor_Click(object sender, RoutedEventArgs e)
     {
         // The existing capture eyedropper samples screen pixels; this picker supports RGB input too.
         using var picker = new System.Windows.Forms.ColorDialog

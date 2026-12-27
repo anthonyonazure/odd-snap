@@ -548,7 +548,7 @@ internal sealed class FloatingToolbarWindow : Window
         {
             Source = SystemParameters.HighContrast
                 ? ThemedLogo.Square(pixels, System.Windows.SystemColors.WindowTextColor)
-                : Settings.Colour == ToolbarColour.Default && Settings.BackgroundOpacity == 1
+                : Settings.Colour == ToolbarColor.Default && Settings.BackgroundOpacity == 1
                     ? ThemedLogo.Square(pixels)
                     : ThemedLogo.Square(pixels, ToolbarAppearance.Foreground(ToolbarAppearance.Background(Settings))),
             Width = size,
