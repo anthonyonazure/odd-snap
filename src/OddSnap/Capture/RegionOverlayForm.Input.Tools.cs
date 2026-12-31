@@ -716,6 +716,15 @@ public sealed partial class RegionOverlayForm
                     }
                     _clickAutoDetectRect = Rectangle.Empty;
 
+                    // In focused-only mode an ineligible click is a no-op, never a fullscreen fallback.
+                    if (AllowedWindow.HasValue && EffectiveWindowDetectionMode != WindowDetectionMode.Off && _autoDetectRect.IsEmpty)
+                    {
+                        _hasSelection = false;
+                        EnsureToolbarReady();
+                        Invalidate();
+                        return;
+                    }
+
                     // Use auto-detected window region if available, else fullscreen
                     var clickRect = (_autoDetectRect.Width > 0 && _autoDetectRect.Height > 0)
                         ? _autoDetectRect
@@ -723,7 +732,7 @@ public sealed partial class RegionOverlayForm
                     if (EffectiveWindowDetectionMode != WindowDetectionMode.Off && EditorBounds.IsEmpty)
                     {
                         var target = WindowDetector.GetSnapshotTarget(e.Location, _virtualBounds);
-                        if (target is { } window)
+                        if (target is { } window && (!AllowedWindow.HasValue || window.Handle == AllowedWindow.Value))
                         {
                             _windowCapturePending = true;
                             Invalidate();
@@ -789,9 +798,11 @@ public sealed partial class RegionOverlayForm
         bool snapshotAvailable = WindowDetector.TryGetSnapshotDetectionRectAtPoint(
             location, _virtualBounds, EffectiveWindowDetectionMode, out var detected);
         if (snapshotAvailable)
-            return detected;
+            return AllowedWindow.HasValue && WindowDetector.GetSnapshotTarget(location, _virtualBounds)?.Handle != AllowedWindow.Value
+                ? Rectangle.Empty : detected;
 
-        return WindowDetector.GetFastDetectionRectAtPoint(location, _virtualBounds, EffectiveWindowDetectionMode);
+        return AllowedWindow.HasValue ? Rectangle.Empty
+            : WindowDetector.GetFastDetectionRectAtPoint(location, _virtualBounds, EffectiveWindowDetectionMode);
     }
 
     protected override void OnMouseLeave(EventArgs e)

@@ -20,8 +20,13 @@ public partial class App
         RestoreCaptureToolbarAfterCapture();
     }
 
+    private IntPtr _captureStartWindow;
+    private CaptureFocusTracker? _captureFocusTracker;
+
     private void HideSettingsForCapture()
     {
+        // Freeze this at the request, before toolbar/menu UI or the delay changes focus.
+        _captureStartWindow = _captureFocusTracker?.WindowAtRequest() ?? IntPtr.Zero;
         _captureForegroundProcessName = GetForegroundProcessName();
         PrepareCaptureToolbarForCapture();
         // Capture visibility is managed by OddSnapUiCaptureVisibility. Hiding the
@@ -484,6 +489,7 @@ public partial class App
                 isEditor ? WindowDetectionMode.Off : _settingsService!.Settings.WindowDetection,
                 _settingsService!.Settings.CenterSelectionAspectRatio)
             {
+                AllowedWindow = _settingsService!.Settings.CaptureUnfocusedWindows ? null : _captureStartWindow,
                 IncludeWindowCursor = _settingsService!.Settings.ShowCursor,
                 ShowCrosshairGuides = _settingsService!.Settings.ShowCrosshairGuides,
                 DetectWindows = !isEditor && _settingsService.Settings.DetectWindows,

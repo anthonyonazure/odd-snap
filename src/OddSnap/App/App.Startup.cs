@@ -49,6 +49,7 @@ public partial class App
 
         base.OnStartup(e);
         WireUnhandledExceptionLogging();
+        _captureFocusTracker = new CaptureFocusTracker();
 
         try { UninstallService.RegisterInstalledAppEntry(); } catch (Exception ex) { AppDiagnostics.LogError("startup.register-installed-entry", ex); }
 

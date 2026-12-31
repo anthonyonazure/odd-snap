@@ -17,6 +17,7 @@ public partial class App
     protected override void OnExit(ExitEventArgs e)
     {
         Interlocked.Exchange(ref _isShuttingDown, 1);
+        _captureFocusTracker?.Dispose();
         UnhookCaptureToolbarDisplayEvents();
         // Quitting keeps the toolbar's on/off state, so a toolbar that was showing comes back next start.
         PersistCaptureToolbarForExit("quit");

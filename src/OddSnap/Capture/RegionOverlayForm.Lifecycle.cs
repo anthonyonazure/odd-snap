@@ -48,7 +48,7 @@ public sealed partial class RegionOverlayForm
                     if (IsDisposed || Disposing || !Visible)
                         return;
 
-                    WindowDetector.SnapshotWindows(_virtualBounds);
+                    WindowDetector.SnapshotWindows(_virtualBounds, AllowedWindow);
                 }
                 catch { }
             });
